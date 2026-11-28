@@ -57,11 +57,12 @@ export function getDayHourlyStartIndex(dateKey, rawDayIdx, hourly) {
   const defaultIdx = rawDayIdx * 24;
   if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) return defaultIdx;
   const key = String(dateKey || '').slice(0, 10);
-  if (hourly.time[defaultIdx] && String(hourly.time[defaultIdx]).slice(0, 10) === key) {
-    return defaultIdx;
-  }
   const matched = hourly.time.findIndex(t => String(t).slice(0, 10) === key);
-  return matched >= 0 ? matched : Math.min(defaultIdx, Math.max(0, hourly.time.length - 1));
+  if (matched >= 0) {
+    const firstHour = parseInt(String(hourly.time[matched]).slice(11, 13), 10);
+    return Number.isFinite(firstHour) && firstHour > 0 ? matched - firstHour : matched;
+  }
+  return Math.min(defaultIdx, Math.max(0, hourly.time.length - 1));
 }
 
 /**
