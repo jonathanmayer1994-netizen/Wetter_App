@@ -1201,12 +1201,16 @@ export function renderDayOverviewSVG({
   const fillId = `dayTempFill_${dayIndex}`;
   const sunGradId = `daySunGrad_${dayIndex}`;
 
-  // 1. Sonnenstunden-Balken (Tageslicht & Intensität)
+  // 1. Sonnenstunden-Balken (strikt begrenzt auf astronomisches Tageslicht zwischen Sonnenauf- & -untergang!)
+  const srBound = Number.isFinite(sunriseDec) ? sunriseDec : 6.0;
+  const ssBound = Number.isFinite(sunsetDec) ? sunsetDec : 18.0;
   let sunBarsHtml = '';
   if (Array.isArray(hourlySunSecList)) {
     for (let h = 0; h < 24; h++) {
+      const daylightFrac = Math.max(0, Math.min(h + 1, ssBound) - Math.max(h, srBound));
+      if (daylightFrac <= 0.02) continue;
       const sSec = hourlySunSecList[h] || 0;
-      const sunMin = Math.round(sSec / 60);
+      const sunMin = Math.min(Math.round(daylightFrac * 60), Math.round(sSec / 60));
       if (sunMin >= 5) {
         const bx = getX(h) + (isDesktop ? 2 : 1);
         const bw = Math.max(3, (chartW / 24) - (isDesktop ? 4 : 2));
@@ -1681,13 +1685,21 @@ export function render10DayForecast(daily, hourly) {
       }
       hourlyTemps.push(convertTemp(t));
 
-      // Sonnenschein
+      // Sonnenschein (strikt auf astronomisches Tageslicht zwischen Sonnenauf- & -untergang begrenzt)
+      const srD = (daily.sunrise && daily.sunrise[i]) ? new Date(daily.sunrise[i]) : null;
+      const ssD = (daily.sunset && daily.sunset[i]) ? new Date(daily.sunset[i]) : null;
+      const srHour = (srD && !isNaN(srD.getTime())) ? (srD.getHours() + srD.getMinutes() / 60) : 6.0;
+      const ssHour = (ssD && !isNaN(ssD.getTime())) ? (ssD.getHours() + ssD.getMinutes() / 60) : 18.0;
+      const daylightOverlap = Math.max(0, Math.min(h + 1, ssHour) - Math.max(h, srHour));
+
       let sSec = 0;
-      if (hourly && hourly.sunshine_duration && hourly.sunshine_duration[hIdx] != null && !isNaN(hourly.sunshine_duration[hIdx])) {
-        sSec = hourly.sunshine_duration[hIdx];
-      } else if (hourly && hourly.cloud_cover && hourly.cloud_cover[hIdx] != null) {
-        const isDay = (hourly.is_day ? hourly.is_day[hIdx] === 1 : (h >= 7 && h <= 17));
-        sSec = isDay ? Math.max(0, (100 - (hourly.cloud_cover[hIdx] || 0)) / 100 * 3600) : 0;
+      if (daylightOverlap > 0.02) {
+        if (hourly && hourly.sunshine_duration && hourly.sunshine_duration[hIdx] != null && !isNaN(hourly.sunshine_duration[hIdx])) {
+          sSec = Math.min(hourly.sunshine_duration[hIdx], Math.round(daylightOverlap * 3600));
+        } else if (hourly && hourly.cloud_cover && hourly.cloud_cover[hIdx] != null) {
+          const isDay = (hourly.is_day ? hourly.is_day[hIdx] === 1 : true);
+          sSec = isDay ? Math.max(0, (100 - (hourly.cloud_cover[hIdx] || 0)) / 100 * daylightOverlap * 3600) : 0;
+        }
       }
       hourlySunSecList.push(sSec);
       totalDaySunSec += sSec;

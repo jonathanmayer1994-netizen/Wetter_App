@@ -11424,11 +11424,24 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     justify-content: space-between;
   }
 
-  .time-badge {
-    flex: 1;
+  .altitude-chart-card .card-header {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .altitude-chart-card .card-title {
+    flex: 1 1 auto;
     min-width: 0;
-    font-size: 12px;
-    padding: 6px 8px;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .time-badge {
+    flex: 0 0 auto;
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 11.5px;
+    padding: 5px 10px;
   }
 
   .aspect-result-grid {
