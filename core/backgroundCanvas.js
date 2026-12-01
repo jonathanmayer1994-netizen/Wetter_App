@@ -21,10 +21,10 @@ export class BackgroundCanvasEngine {
     this.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     this.updateDimensions();
 
-    // iOS ProMotion 120Hz Frame-Pacing & Eco-Engine
+    // iOS ProMotion & Eco-Engine: 30 FPS Standard schont GPU-Blur-Invalidierungen
     this.lastFrameTime = 0;
-    this.targetFps = 60;
-    this.frameInterval = 1000 / this.targetFps; // 16.6ms
+    this.targetFps = 30;
+    this.frameInterval = 1000 / this.targetFps; // 33.3ms
     this.slowFrameStreak = 0;
     this.isEcoMode = false;
 
@@ -239,8 +239,14 @@ export class BackgroundCanvasEngine {
 
   setEcoMode(enabled) {
     this.isEcoMode = Boolean(enabled);
-    this.targetFps = this.isEcoMode ? 30 : 60;
+    this.targetFps = this.isEcoMode ? 24 : 30;
     this.frameInterval = 1000 / this.targetFps;
+    if (typeof document !== 'undefined' && document.body) {
+      const userPref = typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_glass_eco') : null;
+      if (userPref !== 'false') {
+        document.body.classList.toggle('glass-eco', this.isEcoMode);
+      }
+    }
     if (this.useWorker && this.worker) {
       this.worker.postMessage({ action: 'ecoMode', payload: { enabled: this.isEcoMode } });
     }

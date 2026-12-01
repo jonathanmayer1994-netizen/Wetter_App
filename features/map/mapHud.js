@@ -583,7 +583,7 @@ export function updatePointWeatherCard(frame) {
   }
 
   const inspected = state.map && state.map.inspectedPoint ? state.map.inspectedPoint : null;
-  const loc = inspected || state.currentLocation || { name: 'München', elevation: 520 };
+  const loc = inspected || state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
   const locWeather = getLocationWeatherForFrame(frame);
   const codeInfo = WMO_CODES[locWeather.weatherCode] || WMO_CODES[0] || { label: 'Heiter', icon: '☀️' };
 
@@ -832,8 +832,8 @@ export function updateThunderstormAlertBox(frame, overlay, stations) {
   }
 
   const refLoc = (state.map && state.map.inspectedPoint) || state.currentLocation;
-  const lat = (refLoc && refLoc.lat !== undefined) ? refLoc.lat : 48.137;
-  const lon = (refLoc && refLoc.lon !== undefined) ? refLoc.lon : 11.581;
+  const lat = (refLoc && refLoc.lat !== undefined) ? refLoc.lat : 47.7267;
+  const lon = (refLoc && refLoc.lon !== undefined) ? refLoc.lon : 10.3168;
   const isFuture = !!(frame && !frame.isLive && frame.minuteOffset > 20);
 
   let nearestKm = null;

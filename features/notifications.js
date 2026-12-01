@@ -715,7 +715,7 @@ export async function sendLocalTestPush() {
   }
 
   const reg = await navigator.serviceWorker.ready;
-  const locName = state.currentLocation?.name || 'München';
+  const locName = state.currentLocation?.name || 'Kempten (Allgäu)';
   const currentTemp = state.weatherData?.current?.temperature_2m !== undefined
     ? `${Math.round(state.weatherData.current.temperature_2m)}°C`
     : '12°C';
@@ -790,10 +790,10 @@ export function buildDeviceSyncPayload() {
     },
     schedulePreset: currentGitLab.schedulePreset || 'eco',
     location: {
-      name: state.currentLocation?.name || 'München',
-      lat: state.currentLocation?.lat || 48.137,
-      lon: state.currentLocation?.lon || 11.575,
-      elevation: state.currentLocation?.elevation || 520,
+      name: state.currentLocation?.name || 'Kempten (Allgäu)',
+      lat: state.currentLocation?.lat || 47.7267,
+      lon: state.currentLocation?.lon || 10.3168,
+      elevation: state.currentLocation?.elevation || 674,
       timezone
     },
     favorites: (state.favorites || []).map(f => ({

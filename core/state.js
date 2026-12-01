@@ -11,13 +11,13 @@ const cachedGpsLocation = AlpineStorage.safeGetItem(LAST_GPS_KEY, null);
 
 export const state = {
   currentLocation: cachedGpsLocation || {
-    name: 'Mein Standort',
-    lat: 48.1374,
-    lon: 11.5755,
-    elevation: 520,
+    name: 'Kempten (Allgäu)',
+    lat: 47.7267,
+    lon: 10.3168,
+    elevation: 674,
     country: 'Deutschland',
     isMountain: false,
-    isGps: true
+    isGps: false
   },
   weatherData: null,
   microData: null,

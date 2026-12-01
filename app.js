@@ -608,6 +608,24 @@ function startApp() {
   setupConnectionErrorOverlay();
   initScrollOptimizer();
   state.canvasEngine = new BackgroundCanvasEngine('weather-canvas');
+  const savedGlassEco = typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_glass_eco') : null;
+  const lowPowerHardware = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4);
+  const initialGlassEco = savedGlassEco === 'true' || (savedGlassEco === null && lowPowerHardware);
+  if (initialGlassEco) {
+    document.body.classList.add('glass-eco');
+    state.canvasEngine?.setEcoMode(true);
+  }
+  const glassEcoToggle = document.getElementById('glass-eco-toggle');
+  if (glassEcoToggle) {
+    glassEcoToggle.checked = initialGlassEco;
+    glassEcoToggle.addEventListener('change', (e) => {
+      const enabled = Boolean(e.target.checked);
+      try { localStorage.setItem('best_weather_glass_eco', enabled ? 'true' : 'false'); } catch (_) {}
+      document.body.classList.toggle('glass-eco', enabled);
+      state.canvasEngine?.setEcoMode(enabled);
+    });
+  }
   initSearchHandlers({ onLoadLocation: loadLocation, onRenderOverview: renderOverviewTab, onRenderAdaptiveTab2: renderAdaptiveTab2 });
   initFavoritesHandlers({ onSelectLocation: selectExactLocation, onSwitchTab: switchTab });
   initVerificationHandlers({ onReload: loadLocation });
@@ -650,7 +668,7 @@ function startApp() {
   if (cachedGps) {
     if (isGpsConfirmed) cachedGps.isGps = true;
     loadLocation(cachedGps);
-  } else {
+  } else if (!('geolocation' in navigator)) {
     loadLocation(state.currentLocation);
   }
 

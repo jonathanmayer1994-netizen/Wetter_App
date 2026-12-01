@@ -36,7 +36,7 @@
   --glass-border-subtle: rgba(255, 255, 255, 0.09);
   --glass-inner-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.22);
   --glass-card-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.45), 0 4px 12px 0 rgba(0, 0, 0, 0.25);
-  --glass-blur: blur(20px);
+  --glass-blur: blur(12px);
 
   /* macOS Silicon Hardware-Accelerated Glass (Option A1: 90% GPU load reduction) */
   --silicon-glass-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(18, 30, 48, 0.72) 42%, rgba(10, 18, 30, 0.86) 100%);
@@ -45,7 +45,7 @@
   --silicon-glass-border-subtle: 1px solid rgba(255, 255, 255, 0.08);
   --silicon-glass-highlight: inset 0 1px 1px 0 rgba(255, 255, 255, 0.22);
   --silicon-glass-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.45), 0 4px 12px 0 rgba(0, 0, 0, 0.25);
-  --floating-chrome-blur: blur(20px) saturate(180%);
+  --floating-chrome-blur: blur(12px) saturate(115%);
 
   /* iOS Super Retina XDR OLED True Black & Motion-Glass Tokens (Option 1) */
   --oled-black: #000000;
@@ -392,8 +392,8 @@ body {
   bottom: 0;
   z-index: 10500;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -555,8 +555,8 @@ body {
   align-items: center;
   gap: 10px;
   background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-pill, 9999px);
   padding: 0 6px 0 14px;
@@ -1173,8 +1173,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 8px 24px rgba(239, 68, 68, 0.22);
 }
 
@@ -1335,6 +1335,8 @@ body {
   color: #a0e1ff;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hero-temp-row {
@@ -3246,8 +3248,8 @@ body.is-scrolling .radar-floating-controls {
   position: fixed;
   inset: 0;
   background: rgba(5, 12, 22, 0.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -3348,8 +3350,8 @@ body.is-scrolling .radar-floating-controls {
   min-height: 38px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1.5px solid rgba(255, 255, 255, 0.32);
   color: #ffffff;
   font-size: 19px;
@@ -5578,8 +5580,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .vfy-tooltip {
   position: absolute;
   background: rgba(16, 24, 38, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(100, 210, 255, 0.35);
   border-radius: 10px;
   padding: 6px 10px;
@@ -7398,8 +7400,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   padding: 6px 14px;
   border-radius: 20px;
   background: rgba(15, 23, 42, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   font-weight: 700;
@@ -7452,8 +7454,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   padding: 8px 16px;
   border-radius: 30px;
   background: rgba(15, 23, 42, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(0, 229, 255, 0.4);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(0, 229, 255, 0.2);
   color: #ffffff;
@@ -8482,8 +8484,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   align-items: center;
   gap: 14px;
   background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 16px;
   padding: 10px 16px;
@@ -8807,8 +8809,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   border-radius: 9px;
   font-size: 11px;
   color: #e2e8f0;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
@@ -9061,8 +9063,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
  * ============================================================================= */
 .leaflet-popup-content-wrapper {
   background: rgba(15, 23, 42, 0.94) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
   border-radius: 14px !important;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6) !important;
@@ -9094,8 +9096,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .leaflet-tooltip {
   background: #ffffff !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(0, 0, 0, 0.4) !important;
   border-radius: 10px !important;
   color: #0f172a !important;
@@ -9141,8 +9143,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   margin: 0 auto;
   z-index: 500;
   background: rgba(23, 25, 29, 0.90);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 16px;
   padding: 9px 14px 10px 14px;
@@ -9560,8 +9562,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .radar-floating-scrubber-hud .rfh-inner {
   background: rgba(15, 23, 42, 0.94);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
   border: 1px solid rgba(255, 255, 255, 0.20);
   border-radius: 12px;
   padding: 6px 12px 6px 12px;
@@ -10057,8 +10059,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   inset: 0;
   z-index: 100005;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10183,8 +10185,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   padding: 8px 16px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   transform-origin: center bottom;
@@ -10415,8 +10417,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: rgba(0, 0, 0, 0.22);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .sources-category-header {
@@ -10595,8 +10597,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 2000;
   display: flex;
   align-items: center;
@@ -10634,6 +10636,10 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   border-radius: 12px;
   display: inline-block;
   margin-bottom: 6px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .modal-day-title {
@@ -10651,8 +10657,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .close-modal-btn,
 .modal-close-btn {
   background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1.5px solid rgba(255, 255, 255, 0.28);
   color: #ffffff;
   border-radius: 50%;
@@ -12297,8 +12303,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     min-width: unset !important;
     max-width: calc(100vw - 72px) !important;
     background: rgba(23, 25, 29, 0.90) !important;
-    backdrop-filter: blur(22px) !important;
-    -webkit-backdrop-filter: blur(22px) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
     border-radius: 14px !important;
     padding: 6px 10px !important;
@@ -12450,8 +12456,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     padding: 7px 10px 8px 10px !important;
     gap: 4px !important;
     background: rgba(23, 25, 29, 0.92) !important;
-    backdrop-filter: blur(26px) !important;
-    -webkit-backdrop-filter: blur(26px) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 16px !important;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6) !important;
@@ -12697,8 +12703,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   z-index: 999;
   max-width: 360px;
   background: rgba(18, 24, 38, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 69, 58, 0.45);
   border-radius: 12px;
   padding: 12px 16px;
@@ -14902,8 +14908,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   left: 14px;
   right: auto;
   background: rgba(15, 23, 42, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(100, 210, 255, 0.35);
   border-radius: 12px;
   padding: 8px 12px;
@@ -15431,8 +15437,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     border-radius: 16px !important;
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 23, 42, 0.7) 100%), rgba(12, 19, 36, 0.75) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
     overflow: hidden !important;
     transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease !important;
@@ -16116,8 +16122,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   align-items: center;
   justify-content: center;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -17099,8 +17105,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 100000;
   display: flex;
   align-items: flex-start;
@@ -17420,8 +17426,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
         rgba(255, 255, 255, 0.18) 0%,
         rgba(255, 255, 255, 0.05) 45%,
         rgba(15, 23, 42, 0.45) 100%), rgba(12, 19, 36, 0.65);
-    backdrop-filter: blur(30px) saturate(210%);
-    -webkit-backdrop-filter: blur(30px) saturate(210%);
+    backdrop-filter: blur(12px) saturate(115%);
+    -webkit-backdrop-filter: blur(12px) saturate(115%);
 
     /* 3D Glass Surface & Specular Rim Light */
     border: 1px solid rgba(255, 255, 255, 0.22);
@@ -18037,6 +18043,55 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 }
 
 /* ==========================================================================
+   SMART LIQUID GLASS: ECO-MODUS & REDUCED TRANSPARENCY (Ältere iPhones / Intel-Macs)
+   ========================================================================== */
+body.glass-eco *,
+body.glass-eco *::before,
+body.glass-eco *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.glass-eco .bottom-nav,
+body.glass-eco .mobile-tab-bar,
+body.glass-eco .search-dropdown,
+body.glass-eco .modal-overlay,
+body.glass-eco .modal-content,
+body.glass-eco .radar-floating-scrubber-hud .rfh-inner,
+body.glass-eco .map-point-weather-card {
+  background: linear-gradient(160deg, rgba(24, 34, 56, 0.94) 0%, rgba(11, 17, 32, 0.97) 100%) !important;
+}
+
+body.glass-eco .gps-pulse,
+body.glass-eco .pulse-dot,
+body.glass-eco .beacon-wave {
+  animation: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Scroll- & Layout-Performance für lange Karten unterhalb des Viewports */
+.forecast-10d-card,
+.bento-grid,
+.alpine-tier-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+.modal-content,
+.notif-modal-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ==========================================================================
    SPORTS & GPX: STREAMLINED GLANCEABLE COCKPIT & PROGRESSIVE DISCLOSURE
    ========================================================================== */
 .sports-hero-card {
@@ -18247,8 +18302,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     height: 56px;
     padding: 0 18px;
     background: rgba(13, 20, 34, 0.85);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(115%);
+    -webkit-backdrop-filter: blur(12px) saturate(115%);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 18px;
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42);
@@ -18470,8 +18525,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   #tab-map .map-point-weather-card {
     width: 310px;
     background: rgba(13, 20, 34, 0.90);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(115%);
+    -webkit-backdrop-filter: blur(12px) saturate(115%);
     border: 1px solid rgba(255, 255, 255, 0.18);
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
     border-radius: 16px;
@@ -18483,8 +18538,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     right: 20px;
     z-index: 500;
     background: rgba(13, 20, 34, 0.90);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(115%);
+    -webkit-backdrop-filter: blur(12px) saturate(115%);
     border: 1px solid rgba(255, 255, 255, 0.18);
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
     border-radius: 16px;
@@ -18620,7 +18675,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   border-radius: var(--radius-lg, 16px);
   padding: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
 }
 
 .skitour-live-actions {
@@ -19850,8 +19905,8 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   justify-content: center;
   padding: max(20px, env(safe-area-inset-top, 20px)) 16px max(20px, env(safe-area-inset-bottom, 20px));
   background: rgba(6, 12, 26, 0.8);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .connection-error-card {
