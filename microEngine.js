@@ -6030,6 +6030,12 @@ export const MicroEngine = {
     for (let i = 1; i < points.length; i++) {
       if ((points[i].ele || 0) > (points[globalPeakIdx].ele || 0)) globalPeakIdx = i;
     }
+    // 3-Punkt-Höhenglättung für die Zeitberechnung (eliminiert GPS-Höhenrauschen ohne Verlust echter Hm)
+    const smoothEles = points.map((p, idx) => {
+      const e = p.ele || 0;
+      if (idx === 0 || idx === points.length - 1) return e;
+      return ((points[idx - 1].ele || 0) + e + (points[idx + 1].ele || 0)) / 3;
+    });
     const baseEleSpan = Math.max(100, (points[globalPeakIdx].ele || 0) - Math.min(...points.map(p => p.ele || 0)));
 
     // Hangneigungs-Zähler (Spur + 2D-DEM Hangneigung & Einzugsgebiet)
@@ -6072,9 +6078,9 @@ export const MicroEngine = {
 
       if (i > 0) {
         const prev = points[i - 1];
-        const distKm = Math.max(0.001, (pt.distFromStartKm || 0) - (prev.distFromStartKm || 0));
-        const dzM = pt.ele - prev.ele;
-        const grad = (dzM / (distKm * 1000)) * 100;
+        const distKm = Math.max(0, (pt.distFromStartKm || 0) - (prev.distFromStartKm || 0));
+        const dzM = smoothEles[i] - smoothEles[i - 1];
+        const grad = distKm > 0.0005 ? (dzM / (distKm * 1000)) * 100 : 0;
 
         // Spur-Längsneigung über mind. 15 m Horizontalbasis (verhindert GPS-Jitter-Spikes) + wahre 2D-Hangneigung via DEM
         let slopeWinStart = i - 1;
@@ -6144,8 +6150,8 @@ export const MicroEngine = {
             const tH = distKm / skitourSpeed;
             const tV = dzM / skitourAscent;
             segHours = Math.max(tH, tV) + Math.min(tH, tV) / 2;
-          } else if (dzM >= -15) {
-            // Flachstück / leichtes Gefälle: Gleiten & Gehen mit Fellen
+          } else if (grad >= -4) {
+            // Flachstück / leichtes Gefälle (< 4%): Gleiten & Gehen mit Fellen
             segHours = distKm / Math.max(4.0, skitourSpeed * 1.3);
           } else {
             // Abfahrt auf Ski: Hohes Tempo im freien Gelände (20–50 km/h)
@@ -6186,7 +6192,7 @@ export const MicroEngine = {
             segHours = distKm / v;
           }
         }
-        const safeSegH = Math.max(0.005, segHours);
+        const safeSegH = Number.isFinite(segHours) && segHours > 0 ? segHours : 0;
         movingHours += safeSegH;
         cumulativeHours += safeSegH;
         // Reale Pause + 10-Min-Abfellpuffer exakt am Scheitelpunkt aufrechnen (damit alle Abfahrtszeiten stimmen)

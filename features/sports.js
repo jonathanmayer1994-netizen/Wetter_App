@@ -2217,6 +2217,24 @@ export function recomputeSportsTimeline() {
   state.sports.timeline = timeline;
   state.sports.hazards = timeline.hazards;
 
+  const liveDurEl = document.getElementById('setup-live-duration');
+  const liveArrEl = document.getElementById('setup-live-arrival');
+  const liveSpdEl = document.getElementById('setup-live-avg-speed');
+  if (timeline && liveDurEl && liveArrEl && liveSpdEl) {
+    const totalH = timeline.totalDurationHours || 0;
+    const durMin = Math.round(totalH * 60);
+    const hrs = Math.floor(durMin / 60);
+    const mins = durMin % 60;
+    liveDurEl.innerText = hrs > 0 ? `${hrs} h ${mins} min` : `${mins} min`;
+    const lastPt = timeline.timedPoints?.[timeline.timedPoints.length - 1];
+    liveArrEl.innerText = lastPt?.arrivalDate
+      ? lastPt.arrivalDate.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+      : '--:--';
+    const movH = timeline.movingDurationHours || totalH;
+    const avgSpd = movH > 0 ? (timeline.totalDistanceKm || 0) / movH : 0;
+    liveSpdEl.innerText = `${avgSpd.toFixed(1)} km/h`;
+  }
+
   // Wenn bereits Fortschritt auf der Route vorliegt, In-Flight Modell mit neuer Athleten-Pace anwenden
   if (state.sports.currentProgressKm > 0) {
     updateInFlightProgress(state.sports.currentProgressKm, false);
