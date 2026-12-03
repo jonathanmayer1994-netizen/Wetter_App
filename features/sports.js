@@ -73,7 +73,7 @@ export function setupGPXInspector() {
       modal.style.display = 'flex';
       // Standardmäßig sofort Tour laden, falls noch keine geladen ist
       if (!activeGPXData) {
-        const sample = MicroEngine.getSampleGPXTrack('nebelhorn-oberstdorf');
+        const sample = MicroEngine.getSampleGPXTrack('hausberg-ballern');
         processGPXTrack(sample.xml, sample.name);
       }
     });
@@ -1020,7 +1020,7 @@ export function setupSportsTab() {
 
   if (clearGpxBtn) {
     clearGpxBtn.addEventListener('click', () => {
-      loadSportsPresetTour('nebelhorn-oberstdorf');
+      loadSportsPresetTour('hausberg-ballern');
     });
   }
 
@@ -1276,7 +1276,7 @@ export async function initSportsTour() {
   // Feature 3B: Prüfe offline zwischengespeicherte Tour
   const cachedTour = await WeatherTourCache.getCachedTour();
   const isValidAllgaeuTour = cachedTour && cachedTour.tourName && (
-    cachedTour.tourName.includes('Nebelhorn') || cachedTour.tourName.includes('Grünten')
+    cachedTour.tourName.includes('Hausberg') || cachedTour.tourName.includes('Grünten')
   );
 
   if (cachedTour && cachedTour.gpxXml && cachedTour.tourName && isValidAllgaeuTour) {
@@ -1284,8 +1284,8 @@ export async function initSportsTour() {
     setAthleteCategory('mountain');
     await loadAndComputeSportsTour(cachedTour.gpxXml, cachedTour.tourName);
   } else {
-    // Standard-Tour: Nebelhorn Rundtour (Allgäu • 2.224 m)
-    const defaultTour = 'nebelhorn-oberstdorf';
+    // Standard-Tour: Hausberg ballern (Grünten Kammeregg • Allgäu)
+    const defaultTour = 'hausberg-ballern';
     await loadSportsPresetTour(defaultTour);
   }
 }
