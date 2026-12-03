@@ -1687,8 +1687,13 @@ export function render10DayForecast(daily, hourly) {
       hourlyTemps.push(convertTemp(t));
 
       // Sonnenschein (strikt auf astronomisches Tageslicht zwischen Sonnenauf- & -untergang begrenzt)
-      const srD = (daily.sunrise && daily.sunrise[i]) ? new Date(daily.sunrise[i]) : null;
-      const ssD = (daily.sunset && daily.sunset[i]) ? new Date(daily.sunset[i]) : null;
+      let srD = (daily.sunrise && daily.sunrise[i]) ? new Date(daily.sunrise[i]) : null;
+      let ssD = (daily.sunset && daily.sunset[i]) ? new Date(daily.sunset[i]) : null;
+      if ((!srD || isNaN(srD.getTime()) || !ssD || isNaN(ssD.getTime())) && MicroEngine.computeSunTimesForDate) {
+        const astro = MicroEngine.computeSunTimesForDate(dateKey, state.currentLocation?.lat ?? 47.7267, state.currentLocation?.lon ?? 10.3168);
+        if (astro?.sunriseIso) srD = new Date(astro.sunriseIso);
+        if (astro?.sunsetIso) ssD = new Date(astro.sunsetIso);
+      }
       const srHour = (srD && !isNaN(srD.getTime())) ? (srD.getHours() + srD.getMinutes() / 60) : 6.0;
       const ssHour = (ssD && !isNaN(ssD.getTime())) ? (ssD.getHours() + ssD.getMinutes() / 60) : 18.0;
       const daylightOverlap = Math.max(0, Math.min(h + 1, ssHour) - Math.max(h, srHour));

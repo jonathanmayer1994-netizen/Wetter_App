@@ -173,7 +173,7 @@ export function getSynthesizedBaselineStations() {
   const cur = (state.weatherData && state.weatherData.current) ? state.weatherData.current : {};
   const refElev = (state.currentLocation && Number.isFinite(state.currentLocation.elevation))
     ? state.currentLocation.elevation
-    : 520;
+    : 674;
   const baseT = cur.temperature_2m !== undefined ? cur.temperature_2m : 12.0;
   const baseRh = cur.relative_humidity_2m !== undefined ? cur.relative_humidity_2m : 82;
   const baseP = cur.surface_pressure !== undefined ? cur.surface_pressure : 1014.2;
@@ -311,7 +311,7 @@ export function getLocationWeatherForFrame(frame) {
       const s = mergedStations[i];
       const d2 = (inspected.lat - s.lat) ** 2 + (inspected.lon - s.lon) ** 2 + 0.00008;
       const w = 1 / Math.pow(d2, 1.35);
-      const sElev = s.elevation ?? 520;
+      const sElev = s.elevation ?? 674;
       const sT = s.temperature ?? 10;
       sumWT += w;
       sumTMsl += w * (sT + (sElev / 100) * 0.65);

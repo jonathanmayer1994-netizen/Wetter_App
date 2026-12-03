@@ -1745,7 +1745,7 @@ export function renderSkitourDashboard(timeline) {
 
   const loc = (timeline && timeline.timedPoints && timeline.timedPoints.length > 0)
     ? { lat: timeline.timedPoints[0].lat, lon: timeline.timedPoints[0].lon, elevation: Math.round(timeline.maxElevationM || 1800) }
-    : (state.currentLocation || { lat: 47.4, lon: 10.3, elevation: 1800 });
+    : (state.currentLocation || { lat: 47.7267, lon: 10.3168, elevation: 674 });
   const av = (timeline && timeline.avalancheReport)
     ? timeline.avalancheReport
     : MicroEngine.computeAvalancheReport(loc.lat, loc.lon, loc.elevation, state.weatherData, null);

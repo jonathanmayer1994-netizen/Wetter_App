@@ -3,22 +3,14 @@
  */
 
 import { dispatcher, ACTIONS } from './dispatcher.js';
-import { OFFICIAL_KNOWN_ELEVATIONS } from './constants.js';
+import { OFFICIAL_KNOWN_ELEVATIONS, DEFAULT_FALLBACK_LOCATION } from './constants.js';
 import { AlpineStorage } from '../storage.js';
 
 const LAST_GPS_KEY = 'best_weather_last_gps';
 const cachedGpsLocation = AlpineStorage.safeGetItem(LAST_GPS_KEY, null);
 
 export const state = {
-  currentLocation: cachedGpsLocation || {
-    name: 'Kempten (Allgäu)',
-    lat: 47.7267,
-    lon: 10.3168,
-    elevation: 674,
-    country: 'Deutschland',
-    isMountain: false,
-    isGps: false
-  },
+  currentLocation: cachedGpsLocation || { ...DEFAULT_FALLBACK_LOCATION, isGps: false },
   weatherData: null,
   microData: null,
   multiModel: null,

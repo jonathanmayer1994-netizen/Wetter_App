@@ -4,6 +4,8 @@
  * to guarantee complete type-safety and eliminate undefined/null runtime errors.
  */
 
+import { DEFAULT_FALLBACK_LOCATION } from './constants.js';
+
 /**
  * @typedef {Object} ValidatedLocation
  * @property {string} name
@@ -21,19 +23,12 @@
  */
 export function validateLocation(raw) {
   if (!raw || typeof raw !== 'object') {
-    return {
-      name: 'München',
-      lat: 48.1374,
-      lon: 11.5755,
-      elevation: 520,
-      country: 'Deutschland',
-      isMountain: false
-    };
+    return { ...DEFAULT_FALLBACK_LOCATION };
   }
 
-  const lat = typeof raw.lat === 'number' && !isNaN(raw.lat) ? Math.max(-90, Math.min(90, raw.lat)) : 48.1374;
-  const lon = typeof raw.lon === 'number' && !isNaN(raw.lon) ? Math.max(-180, Math.min(180, raw.lon)) : 11.5755;
-  const elevation = typeof raw.elevation === 'number' && !isNaN(raw.elevation) ? Math.round(raw.elevation) : 520;
+  const lat = typeof raw.lat === 'number' && !isNaN(raw.lat) ? Math.max(-90, Math.min(90, raw.lat)) : DEFAULT_FALLBACK_LOCATION.lat;
+  const lon = typeof raw.lon === 'number' && !isNaN(raw.lon) ? Math.max(-180, Math.min(180, raw.lon)) : DEFAULT_FALLBACK_LOCATION.lon;
+  const elevation = typeof raw.elevation === 'number' && !isNaN(raw.elevation) ? Math.round(raw.elevation) : DEFAULT_FALLBACK_LOCATION.elevation;
   const name = typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : 'Unbekannter Ort';
   const country = typeof raw.country === 'string' ? raw.country : '';
   const isMountain = Boolean(raw.isMountain !== undefined ? raw.isMountain : elevation >= 1100);

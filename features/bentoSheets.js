@@ -114,10 +114,10 @@ export function openBentoSheet(type) {
   } : {})) : {};
 
   const daily = w ? w.daily : null;
-  const loc = state.currentLocation || { name: 'Mein Standort', elevation: 520 };
+  const loc = state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
 
   if (locBadge) {
-    locBadge.innerText = `📍 ${loc.name} (${loc.elevation || 520} m)`;
+    locBadge.innerText = `📍 ${loc.name} (${loc.elevation || 674} m)`;
   }
 
   // Render metric-specific detail layout
@@ -340,7 +340,7 @@ function renderUvSheet(cur, daily, loc, titleEl, subtitleEl, bodyEl) {
 
   const uvMeta = getUvRiskMeta(cur.uv_index ?? 0);
   const uv = uvMeta.uv;
-  const elev = loc.elevation ?? 520;
+  const elev = loc.elevation ?? 674;
   const altitudeBoostPct = Math.round((elev / 1000) * 11);
   const todayIdx = getTodayDailyIndex(daily).idx;
   const uvMaxToday = daily?.uv_index_max?.[todayIdx] != null ? Math.round(daily.uv_index_max[todayIdx]) : null;
@@ -405,7 +405,7 @@ function renderPrecipSheet(cur, daily, hourly, loc, micro, titleEl, subtitleEl, 
   const pop = (daily && daily.precipitation_probability_max && daily.precipitation_probability_max[todayIdx] != null)
     ? Math.round(daily.precipitation_probability_max[todayIdx]) : 0;
 
-  const elev = loc.elevation ?? 520;
+  const elev = loc.elevation ?? 674;
   const freezingLevel = precipSummary.freezingLevel ?? 2200;
   const snowLevel = precipSummary.snowLevel ?? Math.max(0, freezingLevel - 300);
 
@@ -516,7 +516,7 @@ function renderPressureSheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
           <div class="bsp-divider"></div>
           <div class="bsp-item">
             <span class="bsp-val">${baro.qfe} <small>hPa</small></span>
-            <span class="bsp-label">Vor Ort (${Math.round(loc.elevation ?? 520)} m, QFE)</span>
+            <span class="bsp-label">Vor Ort (${Math.round(loc.elevation ?? 674)} m, QFE)</span>
           </div>
         </div>
       </div>

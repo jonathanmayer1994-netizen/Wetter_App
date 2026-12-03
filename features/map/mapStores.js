@@ -851,7 +851,7 @@ export const ViewportDemStore = {
 
     const defaultElev = (state.currentLocation && Number.isFinite(state.currentLocation.elevation))
       ? state.currentLocation.elevation
-      : 520;
+      : 674;
     let fallbackElev = defaultElev;
     if (stations && stations.length) {
       let sumW = 0, sumE = 0;
@@ -1080,7 +1080,7 @@ export const ViewportForecastGridStore = {
         const item = results[i];
         const h = item && item.hourly;
         if (!h || !Array.isArray(h.precipitation)) continue;
-        const elev = Number.isFinite(item.elevation) ? Math.round(item.elevation) : 520;
+        const elev = Number.isFinite(item.elevation) ? Math.round(item.elevation) : defaultElev;
         const pLat = Number.isFinite(item.latitude) ? item.latitude : parseFloat(lats[i]);
         const pLon = Number.isFinite(item.longitude) ? item.longitude : parseFloat(lons[i]);
         points.push({

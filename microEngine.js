@@ -709,8 +709,11 @@ export const MicroEngine = {
           const dateStr = timeStr.slice(0, 10);
           const hourNum = parseInt(timeStr.slice(11, 13), 10);
           const dayIdx = raw.daily?.time ? raw.daily.time.indexOf(dateStr) : -1;
-          const sunriseStr = (dayIdx >= 0 && raw.daily.sunrise?.[dayIdx]) ? String(raw.daily.sunrise[dayIdx]).slice(11, 16) : '07:30';
-          const sunsetStr = (dayIdx >= 0 && raw.daily.sunset?.[dayIdx]) ? String(raw.daily.sunset[dayIdx]).slice(11, 16) : '16:45';
+          const sunFallback = (dayIdx < 0 || !raw.daily?.sunrise?.[dayIdx] || !raw.daily?.sunset?.[dayIdx])
+            ? this.computeSunTimesForDate(dateStr, lat, lon)
+            : null;
+          const sunriseStr = (dayIdx >= 0 && raw.daily.sunrise?.[dayIdx]) ? String(raw.daily.sunrise[dayIdx]).slice(11, 16) : (sunFallback?.sunriseIso?.slice(11, 16) || '07:30');
+          const sunsetStr = (dayIdx >= 0 && raw.daily.sunset?.[dayIdx]) ? String(raw.daily.sunset[dayIdx]).slice(11, 16) : (sunFallback?.sunsetIso?.slice(11, 16) || '16:45');
 
           const rawSec = raw.hourly.sunshine_duration[i] || 0;
           const precip = raw.hourly.precipitation[i] || 0;
@@ -5916,7 +5919,9 @@ export const MicroEngine = {
    * unter Berücksichtigung von Höhe, Tagesgang, lokalem Wind, Neuschnee, 2D-Steilheit & Munter-Kernbereich
    */
   computeWaypointAvalancheScale(m, h, hIdx, pointTemp, pointGusts, freezingLevel, regionalAv, isSmallGroup = true) {
-    const critElev = (regionalAv && regionalAv.criticalElevation) ? regionalAv.criticalElevation : 1800;
+    const critElev = (regionalAv && regionalAv.criticalElevation)
+      ? regionalAv.criticalElevation
+      : (Number.isFinite(freezingLevel) && freezingLevel > 400 ? Math.max(1000, Math.round(freezingLevel + 200)) : 1800);
     const baseMorning = (regionalAv && regionalAv.morningDangerLevel) ? regionalAv.morningDangerLevel : 1;
     const baseAfternoon = (regionalAv && regionalAv.afternoonDangerLevel) ? regionalAv.afternoonDangerLevel : baseMorning;
     const freshSnow24 = (regionalAv && regionalAv.freshSnow24hCm) ? regionalAv.freshSnow24hCm : 0;
@@ -8768,6 +8773,7 @@ export const MicroEngine = {
 
     const hourly = (baseWeather && baseWeather.hourly) ? baseWeather.hourly : null;
     const cur = (baseWeather && baseWeather.current) ? baseWeather.current : null;
+    const baseElev = Number.isFinite(baseWeather?.elevation) ? baseWeather.elevation : 674;
 
     const baseT = (cur && cur.temperature_2m !== undefined) ? cur.temperature_2m : 10.0;
     const baseP = (cur && cur.surface_pressure !== undefined) ? cur.surface_pressure : 1014.2;
@@ -8805,11 +8811,11 @@ export const MicroEngine = {
         : 0;
       const freezingLevelBase = (hourly && hourly.freezing_level_height && hourly.freezing_level_height[h] !== undefined)
         ? Math.round(hourly.freezing_level_height[h])
-        : Math.round(520 + (hourlyT / 0.65) * 100);
+        : Math.round(baseElev + (hourlyT / 0.65) * 100);
 
       stations.forEach(st => {
-        const stElev = st.elevation || 500;
-        const deltaElev = stElev - 520;
+        const stElev = st.elevation || baseElev;
+        const deltaElev = stElev - baseElev;
         // Meteorologischer Höhengradient: -0.65°C pro 100m
         const stTemp = Math.round((hourlyT - (deltaElev / 100) * 0.65) * 10) / 10;
         const stPressure = Math.round((baseP - (deltaElev / 8.3)) * 10) / 10;

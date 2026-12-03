@@ -2,6 +2,15 @@
  * BEST WEATHER — Core Constants & Tables
  */
 
+export const DEFAULT_FALLBACK_LOCATION = {
+  name: 'Kempten (Allgäu)',
+  lat: 47.7267,
+  lon: 10.3168,
+  elevation: 674,
+  country: 'Deutschland',
+  isMountain: false
+};
+
 export const OFFICIAL_KNOWN_ELEVATIONS = {
   // Hochalpine Berggipfel
   'matterhorn': { elevation: 4478, isMountain: true, country: 'Schweiz' },
