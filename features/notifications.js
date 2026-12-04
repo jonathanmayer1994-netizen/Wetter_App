@@ -421,8 +421,11 @@ export async function refreshGitLabOAuthToken() {
     });
 
     if (!res.ok) {
-      disconnectGitLabOAuth();
-      throw new Error(`GitLab OAuth Refresh fehlgeschlagen (${res.status}). Bitte erneut verbinden.`);
+      if (res.status === 400 || res.status === 401) {
+        disconnectGitLabOAuth();
+        throw new Error(`GitLab OAuth Refresh abgelehnt (${res.status}). Bitte erneut verbinden.`);
+      }
+      throw new Error(`GitLab OAuth Refresh temporär fehlgeschlagen (${res.status}).`);
     }
 
     const tokenData = await res.json();
@@ -633,17 +636,21 @@ export async function selfHealPushSubscription() {
 
       const endpointChanged = currentEndpoint !== freshEndpoint;
       const keysChanged = JSON.stringify(currentSubscription?.keys || {}) !== JSON.stringify(freshSubJson?.keys || {});
+      const locKey = `${state.currentLocation?.name || ''}:${Number(state.currentLocation?.lat || 0).toFixed(2)},${Number(state.currentLocation?.lon || 0).toFixed(2)}`;
+      const locationChanged = Boolean(currentConfig.lastSyncedLocKey && currentConfig.lastSyncedLocKey !== locKey);
+      const staleSync = (Date.now() - (currentGitLab.lastSyncAt || 0)) > 12 * 60 * 60 * 1000;
 
-      if (endpointChanged || keysChanged || !currentConfig.enabled) {
-        console.log('🔄 [Push Self-Healing] Subscription-Drift erkannt — aktualisiere lokalen State & GitLab...');
+      if (endpointChanged || keysChanged || !currentConfig.enabled || locationChanged || staleSync) {
+        console.log('🔄 [Push Self-Healing] Sync/Refresh erkannt — aktualisiere lokalen State & GitLab...');
         currentSubscription = freshSubJson;
         currentConfig.enabled = true;
+        currentConfig.lastSyncedLocKey = locKey;
         saveNotificationState();
         updateUIElements();
 
         if (getGitLabAuthMode() !== 'disconnected') {
           await syncToGitLab();
-          console.log('✓ [Push Self-Healing] Neue iOS Push-Subscription erfolgreich mit GitLab synchronisiert.');
+          console.log('✓ [Push Self-Healing] Push-Subscription & Standort mit GitLab synchronisiert.');
         }
       }
       return { ok: true, healed: endpointChanged || keysChanged };
@@ -905,12 +912,17 @@ export async function syncAndProvisionGitLab() {
   if (syncRes.mode !== 'api') return { synced: false, syncRes };
 
   let scheduleRes = null;
+  let scheduleError = null;
   try {
     scheduleRes = await createOrUpdateGitLabSchedule();
   } catch (err) {
-    console.warn('Auto-Schedule Hinweis:', err.message);
+    scheduleError = err.message;
+    console.warn('Auto-Schedule Fehler:', err.message);
+    currentGitLab.lastSyncStatus = `⚠️ Sync OK, aber Schedule-Fehler: ${err.message}`;
+    saveNotificationState();
+    updateUIElements();
   }
-  return { synced: true, syncRes, scheduleRes };
+  return { synced: true, syncRes, scheduleRes, scheduleError };
 }
 
 /**
@@ -945,15 +957,17 @@ export async function triggerGitLabPipeline(variables = []) {
 /**
  * Echter 15-Sekunden End-to-End Test-Push direkt aus GitLab CI -> Apple APNs -> dieses Gerät!
  */
-export async function triggerGitLabTestPush() {
+export async function triggerGitLabTestPush(options = {}) {
   if (!currentSubscription?.endpoint) {
     throw new Error('Bitte aktiviere zuerst oben den Schalter „Push-Mitteilungen erlauben“.');
   }
   const deviceUuid = getOrCreateDeviceUuid();
   await syncToGitLab();
-  const pipeline = await triggerGitLabPipeline([
-    { key: 'PUSH_TEST_DEVICE_ID', value: deviceUuid }
-  ]);
+  const vars = [{ key: 'PUSH_TEST_DEVICE_ID', value: deviceUuid }];
+  if (options.testBriefing) {
+    vars.push({ key: 'PUSH_TEST_BRIEFING', value: '1' });
+  }
+  const pipeline = await triggerGitLabPipeline(vars);
   return { ok: true, pipelineId: pipeline.id, webUrl: pipeline.web_url, deviceId: deviceUuid };
 }
 
@@ -1114,16 +1128,20 @@ function updateUIElements() {
     masterToggle.checked = Boolean(currentConfig.enabled);
   }
 
-  if (statusBadge) {
+  const statusBadges = [
+    document.getElementById('notif-status-badge'),
+    document.getElementById('notif-status-badge-settings')
+  ].filter(Boolean);
+  for (const sb of statusBadges) {
     if (currentConfig.enabled && isConnected) {
-      statusBadge.innerText = 'Aktiv • Cloud';
-      statusBadge.className = 'notif-status-badge badge-active';
+      sb.innerText = 'Aktiv • Cloud';
+      sb.className = 'notif-status-badge badge-active';
     } else if (currentConfig.enabled) {
-      statusBadge.innerText = 'Lokal';
-      statusBadge.className = 'notif-status-badge badge-active';
+      sb.innerText = 'Lokal';
+      sb.className = 'notif-status-badge badge-active';
     } else {
-      statusBadge.innerText = 'Inaktiv';
-      statusBadge.className = 'notif-status-badge badge-inactive';
+      sb.innerText = 'Inaktiv';
+      sb.className = 'notif-status-badge badge-inactive';
     }
   }
 
@@ -1354,7 +1372,6 @@ function forceCloseNotificationModal() {
   const modal = document.getElementById('notif-modal-overlay');
   if (modal) modal.style.display = 'none';
   document.body.classList.remove('modal-open');
-  savedFormSnapshot = null;
 }
 
 /**
@@ -1489,36 +1506,19 @@ let _activeHighlightNotifId = null;
  * Wechselt zwischen 'feed' (24h Mitteilungszentrale) und 'settings' (Alarm- & Taktungsregeln)
  */
 export function switchNotificationView(targetView = 'feed') {
-  currentActiveView = targetView;
-  const tabFeedBtn = document.getElementById('notif-tab-feed-btn');
-  const tabSettingsBtn = document.getElementById('notif-tab-settings-btn');
-  const viewFeed = document.getElementById('notif-view-feed');
-  const viewSettings = document.getElementById('notif-view-settings');
-
   if (targetView === 'settings') {
-    if (tabFeedBtn) {
-      tabFeedBtn.classList.remove('is-active');
-      tabFeedBtn.setAttribute('aria-selected', 'false');
+    forceCloseNotificationModal();
+    if (window.openSettingsSection) {
+      window.openSettingsSection('settings-sec-notifications');
+    } else if (window.switchTab) {
+      window.switchTab('tab-settings');
     }
-    if (tabSettingsBtn) {
-      tabSettingsBtn.classList.add('is-active');
-      tabSettingsBtn.setAttribute('aria-selected', 'true');
-    }
-    if (viewFeed) viewFeed.classList.add('is-hidden');
-    if (viewSettings) viewSettings.classList.remove('is-hidden');
-  } else {
-    if (tabSettingsBtn) {
-      tabSettingsBtn.classList.remove('is-active');
-      tabSettingsBtn.setAttribute('aria-selected', 'false');
-    }
-    if (tabFeedBtn) {
-      tabFeedBtn.classList.add('is-active');
-      tabFeedBtn.setAttribute('aria-selected', 'true');
-    }
-    if (viewSettings) viewSettings.classList.add('is-hidden');
-    if (viewFeed) viewFeed.classList.remove('is-hidden');
-    renderNotificationFeed();
+    return;
   }
+  currentActiveView = 'feed';
+  const viewFeed = document.getElementById('notif-view-feed');
+  if (viewFeed) viewFeed.classList.remove('is-hidden');
+  renderNotificationFeed();
 }
 
 export function openNotificationModal(targetView = null) {
@@ -1581,7 +1581,10 @@ function readFormValues() {
 
 export function initNotifications() {
   loadNotificationState();
+  populateNotificationFormFromState();
   updateUIElements();
+  savedFormSnapshot = getFormSnapshot();
+  updateUnsavedIndicator();
 
   // Automatische Subscription-Selbstheilung bei App-Start & Reconnect in den Vordergrund
   selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
@@ -1773,6 +1776,28 @@ export function initNotifications() {
     });
   }
 
+  // Morgenbericht Server-Test Button (testet den echten buildDailyReport-Flow über GitLab CI -> APNs)
+  const testBriefingBtn = document.getElementById('notif-test-briefing-btn');
+  if (testBriefingBtn) {
+    testBriefingBtn.addEventListener('click', async () => {
+      testBriefingBtn.disabled = true;
+      testBriefingBtn.innerText = '⏳ Sende Morgenbericht...';
+      try {
+        readFormValues();
+        const res = await triggerGitLabTestPush({ testBriefing: true });
+        testBriefingBtn.innerText = `✓ Morgenbericht #${res.pipelineId || ''} (~15s)`;
+        setTimeout(() => {
+          testBriefingBtn.disabled = false;
+          testBriefingBtn.innerText = '📊 Morgenbericht testen';
+        }, 3500);
+      } catch (err) {
+        alert('Morgenbericht-Test fehlgeschlagen: ' + err.message);
+        testBriefingBtn.disabled = false;
+        testBriefingBtn.innerText = '📊 Morgenbericht testen';
+      }
+    });
+  }
+
   // Save & Auto-Provision Button
   const saveSyncBtn = document.getElementById('notif-save-sync-btn');
   if (saveSyncBtn) {
@@ -1919,12 +1944,14 @@ export function initNotifications() {
   // View Switcher & Toolbar Actions
   const tabFeedBtn = document.getElementById('notif-tab-feed-btn');
   const tabSettingsBtn = document.getElementById('notif-tab-settings-btn');
+  const gotoSettingsBtn = document.getElementById('notif-goto-settings-btn');
   const emptySettingsLink = document.getElementById('nfe-settings-link');
   const markReadBtn = document.getElementById('notif-feed-mark-read-btn');
   const clearFeedBtn = document.getElementById('notif-feed-clear-btn');
 
   if (tabFeedBtn) tabFeedBtn.addEventListener('click', () => switchNotificationView('feed'));
   if (tabSettingsBtn) tabSettingsBtn.addEventListener('click', () => switchNotificationView('settings'));
+  if (gotoSettingsBtn) gotoSettingsBtn.addEventListener('click', () => switchNotificationView('settings'));
   if (emptySettingsLink) emptySettingsLink.addEventListener('click', () => switchNotificationView('settings'));
 
   if (markReadBtn) {

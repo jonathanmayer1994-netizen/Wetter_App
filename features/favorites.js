@@ -72,31 +72,18 @@ export function setupFavorites(options = {}) {
     }
   })();
 
-  // Google Sheets Cloud Sync Modal & Actions
-  const configBtn = document.getElementById('cloud-sync-config-btn');
-  const modal = document.getElementById('cloud-sync-modal');
-  const modalClose = document.getElementById('cloud-sync-modal-close');
+  // Google Sheets Cloud Sync (verstecktes Akkordeon in Einstellungen)
+  const syncAccordion = document.getElementById('cloud-sync-accordion');
   const gsheetsInput = document.getElementById('gsheets-url-input');
   const gsheetsSaveBtn = document.getElementById('gsheets-save-btn');
   const gsheetsSyncBtn = document.getElementById('gsheets-sync-now-btn');
 
-  if (configBtn && modal) {
-    configBtn.addEventListener('click', () => {
-      GoogleSheetsSync.updateStatusUI();
-      modal.style.display = 'flex';
-      if (gsheetsInput) gsheetsInput.value = GoogleSheetsSync.getUrl();
-    });
-  }
-
-  if (modalClose && modal) {
-    modalClose.addEventListener('click', () => {
-      modal.style.display = 'none';
-    });
-  }
-
-  if (modal) {
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.style.display = 'none';
+  if (syncAccordion) {
+    syncAccordion.addEventListener('toggle', () => {
+      if (syncAccordion.open) {
+        GoogleSheetsSync.updateStatusUI();
+        if (gsheetsInput) gsheetsInput.value = GoogleSheetsSync.getUrl();
+      }
     });
   }
 
@@ -170,7 +157,66 @@ export function updateFavStarUI() {
   btn.classList.toggle('favorited', isFav);
 }
 
+export function renderOverviewFavoritesStrip() {
+  const strip = document.getElementById('overview-favorites-strip');
+  if (!strip) return;
+
+  const cur = state.currentLocation;
+  const isCurrentGps = Boolean(cur && (cur.isGps || String(cur.name || '').startsWith('Mein Standort')));
+  const favs = Array.isArray(state.favorites) ? state.favorites : [];
+
+  strip.innerHTML = '';
+
+  const gpsPill = document.createElement('button');
+  gpsPill.type = 'button';
+  gpsPill.className = `ofs-pill ofs-gps-pill ${isCurrentGps ? 'is-active' : ''}`;
+  gpsPill.title = 'Aktuellen GPS-Standort laden';
+  gpsPill.innerHTML = `<span class="ofs-icon">📍</span><span>Standort</span>`;
+  gpsPill.addEventListener('click', () => {
+    if (window.triggerExactGps) window.triggerExactGps({ isStartup: false });
+  });
+  strip.appendChild(gpsPill);
+
+  favs.forEach(fav => {
+    const isActive = !isCurrentGps && cur && cur.name && cur.name.toLowerCase() === fav.name.toLowerCase();
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = `ofs-pill ${isActive ? 'is-active' : ''}`;
+    const icon = fav.isMountain ? '🏔️' : '🏙️';
+    const eleStr = Number.isFinite(Number(fav.elevation)) ? ` · ${Math.round(Number(fav.elevation)).toLocaleString('de-DE')}m` : '';
+    pill.innerHTML = `<span class="ofs-icon">${icon}</span><span>${escapeHtml(fav.name)}</span><span class="ofs-ele">${eleStr}</span>`;
+    pill.addEventListener('click', () => {
+      if (onSelectLocationCallback) onSelectLocationCallback(fav);
+      else if (window.selectExactLocation) window.selectExactLocation(fav);
+    });
+    strip.appendChild(pill);
+  });
+
+  if (cur && cur.name && !isCurrentGps && !favs.some(f => f.name.toLowerCase() === cur.name.toLowerCase())) {
+    const addPill = document.createElement('button');
+    addPill.type = 'button';
+    addPill.className = 'ofs-pill ofs-add-pill';
+    addPill.title = `${cur.name} zu Favoriten hinzufügen`;
+    addPill.innerHTML = `<span>+ Merken</span>`;
+    addPill.addEventListener('click', toggleFavoriteCurrent);
+    strip.appendChild(addPill);
+  }
+
+  const managePill = document.createElement('button');
+  managePill.type = 'button';
+  managePill.className = 'ofs-pill ofs-manage-pill';
+  managePill.title = 'Favoriten verwalten (Einstellungen)';
+  managePill.innerHTML = `<span>⚙️</span>`;
+  managePill.addEventListener('click', () => {
+    if (window.openSettingsSection) window.openSettingsSection('settings-sec-favorites');
+    else if (onSwitchTabCallback) onSwitchTabCallback('tab-settings');
+  });
+  strip.appendChild(managePill);
+}
+
 export function renderFavoritesTab() {
+  renderOverviewFavoritesStrip();
+
   // 1. Status der GPS-Option oberhalb der Favoriten aktualisieren
   const gpsCard = document.getElementById('favorites-gps-card');
   const gpsSub = document.getElementById('fgc-status-desc');

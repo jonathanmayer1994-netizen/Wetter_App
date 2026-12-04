@@ -13,10 +13,10 @@
     "locationMode": "gps"
   },
   "location": {
-    "name": "München",
-    "lat": 48.137,
-    "lon": 11.575,
-    "elevation": 520
+    "name": "Kempten (Allgäu)",
+    "lat": 47.7267,
+    "lon": 10.3168,
+    "elevation": 674
   },
   "vapidPublicKey": "BFXeGAET8G6YxsiL0HvXELcaDIoZyeIgPYokZuqpueq3NFJs8xG7KsyvViif44MAxMkBI_OQ93OXewHGRhMSOmI",
   "updatedAt": "2026-11-16T20:00:00.000Z"

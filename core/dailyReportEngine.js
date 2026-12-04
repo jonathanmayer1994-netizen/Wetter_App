@@ -45,7 +45,7 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   const locName = deviceConfig.location?.name || 'Dein Standort';
   const locElevation = Number.isFinite(Number(deviceConfig.location?.elevation))
     ? Number(deviceConfig.location.elevation)
-    : 520;
+    : 674;
 
   const current = weather.current || {};
   const hourly = weather.hourly || {};

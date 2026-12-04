@@ -789,16 +789,20 @@ self.addEventListener('push', (event) => {
   // unabhängig von IndexedDB-Locks beim Reconnect
   event.waitUntil(
     (async () => {
-      // 1. Tagesbericht-Unterdrückung: Wurde der Tagesbericht für heute bereits empfangen und
-      // vom Nutzer als GELESEN markiert, wird keine weitere Notification im Sperrbildschirm erzeugt!
+      // 1. iOS WebKit userVisibleOnly:true Garantie — jedes Push-Event MUSS showNotification() aufrufen!
+      // Bei bereits gelesenem Tagesbericht wird renotify deaktiviert, aber niemals still abgebrochen.
+      let alreadyReadBriefing = false;
       if (isBriefing) {
         try {
           const existing = await getNotifFromIndexedDB(notifId);
           if (existing && existing.read) {
-            console.log(`[SW] Tagesbericht ${notifId} wurde vom Nutzer bereits gelesen — erneute Push-Anzeige unterdrückt.`);
-            return;
+            alreadyReadBriefing = true;
           }
         } catch (_) { }
+      }
+      if (alreadyReadBriefing) {
+        notificationOptions.renotify = false;
+        notificationOptions.silent = true;
       }
 
       // 2. ZUERST sofortige Anzeige im Sperrbildschirm & Notification Center

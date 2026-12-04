@@ -253,10 +253,10 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       bypassQuietHoursOnSevere: rules.bypassQuietHoursOnSevere !== false
     },
     location: {
-      name: loc.name || 'München',
-      lat: Number.isFinite(Number(loc.lat)) ? Number(loc.lat) : 48.137,
-      lon: Number.isFinite(Number(loc.lon)) ? Number(loc.lon) : 11.575,
-      elevation: Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 520,
+      name: loc.name || 'Kempten (Allgäu)',
+      lat: Number.isFinite(Number(loc.lat)) ? Number(loc.lat) : 47.7267,
+      lon: Number.isFinite(Number(loc.lon)) ? Number(loc.lon) : 10.3168,
+      elevation: Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674,
       timezone: loc.timezone || 'Europe/Berlin'
     },
     vapidPublicKey: parsed.vapidPublicKey || DEFAULT_VAPID_PUBLIC_KEY,
@@ -476,6 +476,24 @@ async function fetchWeatherData(lat, lon, preferredTz) {
 }
 
 /**
+ * Prüft einheitlich, ob die aktuelle Ortszeit im Zustellfenster des Morgenberichts liegt.
+ * Verhindert vorzeitigen 05:00-Uhr-Versand im Schlafmodus und bietet großzügiges Catch-Up-Fenster bis mittags.
+ */
+export function isInMorningBriefingWindow(briefingTimeStr, hour, minute = 0) {
+  const [rawH, rawM] = String(briefingTimeStr || '07:00').split(':');
+  const parsedH = parseInt(rawH, 10);
+  const parsedM = parseInt(rawM, 10);
+  const targetHour = Number.isFinite(parsedH) ? parsedH : 7;
+  const targetMin = Number.isFinite(parsedM) ? parsedM : 0;
+  const targetTotalMin = targetHour * 60 + targetMin;
+  const currentTotalMin = hour * 60 + (minute || 0);
+
+  const earliestDepositMin = Math.max(0, targetTotalMin - 15);
+  const latestDepositMin = Math.min(24 * 60, Math.max(targetTotalMin + 240, 12 * 60));
+  return currentTotalMin >= earliestDepositMin && currentTotalMin < latestDepositMin;
+}
+
+/**
  * Bewertet Wetterkriterien individuell für EIN Gerät mit seinem isolierten State & Cooldowns
  */
 export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs = Date.now()) {
@@ -489,33 +507,15 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   const currentHour = timeInfo.hour;
 
   // 1. REGEL: Täglicher Bericht (Morgen-Briefing)
-  // STRENGES 1-Tagesbericht-Prinzip:
-  // Für jeden Kalendertag wird maximal genau EIN Tagesbericht generiert und zugestellt.
-  // Sobald der Tagesbericht für den heutigen Tag gesendet oder empfangen wurde (alreadySentToday),
-  // wird für diesen Kalendertag unter keinen Umständen ein weiterer Tagesbericht versendet.
   if (rules.briefingAlert) {
     const alreadySentToday = deviceState.lastBriefingDate === timeInfo.dateString;
 
-    if (!alreadySentToday) {
-      const [rawH, rawM] = String(rules.briefingTime || '06:00').split(':');
-      const targetHour = Number.isFinite(parseInt(rawH, 10)) ? parseInt(rawH, 10) : 6;
-      const targetMin = Number.isFinite(parseInt(rawM, 10)) ? parseInt(rawM, 10) : 0;
-      const targetTotalMin = targetHour * 60 + targetMin;
-      const currentTotalMin = currentHour * 60 + (timeInfo.minute || 0);
-
-      const isAppleSub = Boolean(deviceConfig.subscription?.endpoint?.includes('push.apple.com'));
-      const earliestDepositMin = isAppleSub ? Math.min(targetTotalMin, 5 * 60) : targetTotalMin;
-      const latestDepositMin = Math.max(targetTotalMin + 180, 11 * 60);
-
-      const inMorningWindow = currentTotalMin >= earliestDepositMin && currentTotalMin < latestDepositMin;
-
-      if (inMorningWindow) {
-        const dailyReportAlert = buildDailyReport(deviceConfig, weather, timeInfo);
-        alerts.push(dailyReportAlert);
-        deviceState.lastBriefingDate = timeInfo.dateString;
-        deviceState.lastBriefingAt = nowMs;
-        deviceState.lastBriefingCount = 1;
-      }
+    if (!alreadySentToday && isInMorningBriefingWindow(rules.briefingTime, currentHour, timeInfo.minute)) {
+      const dailyReportAlert = buildDailyReport(deviceConfig, weather, timeInfo);
+      alerts.push(dailyReportAlert);
+      deviceState.lastBriefingDate = timeInfo.dateString;
+      deviceState.lastBriefingAt = nowMs;
+      deviceState.lastBriefingCount = 1;
     }
   }
 
@@ -612,33 +612,16 @@ async function dispatchPushNotification(subscription, payload, vapidKeys) {
     vapidKeys.privateKey
   );
 
-  const isApple = Boolean(subscription.endpoint && subscription.endpoint.includes('push.apple.com'));
-  const nowSec = Math.floor(Date.now() / 1000);
-  const expirationSec = nowSec + 86400; // 24 Stunden Haltezeit im APNs Store-and-Forward Puffer
-
   const isBriefing = payload.type === 'briefing' || payload.tag?.includes('briefing');
-  const collapseKey = isBriefing ? (payload.tag || 'bw-briefing') : (payload.tag ? String(payload.tag).slice(0, 32) : 'bw-alert');
+  const collapseKey = (isBriefing ? (payload.tag || 'bw-briefing') : (payload.tag ? String(payload.tag) : 'bw-alert')).slice(0, 32);
 
-  // Apple APNs Spezifikation für Web Push & 24h Notification Center Vorhaltung:
-  // - apns-push-type: 'alert' (Zwingend für Benachrichtigungen mit Anzeige im Sperrbildschirm / Notification Center)
-  // - apns-priority: '10' (Sofortige Zustellung, weckt das iPhone auf sobald Internet da ist)
-  // - apns-expiration: Epoch-Zeitstempel (Hält die Nachricht 24h in der Warteschlange, wenn iPhone im Flugmodus ist)
-  // - apns-collapse-id: Für Tagesberichte wird der Datums-Tag als Collapse-ID übergeben, sodass APNs bei Duplikaten
-  //   die Nachricht im Sperrbildschirm lautlos zusammenführt statt doppelte Karten zu erzeugen!
-  // - TTL: 86400 (RFC 8030 Web Push Time-To-Live: 24 Stunden)
-  // - urgency: 'high'
+  // Einheitliche RFC 8030 Web-Push-Header (100% kompatibel mit Apple web.push.apple.com & FCM)
   const pushOptions = {
     TTL: 86400,
     urgency: 'high',
     topic: collapseKey,
     headers: {
-      Topic: collapseKey,
-      ...(isApple ? {
-        'apns-push-type': 'alert',
-        'apns-priority': '10',
-        'apns-expiration': String(expirationSec),
-        ...(isBriefing ? { 'apns-collapse-id': collapseKey.slice(0, 64) } : {})
-      } : {})
+      Topic: collapseKey
     }
   };
 
@@ -719,11 +702,7 @@ export async function processAllDevices(devices, globalState, deps = {}) {
 
       // Erlaube Vorbereitung des Täglichen Berichts ab 05:00 Uhr morgens für den APNs Store-and-Forward Puffer NUR wenn heute noch nicht gesendet
       const alreadySentToday = devState.lastBriefingDate === timeInfo.dateString;
-      const [rawH, rawM] = String(device.rules?.briefingTime || '06:00').split(':');
-      const targetTotalMin = (parseInt(rawH, 10) || 6) * 60 + (parseInt(rawM, 10) || 0);
-      const currentTotalMin = timeInfo.hour * 60 + (timeInfo.minute || 0);
-      const earliestDepositMin = Math.min(targetTotalMin, 5 * 60);
-      const isMorningWindow = currentTotalMin >= earliestDepositMin && currentTotalMin < 10 * 60;
+      const isMorningWindow = isInMorningBriefingWindow(device.rules?.briefingTime, timeInfo.hour, timeInfo.minute);
       const isMorningBriefingDeposit = Boolean(device.rules?.briefingAlert && isMorningWindow && !alreadySentToday);
 
       if (!(isExtremeEmergency && allowEmergencyBypass) && !isMorningBriefingDeposit) {
@@ -761,16 +740,22 @@ export async function processAllDevices(devices, globalState, deps = {}) {
     for (const alert of triggeredAlerts) {
       try {
         const res = await pushSender(device.subscription, alert, vapidKeys);
+        devState.consecutiveGoneCount = 0;
         summary.pushesSent++;
         console.log(`✓ [UUID ${idTag}…] Push [${alert.type.toUpperCase()}] versendet (Status: ${res?.statusCode || 'OK'}).`);
       } catch (err) {
         summary.pushesFailed++;
         console.error(`❌ [UUID ${idTag}…] Fehler beim Push-Versand:`, err.message);
         if (err.statusCode === 410 || err.statusCode === 404) {
-          devState.expired = true;
-          devState.expiredAt = now.toISOString();
-          console.warn(`⚠️ [UUID ${idTag}…] Subscription abgelaufen (${err.statusCode}) — für künftige Läufe pausiert.`);
-          break; // Keine weiteren Alerts an diese abgelaufene Subscription senden
+          devState.consecutiveGoneCount = (devState.consecutiveGoneCount || 0) + 1;
+          if (devState.consecutiveGoneCount >= 2) {
+            devState.expired = true;
+            devState.expiredAt = now.toISOString();
+            console.warn(`⚠️ [UUID ${idTag}…] Subscription nach 2× ${err.statusCode} pausiert — wartet auf Re-Sync.`);
+          } else {
+            console.warn(`⚠️ [UUID ${idTag}…] Einmaliges ${err.statusCode} — erneuter Versuch beim nächsten Lauf.`);
+          }
+          break;
         }
       }
     }
@@ -804,13 +789,23 @@ export async function dispatchTestPushForDevice(devices, targetDeviceId, deps = 
   };
 
   const locName = device.location?.name || 'deinen Standort';
-  const payload = {
-    type: 'test',
-    title: '🔔 Best Weather — GitLab Cloud-Push aktiv!',
-    body: `Echter Server-Push direkt aus GitLab CI über Apple APNs für ${locName} (ID ${shortDeviceId(device.deviceId)}…) zugestellt.`,
-    tag: `best-weather-e2e-${Date.now()}`,
-    data: { url: './', tab: 'tab-overview', type: 'test' }
-  };
+  let payload;
+  if (deps.testBriefing || process.env.PUSH_TEST_BRIEFING === '1') {
+    const weatherFetcher = deps.fetchWeatherData || fetchWeatherData;
+    const preferredTz = device.location?.timezone || 'Europe/Berlin';
+    const weatherData = await weatherFetcher(device.location.lat, device.location.lon, preferredTz);
+    const timeInfo = getLocalTimeInfo(weatherData.timezone || preferredTz, 22, 6, new Date());
+    payload = buildDailyReport(device, weatherData, timeInfo);
+    payload.tag = `briefing-test-${Date.now()}`;
+  } else {
+    payload = {
+      type: 'test',
+      title: '🔔 Best Weather — GitLab Cloud-Push aktiv!',
+      body: `Echter Server-Push direkt aus GitLab CI über Apple APNs für ${locName} (ID ${shortDeviceId(device.deviceId)}…) zugestellt.`,
+      tag: `best-weather-e2e-${Date.now()}`,
+      data: { url: './', tab: 'tab-overview', type: 'test' }
+    };
+  }
 
   const res = await pushSender(device.subscription, payload, vapidKeys);
   console.log(`✅ [E2E TEST] GitLab -> APNs Push an UUID ${shortDeviceId(device.deviceId)}… erfolgreich zugestellt (Status: ${res?.statusCode || 'OK'})!`);

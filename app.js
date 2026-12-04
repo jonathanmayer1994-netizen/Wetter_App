@@ -585,6 +585,19 @@ function setupConnectionErrorOverlay() {
 // Global Bindings for Tests & Cross-Domain Callbacks
 window.state = state;
 window.switchTab = switchTab;
+export function openSettingsSection(sectionId = 'settings-sec-display') {
+  switchTab('tab-settings');
+  document.querySelectorAll('.settings-jump-pill').forEach(btn => {
+    btn.classList.toggle('is-active', btn.dataset.settingsTarget === sectionId);
+  });
+  requestAnimationFrame(() => {
+    const targetEl = document.getElementById(sectionId);
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+}
+window.openSettingsSection = openSettingsSection;
 window.loadLocation = loadLocation;
 window.selectExactLocation = selectExactLocation;
 window.renderOverviewTab = renderOverviewTab;
@@ -650,6 +663,21 @@ function startApp() {
   setupExpertModeToggle();
   initBentoSheets();
   initNotifications();
+
+  // Einstellungs-Quick-Jump & Shortcuts
+  document.querySelectorAll('.settings-jump-pill[data-settings-target]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openSettingsSection(btn.dataset.settingsTarget);
+    });
+  });
+  const settingsFeedBtn = document.getElementById('settings-open-notif-feed-btn');
+  if (settingsFeedBtn) {
+    settingsFeedBtn.addEventListener('click', () => openNotificationModal('feed'));
+  }
+  const settingsNetBtn = document.getElementById('settings-open-networks-btn');
+  if (settingsNetBtn) {
+    settingsNetBtn.addEventListener('click', () => switchTab('tab-networks'));
+  }
 
   // Pull-Down-to-Refresh: Aktualisiert Wetter & Cloud-Favoriten per Wischgeste auf Dashboard & Stadt-/Bergklima
   initPullToRefresh({

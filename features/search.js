@@ -121,6 +121,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
   if (!dropdown) return;
 
   const recents = getSpotlightRecents();
+  const favs = Array.isArray(state.favorites) ? state.favorites : [];
   const presets = [
     { name: 'Zugspitze', lat: 47.421, lon: 10.985, elevation: 2962, isMountain: true, country: 'Deutschland' },
     { name: 'Matterhorn', lat: 45.976, lon: 7.658, elevation: 4478, isMountain: true, country: 'Schweiz' },
@@ -130,6 +131,24 @@ export function renderSearchRecentsAndPresetsDropdown() {
   ];
 
   let html = `<div class="recent-searches-box">`;
+
+  if (favs.length > 0) {
+    html += `
+      <div class="recent-header-row">
+        <span>⭐ Deine Favoriten</span>
+      </div>
+      <div class="recent-presets-row" style="margin-bottom:6px;">
+    `;
+    favs.forEach((f, idx) => {
+      const eleTxt = Number.isFinite(Number(f.elevation)) ? `${Math.round(Number(f.elevation))}m` : '';
+      html += `
+        <button type="button" class="recent-preset-chip search-fav-chip" data-fav-idx="${idx}">
+          ${f.isMountain ? '🏔️' : '🏙️'} ${escapeHtml(f.name)} ${eleTxt ? `<span style="opacity:0.65; font-size:10px;">${eleTxt}</span>` : ''}
+        </button>
+      `;
+    });
+    html += `</div>`;
+  }
 
   if (recents && recents.length > 0) {
     html += `
@@ -179,6 +198,17 @@ export function renderSearchRecentsAndPresetsDropdown() {
 
   dropdown.innerHTML = html;
   dropdown.style.display = 'block';
+
+  // Event handlers for saved favorites inside search dropdown
+  dropdown.querySelectorAll('.search-fav-chip[data-fav-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.favIdx, 10);
+      if (favs[idx]) {
+        selectExactLocation(favs[idx]);
+        dropdown.style.display = 'none';
+      }
+    });
+  });
 
   // Event handlers for recents
   if (recents && recents.length > 0) {
@@ -254,6 +284,55 @@ export function determineIfMountain(name, featureCode, elevation) {
 }
 
 const GPS_PERM_META_KEY = 'best_weather_gps_permission_v1';
+const GPS_FRESH_WINDOW_MS = 3 * 60 * 1000;
+let _gpsWatchId = null;
+let _lastGpsTapMs = 0;
+let _iosGpsHintShown = false;
+
+function showIosGpsTipOnce() {
+  if (_iosGpsHintShown || typeof document === 'undefined') return;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!isIOS) return;
+  _iosGpsHintShown = true;
+  if (AlpineStorage.safeGetItem('bw_ios_gps_tip_dismissed') === 'true') return;
+
+  const existing = document.getElementById('bw-ios-gps-tip');
+  if (existing) return;
+  const tip = document.createElement('div');
+  tip.id = 'bw-ios-gps-tip';
+  tip.style.cssText = 'position:fixed;bottom:84px;left:16px;right:16px;max-width:420px;margin:0 auto;z-index:10000;background:rgba(15,23,42,0.95);border:1px solid rgba(56,189,248,0.4);border-radius:14px;padding:10px 14px;color:#e2e8f0;font-size:12px;line-height:1.4;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.45);';
+  tip.innerHTML = '<span>📍 <strong>iPhone-Tipp:</strong> Damit iOS nicht erneut fragt: <em>Einstellungen → Datenschutz → Ortungsdienste → Safari-Websites → Beim Verwenden der App</em>.</span><button type="button" style="background:rgba(56,189,248,0.2);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;border-radius:8px;padding:4px 8px;font-weight:700;cursor:pointer;flex-shrink:0;">OK</button>';
+  tip.querySelector('button').addEventListener('click', () => {
+    AlpineStorage.safeSetItem('bw_ios_gps_tip_dismissed', 'true');
+    tip.remove();
+  });
+  document.body.appendChild(tip);
+  setTimeout(() => { if (tip.parentNode) tip.remove(); }, 10000);
+}
+
+function ensureGpsWatch() {
+  if (_gpsWatchId !== null || !('geolocation' in navigator) || typeof navigator.geolocation.watchPosition !== 'function') return;
+  try {
+    _gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const cached = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const updated = {
+          ...(cached || { name: 'Mein Standort', elevation: 674, isMountain: false }),
+          lat,
+          lon,
+          isGps: true,
+          updatedAt: Date.now()
+        };
+        AlpineStorage.safeSetItem('best_weather_last_gps', updated);
+        AlpineStorage.setMeta('best_weather_last_gps', updated);
+      },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 180000, timeout: 15000 }
+    );
+  } catch (_) {}
+}
 
 async function getGeolocationPermissionState() {
   if (typeof navigator === 'undefined' || !navigator.permissions || typeof navigator.permissions.query !== 'function') {
@@ -307,7 +386,21 @@ export async function triggerExactGps(options = {}) {
     if (permState !== 'granted') {
       return;
     }
+    ensureGpsWatch();
   } else {
+    const now = Date.now();
+    const isForceRefresh = (now - _lastGpsTapMs) < 3500;
+    _lastGpsTapMs = now;
+    const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+    const isFreshFix = cachedGps && Number.isFinite(cachedGps.lat) && Number.isFinite(cachedGps.lon) &&
+      cachedGps.updatedAt && (now - cachedGps.updatedAt) < GPS_FRESH_WINDOW_MS;
+
+    if (isFreshFix && !isForceRefresh) {
+      // Frischer bestätigter Fix vorhanden -> sofort ohne neuen iOS-System-Dialog anwenden!
+      selectExactLocation(cachedGps, { addToRecents: false });
+      return;
+    }
+
     if (quickGpsBtn) {
       quickGpsBtn.style.opacity = '0.7';
       quickGpsBtn.classList.add('is-locating');
@@ -317,6 +410,9 @@ export async function triggerExactGps(options = {}) {
     if (gpsBtn) gpsBtn.style.opacity = '0.5';
   }
 
+  const wasAlreadyConfirmed = AlpineStorage.safeGetItem('bw_gps_confirmed') === 'true';
+  const promptStartedAt = Date.now();
+
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       const lat = pos.coords.latitude;
@@ -325,6 +421,14 @@ export async function triggerExactGps(options = {}) {
       // Bestätigung dauerhaft in LocalStorage + IndexedDB sichern (für immer pro iPhone)
       AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
       AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
+
+      if (!isStartup && wasAlreadyConfirmed && (Date.now() - promptStartedAt) > 1800) {
+        const curPerm = await getGeolocationPermissionState();
+        if (curPerm === 'prompt') showIosGpsTipOnce();
+      }
+      if ((await getGeolocationPermissionState()) === 'granted') {
+        ensureGpsWatch();
+      }
 
       if (quickGpsBtn) {
         quickGpsBtn.style.opacity = '1';
@@ -362,7 +466,8 @@ export async function triggerExactGps(options = {}) {
         lon: lon,
         elevation: gpsElev,
         isMountain: gpsElev >= 1000,
-        isGps: true
+        isGps: true,
+        updatedAt: Date.now()
       };
 
       // In persistent storage (LocalStorage + IndexedDB) sichern für sofortigen Start ohne erneute Abfrage
@@ -385,6 +490,7 @@ export async function triggerExactGps(options = {}) {
     (err) => {
       if (err && err.code === 1) {
         AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'denied', updatedAt: Date.now() });
+        AlpineStorage.safeRemoveItem('bw_gps_confirmed');
       }
       if (quickGpsBtn) {
         quickGpsBtn.style.opacity = '1';
@@ -398,7 +504,7 @@ export async function triggerExactGps(options = {}) {
         alert('GPS-Standort konnte nicht ermittelt werden. Bitte Standortfreigabe in den Geräteeinstellungen prüfen.');
       }
     },
-    { enableHighAccuracy: !isStartup, timeout: 10000, maximumAge: 300000 }
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
   );
 }
 window.triggerExactGps = triggerExactGps;
@@ -625,14 +731,24 @@ export function setupSearch(options = {}) {
     gpsBtn.addEventListener('click', () => triggerExactGps({ isStartup: false }));
   }
 
+  const unitCBtn = document.getElementById('settings-unit-c');
+  const unitFBtn = document.getElementById('settings-unit-f');
+  const applyUnitSelection = (nextUnit) => {
+    state.unit = nextUnit;
+    if (unitBtn) unitBtn.innerText = nextUnit === 'celsius' ? '°C' : '°F';
+    if (unitCBtn) unitCBtn.classList.toggle('active', nextUnit === 'celsius');
+    if (unitFBtn) unitFBtn.classList.toggle('active', nextUnit === 'fahrenheit');
+    if (onRenderOverviewCallback) onRenderOverviewCallback();
+    else if (window.renderOverviewTab) window.renderOverviewTab();
+    if (onRenderAdaptiveTab2Callback) onRenderAdaptiveTab2Callback();
+    else if (window.renderAdaptiveTab2) window.renderAdaptiveTab2();
+  };
+
+  if (unitCBtn) unitCBtn.addEventListener('click', () => applyUnitSelection('celsius'));
+  if (unitFBtn) unitFBtn.addEventListener('click', () => applyUnitSelection('fahrenheit'));
   if (unitBtn) {
     unitBtn.addEventListener('click', () => {
-      state.unit = state.unit === 'celsius' ? 'fahrenheit' : 'celsius';
-      unitBtn.innerText = state.unit === 'celsius' ? '°C' : '°F';
-      if (onRenderOverviewCallback) onRenderOverviewCallback();
-      else if (window.renderOverviewTab) window.renderOverviewTab();
-      if (onRenderAdaptiveTab2Callback) onRenderAdaptiveTab2Callback();
-      else if (window.renderAdaptiveTab2) window.renderAdaptiveTab2();
+      applyUnitSelection(state.unit === 'celsius' ? 'fahrenheit' : 'celsius');
     });
   }
 }
