@@ -388,6 +388,16 @@ export const RainViewerRadarStore = {
   // Wiederverwendbarer Scratch-Puffer (0 Allokationen in der inneren Schleife)
   _pxScratch: { rate: 0, snow: 0 },
 
+  sampleAtLatLon(lat, lon, rvPath, rvZoom = 6) {
+    if (!rvPath || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return { hasTile: false, rateMmH: 0, rvSnowMask: 0, dbz: 0 };
+    }
+    const { nx, ny } = this.latLonToNormXY(lat, lon);
+    const res = this.sampleAtNormXY(rvPath, rvZoom, nx, ny);
+    const dbz = res.rateMmH > 0 ? Math.max(0, Math.round(23.01 + 16 * Math.log10(res.rateMmH))) : 0;
+    return { ...res, dbz };
+  },
+
   sampleAtNormXY(rvPath, rvZoom, nx, ny, matrix = null) {
     if (!rvPath) return { hasTile: false, rateMmH: 0, rvSnowMask: 0 };
     if (matrix && !matrix.anyReady) return { hasTile: false, rateMmH: 0, rvSnowMask: 0 };

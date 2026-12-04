@@ -11,6 +11,8 @@ import { escapeHtml, resilientFetch } from '../httpClient.js';
 import { updateWeatherOverlay } from './map.js';
 import { MicroEngine } from '../microEngine.js';
 import { updateNavigationWarningBadges } from './search.js';
+import { detectRouteRadarCollision } from '../core/nowcastEngine.js';
+import { RainViewerRadarStore } from './map/mapStores.js';
 
 export function convertTemp(celsius) {
   if (state.unit === 'fahrenheit') {
@@ -795,6 +797,16 @@ export function setupSportsTab() {
       updateSportsStartTime(null, tStr);
     });
   });
+
+  const optStartChip = document.getElementById('sports-opt-start-btn');
+  if (optStartChip) {
+    optStartChip.addEventListener('click', () => {
+      const rec = optStartChip.dataset.startTime;
+      if (!rec) return;
+      if (timeInput) timeInput.value = rec;
+      updateSportsStartTime(null, rec);
+    });
+  }
 
   // 5. LEGACY KOMPATIBILITÄT: datetime-local & Alte Sportarten-Pills für Tests
   const startTimeInput = document.getElementById('sports-start-time');
@@ -2217,6 +2229,31 @@ export function recomputeSportsTimeline() {
   state.sports.timeline = timeline;
   state.sports.hazards = timeline.hazards;
 
+  // GPX-Routen-Kollisions-Wächter (über Einstellungen ein-/ausschaltbar)
+  const collEl = document.getElementById('sports-route-collision-banner');
+  if (collEl) {
+    if (state.nowcastGpxEnabled === false || !timeline) {
+      collEl.style.display = 'none';
+    } else {
+      const sampleFn = (RainViewerRadarStore && typeof RainViewerRadarStore.sampleAtLatLon === 'function')
+        ? (lat, lon, rvPath) => RainViewerRadarStore.sampleAtLatLon(lat, lon, rvPath, 6)
+        : null;
+      const coll = detectRouteRadarCollision({
+        timedPoints: timeline.timedPoints,
+        hourly,
+        sampleRadarFn: sampleFn,
+        radarFrames: state.map?.radarFrames || null
+      });
+      if (coll.hasCollision) {
+        collEl.className = `sports-route-collision-banner risk-${coll.riskLevel}`;
+        collEl.innerHTML = `<strong>${escapeHtml(coll.title)}</strong><span>${escapeHtml(coll.detail)}</span>`;
+        collEl.style.display = 'flex';
+      } else {
+        collEl.style.display = 'none';
+      }
+    }
+  }
+
   const liveDurEl = document.getElementById('setup-live-duration');
   const liveArrEl = document.getElementById('setup-live-arrival');
   const liveSpdEl = document.getElementById('setup-live-avg-speed');
@@ -2406,10 +2443,11 @@ export function renderSportsProPlanner(timeline) {
     ? `RAD-COCKPIT (${timeline.sportName.toUpperCase()}): UNTERGRUND, ANSTIEGE & 10-TAGE-FENSTER`
     : `BERGE-COCKPIT (${timeline.sportName.toUpperCase()}): FELS/SCHNEE, GEWITTER & 10-TAGE-FENSTER`;
 
-  // 1. Optimaler Startzeit-Button
+  // 1. Optimaler Startzeit-Button (im Cockpit + minimaler Inline-Vorschlag neben Startuhrzeit)
   const optBtn = document.getElementById('sp-optimal-start-btn');
+  const optChip = document.getElementById('sports-opt-start-btn');
+  const opt = timeline.optimalStartAdvisor;
   if (optBtn) {
-    const opt = timeline.optimalStartAdvisor;
     if (opt && opt.startTimeValue) {
       optBtn.style.display = 'inline-flex';
       optBtn.dataset.startTime = opt.startTimeValue;
@@ -2417,6 +2455,16 @@ export function renderSportsProPlanner(timeline) {
       optBtn.title = opt.reason || '';
     } else {
       optBtn.style.display = 'none';
+    }
+  }
+  if (optChip) {
+    if (opt && opt.startTimeValue) {
+      optChip.style.display = 'inline-flex';
+      optChip.dataset.startTime = opt.startTimeValue;
+      optChip.innerText = `💡 Opt: ${opt.startTimeValue}`;
+      optChip.title = opt.reason ? `${opt.reason} (Klicken zum Übernehmen)` : 'Optimalen Startzeit-Vorschlag übernehmen';
+    } else {
+      optChip.style.display = 'none';
     }
   }
 

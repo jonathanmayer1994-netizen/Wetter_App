@@ -20585,3 +20585,130 @@ body.glass-eco .beacon-wave {
 .notif-goto-settings-btn {
   color: #7dd3fc !important;
 }
+
+/* ==========================================================================
+   POLLEN, DEZENTES OUTDOOR-ZEITFENSTER, PROGNOSE-KONFIDENZ & OPT-START CHIP
+   ========================================================================== */
+.hourly-best-window {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: rgba(203, 213, 225, 0.68);
+  line-height: 1.35;
+}
+
+.d10-conf-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.d10-conf-dot.conf-high {
+  background: #30d158;
+  box-shadow: 0 0 5px rgba(48, 209, 88, 0.45);
+}
+
+.d10-conf-dot.conf-med {
+  background: #ffd166;
+  box-shadow: 0 0 5px rgba(255, 209, 102, 0.4);
+}
+
+.d10-conf-dot.conf-low {
+  background: #ff9f0a;
+  box-shadow: 0 0 5px rgba(255, 159, 10, 0.45);
+}
+
+.aq-pollen-strip {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.aq-pollen-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.86);
+  margin-right: 4px;
+}
+
+.aq-pollen-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.aq-pollen-clear {
+  color: #30d158;
+  border-color: rgba(48, 209, 88, 0.35);
+}
+
+.stsp-opt-chip {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stsp-opt-chip:hover {
+  background: rgba(56, 189, 248, 0.24);
+  color: #ffffff;
+}
+
+.hourly-nowcast-banner {
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.hourly-nowcast-banner.is-warning,
+.hourly-nowcast-banner.is-severe {
+  color: #fee2e2;
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.sports-route-collision-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+
+.sports-route-collision-banner.risk-red {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fee2e2;
+}
+
+.sports-route-collision-banner.risk-amber {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fef3c7;
+}

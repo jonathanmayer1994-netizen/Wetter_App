@@ -767,6 +767,15 @@ function renderCityBiomet(urbanTemp, tMinTonight, aqi, windSpd) {
     pills = ['🧣 Winddichte Kleidung', '🚴 Radpendeln: Handschuhe ratsam'];
   }
 
+  if (state.pollenEnabled !== false && aqi && aqi.pollen) {
+    if (aqi.pollen.items && aqi.pollen.items.length > 0) {
+      const top = aqi.pollen.items[0];
+      pills.push(`🌿 ${top.name}: ${top.label}`);
+    } else {
+      pills.push('🌿 Kein Pollenflug');
+    }
+  }
+
   if (tagEl) tagEl.innerText = tag;
   if (iconEl) iconEl.innerText = icon;
   if (titleEl) titleEl.innerText = title;

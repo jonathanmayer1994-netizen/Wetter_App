@@ -335,9 +335,11 @@
                     title="Stündliche Übersicht">⏱️ Stündlich</button>
                 </div>
               </div>
+              <div class="hourly-nowcast-banner" id="hourly-nowcast-banner" style="display:none;"></div>
               <div class="hourly-scroll-container" id="hourly-forecast-list">
                 <!-- Dynamisch befüllt -->
               </div>
+              <div class="hourly-best-window" id="hourly-best-window" style="display:none;"></div>
             </section>
 
             <!-- BENTO DETAIL GRID (KOMPAKT-MATRIX MIT DETAIL-LAYER) -->
@@ -689,6 +691,7 @@
                     <div class="aq-hint" id="aq-ozone-hint">Reizgas-Richtwert: 120 µg/m³</div>
                   </div>
                 </div>
+                <div class="aq-pollen-strip" id="aq-pollen-strip" style="display:none;"></div>
               </section>
             </div>
 
@@ -1275,6 +1278,7 @@
 
           <!-- 2. AKTIVE TOUR HERO & VITALE KENNZAHLEN -->
           <section class="glass-card sports-hero-card" id="sports-hero-card">
+            <div class="sports-route-collision-banner" id="sports-route-collision-banner" style="display:none;"></div>
             <div class="sports-hero-top-row">
               <div class="sports-hero-title-group">
                 <div class="sports-hero-badge-wrap">
@@ -1665,6 +1669,7 @@
                   <div class="stsp-header">
                     <span class="stsp-icon">⏰</span>
                     <label for="sports-time-input" class="stsp-label">Startuhrzeit:</label>
+                    <button type="button" id="sports-opt-start-btn" class="stsp-opt-chip" style="display:none;" title="Optimalen Startzeit-Vorschlag übernehmen"></button>
                   </div>
                   <div class="stsp-input-wrap">
                     <input type="time" id="sports-time-input" class="stsp-glass-input" value="08:00">
@@ -2685,6 +2690,39 @@
                   <span class="ios-slider"></span>
                 </label>
               </div>
+
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">🌿 Pollenflug anzeigen</div>
+                  <div class="sr-desc">Zeigt Erle, Birke, Gräser, Beifuß &amp; Ambrosia in Luftqualität und Stadtklima</div>
+                </div>
+                <label class="ios-switch" aria-label="Pollenflug anzeigen">
+                  <input type="checkbox" id="pollen-toggle" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">📡 Live-Nowcast in App (5-/15-Min. Regen &amp; Hagel)</div>
+                  <div class="sr-desc">Zeigt ankommende Schauer, abklingenden Regen und das Hagel-Risiko direkt in der Übersicht</div>
+                </div>
+                <label class="ios-switch" aria-label="Live-Nowcast in App">
+                  <input type="checkbox" id="nowcast-radar-toggle" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">⛰️ GPX-Routen-Kollisions-Wächter</div>
+                  <div class="sr-desc">Prüft in Sport &amp; Route, ob deine geplante Ankunftszeit am Berg auf Gewitter- oder Hagelzellen trifft</div>
+                </div>
+                <label class="ios-switch" aria-label="GPX-Routen-Kollisions-Wächter">
+                  <input type="checkbox" id="nowcast-gpx-toggle" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
             </div>
           </section>
 
@@ -2851,11 +2889,50 @@
               <div class="notif-rule-item" id="notif-rule-item-severe">
                 <div class="notif-rule-icon">⚡</div>
                 <div class="notif-rule-info">
-                  <div class="notif-rule-title">Akute Unwetter &amp; Hagel</div>
-                  <div class="notif-rule-desc">Höchste Priorität: Unmittelbare Warnung vor Gewitterfronten</div>
+                  <div class="notif-rule-title">Akute Unwetter &amp; Gewitter</div>
+                  <div class="notif-rule-desc">Höchste Priorität: Unmittelbare Warnung vor Gewitterfronten (WMO 95–99)</div>
                 </div>
                 <label class="ios-switch">
                   <input type="checkbox" id="notif-rule-severe" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <!-- 6. Regen-Nowcast-Push -->
+              <div class="notif-rule-item" id="notif-rule-item-nowcast-rain">
+                <div class="notif-rule-icon">🌧️</div>
+                <div class="notif-rule-info">
+                  <div class="notif-rule-title">Regen-Nowcast-Push</div>
+                  <div class="notif-rule-desc">Benachrichtigt beim Übergang von Trocken auf einsetzenden Regen (15-Min.-Raster)</div>
+                </div>
+                <label class="ios-switch">
+                  <input type="checkbox" id="notif-rule-nowcast-rain" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <!-- 7. Multi-Parameter Hagel- & Blitz-Score -->
+              <div class="notif-rule-item" id="notif-rule-item-hail">
+                <div class="notif-rule-icon">🧊</div>
+                <div class="notif-rule-info">
+                  <div class="notif-rule-title">Hagel- &amp; Blitz-Score-Alarm</div>
+                  <div class="notif-rule-desc">Warnt bei kritischer Kombination aus CAPE, 0°C-Grenze &amp; Starkniederschlag (Score ≥ 50)</div>
+                </div>
+                <label class="ios-switch">
+                  <input type="checkbox" id="notif-rule-hail" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <!-- 8. Adaptiver Gewitter-Boost -->
+              <div class="notif-rule-item" id="notif-rule-item-storm-boost">
+                <div class="notif-rule-icon">🚀</div>
+                <div class="notif-rule-info">
+                  <div class="notif-rule-title">Adaptiver Gewitter-Boost (15-Min.-Takt)</div>
+                  <div class="notif-rule-desc">Verdichtet den GitLab-Zeitplan bei CAPE ≥ 800 J/kg automatisch auf 15-Min.-Checks (12–21 Uhr)</div>
+                </div>
+                <label class="ios-switch">
+                  <input type="checkbox" id="notif-rule-storm-boost">
                   <span class="ios-slider"></span>
                 </label>
               </div>

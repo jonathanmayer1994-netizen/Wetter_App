@@ -639,6 +639,38 @@ function startApp() {
       state.canvasEngine?.setEcoMode(enabled);
     });
   }
+  const savedPollenPref = typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_pollen_enabled') : null;
+  state.pollenEnabled = savedPollenPref !== 'false';
+  const pollenToggle = document.getElementById('pollen-toggle');
+  if (pollenToggle) {
+    pollenToggle.checked = state.pollenEnabled;
+    pollenToggle.addEventListener('change', (e) => {
+      state.pollenEnabled = Boolean(e.target.checked);
+      try { localStorage.setItem('best_weather_pollen_enabled', state.pollenEnabled ? 'true' : 'false'); } catch (_) {}
+      renderOverviewTab();
+      renderAdaptiveTab2();
+    });
+  }
+  state.nowcastRadarEnabled = (typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_nowcast_radar') : null) !== 'false';
+  const nowcastRadarToggle = document.getElementById('nowcast-radar-toggle');
+  if (nowcastRadarToggle) {
+    nowcastRadarToggle.checked = state.nowcastRadarEnabled;
+    nowcastRadarToggle.addEventListener('change', (e) => {
+      state.nowcastRadarEnabled = Boolean(e.target.checked);
+      try { localStorage.setItem('best_weather_nowcast_radar', state.nowcastRadarEnabled ? 'true' : 'false'); } catch (_) {}
+      renderOverviewTab();
+    });
+  }
+  state.nowcastGpxEnabled = (typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_nowcast_gpx') : null) !== 'false';
+  const nowcastGpxToggle = document.getElementById('nowcast-gpx-toggle');
+  if (nowcastGpxToggle) {
+    nowcastGpxToggle.checked = state.nowcastGpxEnabled;
+    nowcastGpxToggle.addEventListener('change', (e) => {
+      state.nowcastGpxEnabled = Boolean(e.target.checked);
+      try { localStorage.setItem('best_weather_nowcast_gpx', state.nowcastGpxEnabled ? 'true' : 'false'); } catch (_) {}
+      if (window.recomputeSportsTimeline) window.recomputeSportsTimeline();
+    });
+  }
   initSearchHandlers({ onLoadLocation: loadLocation, onRenderOverview: renderOverviewTab, onRenderAdaptiveTab2: renderAdaptiveTab2 });
   initFavoritesHandlers({ onSelectLocation: selectExactLocation, onSwitchTab: switchTab });
   initVerificationHandlers({ onReload: loadLocation });

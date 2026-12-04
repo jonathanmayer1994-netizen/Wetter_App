@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildDailyReport, WMO_DESCRIPTIONS } from '../core/dailyReportEngine.js';
+import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots, recommendStormBoostCron } from '../core/nowcastEngine.js';
 
 // Standard VAPID Fallback Keys
 const DEFAULT_VAPID_PUBLIC_KEY = 'BFXeGAET8G6YxsiL0HvXELcaDIoZyeIgPYokZuqpueq3NFJs8xG7KsyvViif44MAxMkBI_OQ93OXewHGRhMSOmI';
@@ -42,6 +43,9 @@ function createEmptyDeviceState(nowMs = Date.now()) {
     lastWindMax: 0,
     lastFrostAlertAt: 0,
     lastSevereAlertAt: 0,
+    lastHailAlertAt: 0,
+    lastHailScore: 0,
+    lastRainNowcastAt: 0,
     expired: false,
     expiredAt: null,
     lastConfigUpdatedAt: null
@@ -248,6 +252,9 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       briefingAlert: Boolean(rules.briefingAlert ?? true),
       briefingTime: rules.briefingTime || '07:00',
       severeAlert: Boolean(rules.severeAlert ?? true),
+      nowcastRainAlert: Boolean(rules.nowcastRainAlert ?? true),
+      hailAlert: Boolean(rules.hailAlert ?? true),
+      stormBoostAlert: Boolean(rules.stormBoostAlert ?? false),
       quietHoursStart: rules.quietHoursStart !== undefined ? Number(rules.quietHoursStart) : 22,
       quietHoursEnd: rules.quietHoursEnd !== undefined ? Number(rules.quietHoursEnd) : 6,
       bypassQuietHoursOnSevere: rules.bypassQuietHoursOnSevere !== false
@@ -468,9 +475,9 @@ async function fetchWithRetry(url, options = {}, maxRetries = 3) {
  */
 async function fetchWeatherData(lat, lon, preferredTz) {
   const tzParam = encodeURIComponent(preferredTz || 'auto');
-  const hourlyParams = 'temperature_2m,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,freezing_level_height,sunshine_duration,uv_index';
+  const hourlyParams = 'temperature_2m,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,freezing_level_height,sunshine_duration,uv_index,cape';
   const dailyParams = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,uv_index_max,snowfall_sum';
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m&hourly=${hourlyParams}&daily=${dailyParams}&timezone=${tzParam}&forecast_days=2`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m&hourly=${hourlyParams}&minutely_15=precipitation,rain,weather_code&forecast_minutely_15=8&daily=${dailyParams}&timezone=${tzParam}&forecast_days=2`;
 
   return await fetchWithRetry(url);
 }
@@ -519,9 +526,47 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     }
   }
 
-  // 2. REGEL: Akute Unwetter- / Extremwetterwarnung (WMO 95, 96, 99)
-  let hasSevereAlert = false;
-  if (rules.severeAlert) {
+  // 2. REGEL: Multi-Parameter Hagel- & Blitz-Score (bevorzugt vor generischem Unwetter-Alert -> keine Doppel-Pushs)
+  let hasHailAlert = false;
+  if (rules.hailAlert) {
+    const nextCapes = (hourly.cape || []).slice(currentHour, currentHour + 3);
+    const maxCape = Math.max(0, ...nextCapes.map(v => Number(v) || 0));
+    const curFreeze = Number(hourly.freezing_level_height?.[currentHour]) || 2800;
+    const nextGust = Math.max(Number(current.wind_gusts_10m) || 0, ...((hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
+    const nextRain = Math.max(Number(current.precipitation) || 0, ...((hourly.precipitation || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
+    const nextCodes = [current.weather_code, ...(hourly.weather_code || []).slice(currentHour, currentHour + 2)];
+    const worstCode = nextCodes.some(c => c === 99) ? 99 : nextCodes.some(c => c === 96) ? 96 : nextCodes.some(c => c === 95) ? 95 : (current.weather_code || 0);
+
+    const hailRisk = computeHailRiskScore({
+      cape: maxCape,
+      freezingLevelM: curFreeze,
+      weatherCode: worstCode,
+      windGustsKmh: nextGust,
+      rainRateMmH: nextRain
+    });
+
+    const hailCooldown = 90 * 60 * 1000;
+    const isHailCooldown = (nowMs - (deviceState.lastHailAlertAt || 0)) < hailCooldown;
+    const escalated = hailRisk.score >= ((deviceState.lastHailScore || 0) + 20);
+    if (hailRisk.score >= 50 && (!timeInfo.isQuietHours || hailRisk.score >= 75) && (!isHailCooldown || escalated)) {
+      alerts.push({
+        type: 'hail',
+        isEmergency: hailRisk.score >= 75,
+        title: `${hailRisk.emoji} ${hailRisk.label} (${hailRisk.score}/100)`,
+        body: `${locName}: ${hailRisk.factors.slice(0, 3).join(' • ')}. Bitte Fahrzeuge & Tour rechtzeitig schützen.`,
+        tag: `hail-${timeInfo.dateString}-${currentHour}`,
+        requireInteraction: hailRisk.score >= 75,
+        data: { url: './', tab: 'tab-map', type: 'hail' }
+      });
+      deviceState.lastHailAlertAt = nowMs;
+      deviceState.lastHailScore = hailRisk.score;
+      hasHailAlert = true;
+    }
+  }
+
+  // 2b. REGEL: Akute Unwetter- / Extremwetterwarnung (Fallback falls kein spezifischer Hagel-Score ausgelöst wurde)
+  let hasSevereAlert = hasHailAlert;
+  if (rules.severeAlert && !hasHailAlert) {
     const curCode = current.weather_code;
     const nextCodes = (hourly.weather_code || []).slice(currentHour, currentHour + 3);
     const isSevere = [95, 96, 99].includes(curCode) || nextCodes.some(c => [95, 96, 99].includes(c));
@@ -586,6 +631,36 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
       deviceState.lastFrostAlertAt = nowMs;
     }
   }
+
+  // 5. REGEL: Regen-Nowcast-Push (15-Min.-Auflösung relativ zur Echtzeit nowMs)
+  if (rules.nowcastRainAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
+    let slots = buildMinutely15Slots(weather.minutely_15, nowMs, 90);
+    let threshold = 0.35;
+    if (slots.length < 2) {
+      slots = [
+        { minuteOffset: 0, mmH: Number(current.precipitation) || 0 },
+        { minuteOffset: 60, mmH: Number(hourly.precipitation?.[currentHour + 1]) || 0 }
+      ];
+      threshold = 0.45;
+    }
+    const rainAnalysis = analyzeRainNowcastSeries(slots, threshold);
+
+    const rainCooldown = 2 * 60 * 60 * 1000;
+    const isRainCooldown = (nowMs - (deviceState.lastRainNowcastAt || 0)) < rainCooldown;
+    if (rainAnalysis.status === 'incoming' && rainAnalysis.startMin !== null && rainAnalysis.startMin <= 60 && !isRainCooldown) {
+      alerts.push({
+        type: 'nowcast_rain',
+        title: `🌧️ Regen-Nowcast für ${locName}`,
+        body: `${rainAnalysis.summary} — rechtzeitig Regenschutz mitnehmen.`,
+        tag: `nowcast-rain-${timeInfo.dateString}-${currentHour}`,
+        data: { url: './', tab: 'tab-map', type: 'nowcast_rain' }
+      });
+      deviceState.lastRainNowcastAt = nowMs;
+    }
+  }
+
+  // Gewitter-Boost Status vormerken
+  deviceState.stormBoostRecommended = Boolean(rules.stormBoostAlert && recommendStormBoostCron(hourly, currentHour).shouldBoost);
 
   return alerts;
 }

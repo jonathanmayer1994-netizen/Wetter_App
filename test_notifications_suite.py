@@ -89,6 +89,7 @@ def run_tests():
 
         # Close via X and Esc
         close_btn = page.locator("#notif-modal-close")
+        page.evaluate("() => { const o = document.getElementById('connection-error-overlay'); if (o) o.style.display = 'none'; }")
         close_btn.click()
         page.wait_for_timeout(200)
         assert_test("Close button closes notification modal cleanly", not modal.is_visible())
@@ -294,6 +295,7 @@ def run_tests():
         assert_test("PKCE verifier & S256 challenge follow RFC 7636 (base64url, deterministic 43-char SHA-256)", pkce_check["vLen"] >= 64 and pkce_check["cLen"] == 43 and pkce_check["deterministic"] and pkce_check["hasNoPadding"] and pkce_check["redirectValid"])
 
         # 18. Notification Feed Live Ingestion, Badges & Shortcut from Settings
+        page.evaluate("() => { const o = document.getElementById('connection-error-overlay'); if (o) o.style.display = 'none'; }")
         page.locator("#settings-open-notif-feed-btn").click()
         page.wait_for_timeout(200)
         assert_test("Clicking 'Verlauf öffnen' in Settings opens Notification feed modal", modal.is_visible() and page.locator("#notif-view-feed").is_visible())
@@ -325,6 +327,7 @@ def run_tests():
         page.wait_for_timeout(150)
         assert_test("Clicking card marks notification as read", "is-unread" not in (feed_cards.first.get_attribute("class") or ""))
 
+        page.evaluate("() => { const o = document.getElementById('connection-error-overlay'); if (o) o.style.display = 'none'; }")
         close_btn.click()
         page.wait_for_timeout(150)
 

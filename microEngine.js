@@ -3507,7 +3507,7 @@ export const MicroEngine = {
    */
   async fetchAirQualityAndUV(lat, lon, elevation = 500, options = {}) {
     try {
-      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${Number(lat).toFixed(2)}&longitude=${Number(lon).toFixed(2)}&hourly=uv_index,uv_index_clear_sky,pm10,pm2_5,ozone`;
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${Number(lat).toFixed(2)}&longitude=${Number(lon).toFixed(2)}&hourly=uv_index,uv_index_clear_sky,pm10,pm2_5,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen`;
       const data = await resilientFetch(url, {
         ttlMs: 45 * 60 * 1000,
         persist: true,
@@ -3563,6 +3563,29 @@ export const MicroEngine = {
         aqiIndex = 2;
       }
 
+      const classifyPollen = (v) => {
+        if (v >= 50) return { label: 'Hoch', color: '#ff453a' };
+        if (v >= 15) return { label: 'Mäßig', color: '#ff9f0a' };
+        if (v >= 1) return { label: 'Gering', color: '#ffd166' };
+        return { label: 'Keine', color: '#30d158' };
+      };
+      const pollenDefs = [
+        ['Erle', h.alder_pollen?.[idx] ?? 0],
+        ['Birke', h.birch_pollen?.[idx] ?? 0],
+        ['Gräser', h.grass_pollen?.[idx] ?? 0],
+        ['Beifuß', h.mugwort_pollen?.[idx] ?? 0],
+        ['Ambrosia', h.ragweed_pollen?.[idx] ?? 0]
+      ];
+      const activePollen = pollenDefs
+        .map(([name, raw]) => {
+          const val = Math.round(Number(raw) || 0);
+          return { name, value: val, ...classifyPollen(val) };
+        })
+        .filter(p => p.value >= 1)
+        .sort((a, b) => b.value - a.value);
+      const maxPollenVal = activePollen.length ? activePollen[0].value : 0;
+      const maxPollenMeta = classifyPollen(maxPollenVal);
+
       return {
         timestamp: h.time[idx],
         aqi: {
@@ -3581,6 +3604,15 @@ export const MicroEngine = {
           pm25: Math.round(pm25 * 10) / 10,
           pm10: Math.round(pm10 * 10) / 10,
           ozone: Math.round(ozone * 10) / 10
+        },
+        pollen: {
+          items: activePollen,
+          maxVal: maxPollenVal,
+          maxLabel: maxPollenMeta.label,
+          maxColor: maxPollenMeta.color,
+          summary: activePollen.length
+            ? activePollen.slice(0, 3).map(p => `${p.name}: ${p.label} (${p.value})`).join(' • ')
+            : 'Aktuell kein relevanter Pollenflug'
         }
       };
     } catch (err) {

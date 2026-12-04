@@ -8,6 +8,8 @@ import { MicroEngine } from '../microEngine.js';
 import { state } from '../core/state.js';
 import { WMO_CODES } from '../core/constants.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
+import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots } from '../core/nowcastEngine.js';
+import { RainViewerRadarStore } from './map/mapStores.js';
 import { updateFavStarUI } from './favorites.js';
 import { AlpineStorage } from '../storage.js';
 
@@ -1143,6 +1145,107 @@ export function renderHourlySlider(hourly) {
   // Single-commit DOM update (Task 4b)
   container.replaceChildren(fragment);
 
+  // Live-Nowcast & Hagel-Check in der 24h-Übersicht (über Einstellungen ein-/ausschaltbar)
+  const nowcastEl = document.getElementById('hourly-nowcast-banner');
+  if (nowcastEl) {
+    if (state.nowcastRadarEnabled === false) {
+      nowcastEl.style.display = 'none';
+    } else {
+      const nowMs = Date.now();
+      const slots = buildMinutely15Slots(w.minutely_15, nowMs, 90);
+      let radarMaxDbz = 0;
+      const frames = state.map?.radarFrames;
+      const loc = state.currentLocation;
+      if (Array.isArray(frames) && frames.length > 0 && loc && typeof RainViewerRadarStore?.sampleAtLatLon === 'function') {
+        for (const f of frames) {
+          const ts = f.timestampMs || (f.time ? f.time * 1000 : 0);
+          const diffMin = Math.round((ts - nowMs) / 60000);
+          if (diffMin >= -5 && diffMin <= 60 && f.rvPath) {
+            const s = RainViewerRadarStore.sampleAtLatLon(loc.lat, loc.lon, f.rvPath, 6);
+            if (s.hasTile && s.dbz > radarMaxDbz) radarMaxDbz = s.dbz;
+            if (s.hasTile && s.rateMmH > 0) {
+              slots.push({ minuteOffset: Math.max(0, diffMin), mmH: s.rateMmH, dbz: s.dbz });
+            }
+          }
+        }
+      }
+      const rainRes = analyzeRainNowcastSeries(slots, 0.25);
+      const curCape = Number(hourly.cape?.[currentClosestIdx]) || 0;
+      const curFreeze = Number(hourly.freezing_level_height?.[currentClosestIdx]) || 2800;
+      const curGust = Number(hourly.wind_gusts_10m?.[currentClosestIdx]) || 0;
+      const curCode = Number(w.current?.weather_code ?? hourly.weather_code?.[currentClosestIdx]) || 0;
+      const hailRes = computeHailRiskScore({
+        maxDbz: radarMaxDbz,
+        cape: curCape,
+        freezingLevelM: curFreeze,
+        weatherCode: curCode,
+        windGustsKmh: curGust,
+        rainRateMmH: rainRes.peakMmH
+      });
+
+      if (hailRes.score >= 50) {
+        nowcastEl.className = `hourly-nowcast-banner is-${hailRes.level}`;
+        nowcastEl.innerHTML = `<strong>${hailRes.emoji} ${escapeHtml(hailRes.label)} (${hailRes.score}/100):</strong> ${escapeHtml(hailRes.factors.slice(0, 2).join(' • '))}`;
+        nowcastEl.style.display = 'block';
+      } else if (rainRes.status !== 'dry') {
+        nowcastEl.className = 'hourly-nowcast-banner is-rain';
+        nowcastEl.innerHTML = escapeHtml(rainRes.summary);
+        nowcastEl.style.display = 'block';
+      } else {
+        nowcastEl.style.display = 'none';
+      }
+    }
+  }
+
+  // Dezent-minimalistischer Hinweis auf das beste Outdoor-Zeitfenster heute
+  const bestWinEl = document.getElementById('hourly-best-window');
+  if (bestWinEl && hourly && Array.isArray(hourly.time)) {
+    const startH = Math.max(0, currentClosestIdx);
+    const maxH = Math.min(hourly.time.length, startH + 18);
+    let bestStart = -1, bestEnd = -1, bestScore = -999, bestAvgT = 0, bestWind = 0;
+    for (let i = startH; i < maxH - 1; i++) {
+      const dt1 = new Date(hourly.time[i]);
+      const h1 = dt1.getHours();
+      const isDay = hourly.is_day ? hourly.is_day[i] === 1 : (h1 >= 7 && h1 <= 19);
+      if (!isDay) continue;
+      let runEnd = i;
+      let scoreSum = 0;
+      let validRun = 0;
+      for (let j = i; j < Math.min(maxH, i + 3); j++) {
+        const hj = new Date(hourly.time[j]).getHours();
+        const isDayJ = hourly.is_day ? hourly.is_day[j] === 1 : (hj >= 7 && hj <= 19);
+        const p = hourly.precipitation ? (hourly.precipitation[j] || 0) : 0;
+        const wnd = hourly.wind_speed_10m ? (hourly.wind_speed_10m[j] || 0) : 0;
+        const sun = hourly.sunshine_duration ? (hourly.sunshine_duration[j] || 0) / 3600 : 0;
+        if (!isDayJ || p >= 0.2 || wnd >= 32) break;
+        scoreSum += (sun * 25) - (wnd * 0.6) - (p * 30) + 15;
+        runEnd = j;
+        validRun++;
+      }
+      if (validRun >= 2) {
+        const avgScore = scoreSum / validRun;
+        if (avgScore > bestScore) {
+          bestScore = avgScore;
+          bestStart = i;
+          bestEnd = runEnd;
+          bestAvgT = Math.round(convertTemp(hourly.temperature_2m?.[i] ?? 10));
+          bestWind = Math.round(hourly.wind_speed_10m?.[i] ?? 0);
+        }
+      }
+    }
+    if (bestStart >= 0 && bestEnd > bestStart) {
+      const sDt = new Date(hourly.time[bestStart]);
+      const eDt = new Date(new Date(hourly.time[bestEnd]).getTime() + 3600000);
+      const pad = (n) => String(n).padStart(2, '0');
+      const windLabel = bestWind <= 15 ? 'schwachwindig' : `${bestWind} km/h Wind`;
+      const dayPrefix = sDt.getDate() !== new Date().getDate() ? 'morgen ' : '';
+      bestWinEl.innerText = `💡 Bestes Zeitfenster: ${dayPrefix}${pad(sDt.getHours())}:00–${pad(eDt.getHours())}:00 Uhr • trocken, ${bestAvgT}°, ${windLabel}`;
+      bestWinEl.style.display = 'block';
+    } else {
+      bestWinEl.style.display = 'none';
+    }
+  }
+
   // Auto-Scroll sanft zur aktuellen Stunde / Jetzt (nur horizontal im Slider, niemals vertikal auf Window!)
   const activeNowItem = container.querySelector('.hourly-item.current-now');
   if (activeNowItem) {
@@ -1794,6 +1897,34 @@ export function render10DayForecast(daily, hourly) {
 
     const isExtended = visibleIdx >= 3;
     const isInitiallyCollapsed = isExtended && !state.daily10DayExpanded;
+
+    // Minimalistische Prognose-Sicherheit aus ECMWF vs. GFS Modell-Übereinstimmung
+    let confDotHtml = '';
+    const mm = state.multiModel;
+    if (mm && Array.isArray(mm.hourlyTime) && mm.ecmwf?.hourlyTemp && mm.gfs?.hourlyTemp) {
+      let sumDT = 0, sumDP = 0, nPts = 0;
+      for (let mIdx = 0; mIdx < mm.hourlyTime.length; mIdx++) {
+        if (String(mm.hourlyTime[mIdx] || '').slice(0, 10) !== dateKey) continue;
+        const ecT = mm.ecmwf.hourlyTemp[mIdx];
+        const gfT = mm.gfs.hourlyTemp[mIdx];
+        if (Number.isFinite(ecT) && Number.isFinite(gfT)) {
+          sumDT += Math.abs(ecT - gfT);
+          const ecP = mm.ecmwf.hourlyPrecip?.[mIdx] ?? 0;
+          const gfP = mm.gfs.hourlyPrecip?.[mIdx] ?? 0;
+          sumDP += Math.abs(ecP - gfP);
+          nPts++;
+        }
+      }
+      if (nPts >= 2) {
+        const avgDT = sumDT / nPts;
+        const avgDP = sumDP / nPts;
+        let cls = 'conf-high', lbl = 'Hoch';
+        if (avgDT > 3.0 || avgDP > 1.2) { cls = 'conf-low'; lbl = 'Unsicher'; }
+        else if (avgDT > 1.5 || avgDP > 0.4) { cls = 'conf-med'; lbl = 'Mittel'; }
+        const tip = `Prognose-Sicherheit: ${lbl} (ECMWF vs. GFS Δ ${avgDT.toFixed(1)} °C)`;
+        confDotHtml = `<span class="d10-conf-dot ${cls}" title="${tip}" aria-label="${tip}"></span>`;
+      }
+    }
     const wrapper = document.createElement('div');
     wrapper.className = `daily-item-wrapper ${isExtended ? (isInitiallyCollapsed ? 'daily-extended-item is-collapsed' : 'daily-extended-item') : ''}`;
     wrapper.id = `daily-item-${i}`;
@@ -1807,6 +1938,7 @@ export function render10DayForecast(daily, hourly) {
             <div class="daily-day-label">
               <span class="day-full">${dayNameFull}</span>
               <span class="day-short">${dayNameShort}</span>
+              ${confDotHtml}
             </div>
             <div class="daily-date-badge">${dateShort}</div>
           </div>
@@ -2575,6 +2707,24 @@ export function renderAirQualityAndUV() {
   if (pm25) pm25.innerHTML = `${aq.pollutants.pm25} <small>µg/m³</small>`;
   if (pm10) pm10.innerHTML = `${aq.pollutants.pm10} <small>µg/m³</small>`;
   if (ozone) ozone.innerHTML = `${aq.pollutants.ozone} <small>µg/m³</small>`;
+
+  const pollenStrip = document.getElementById('aq-pollen-strip');
+  if (pollenStrip) {
+    const pollenOn = state.pollenEnabled !== false;
+    if (!pollenOn || !aq.pollen) {
+      pollenStrip.style.display = 'none';
+      pollenStrip.innerHTML = '';
+    } else if (aq.pollen.items && aq.pollen.items.length > 0) {
+      pollenStrip.style.display = 'flex';
+      pollenStrip.innerHTML = `<span class="aq-pollen-title">🌿 Pollenflug:</span>` +
+        aq.pollen.items.slice(0, 4).map(p =>
+          `<span class="aq-pollen-pill" style="border-color:${p.color}66; color:${p.color};">${escapeHtml(p.name)}: ${p.label} (${p.value})</span>`
+        ).join('');
+    } else {
+      pollenStrip.style.display = 'flex';
+      pollenStrip.innerHTML = `<span class="aq-pollen-title">🌿 Pollenflug:</span><span class="aq-pollen-pill aq-pollen-clear">Keine Belastung</span>`;
+    }
+  }
 }
 
 /**

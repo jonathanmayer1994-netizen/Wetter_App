@@ -13,6 +13,7 @@
 import { AlpineStorage } from '../storage.js';
 import { state } from '../core/state.js';
 import { escapeHtml, validateHttpsUrl } from '../core/domUtils.js';
+import { recommendStormBoostCron } from '../core/nowcastEngine.js';
 import {
   saveNotification,
   getNotifications,
@@ -81,6 +82,9 @@ const DEFAULT_CONFIG = {
   briefingAlert: true,
   briefingTime: '07:00',
   severeAlert: true,
+  nowcastRainAlert: true,
+  hailAlert: true,
+  stormBoostAlert: false,
   quietHoursStart: 22,
   quietHoursEnd: 6,
   bypassQuietHoursOnSevere: true,
@@ -790,6 +794,9 @@ export function buildDeviceSyncPayload() {
       briefingAlert: Boolean(currentConfig.briefingAlert),
       briefingTime: currentConfig.briefingTime || '07:00',
       severeAlert: Boolean(currentConfig.severeAlert),
+      nowcastRainAlert: Boolean(currentConfig.nowcastRainAlert ?? true),
+      hailAlert: Boolean(currentConfig.hailAlert ?? true),
+      stormBoostAlert: Boolean(currentConfig.stormBoostAlert ?? false),
       locationMode: currentConfig.locationMode || 'gps',
       quietHoursStart: currentConfig.quietHoursStart ?? 22,
       quietHoursEnd: currentConfig.quietHoursEnd ?? 6,
@@ -997,10 +1004,16 @@ export async function createOrUpdateGitLabSchedule() {
     ? existingSchedules.find(s => (s.description || '').toLowerCase().includes('best weather'))
     : null;
 
+  const boost = currentConfig.stormBoostAlert && state.weatherData?.hourly
+    ? recommendStormBoostCron(state.weatherData.hourly, 0)
+    : { shouldBoost: false };
+  const effectiveCron = boost.shouldBoost ? boost.recommendedCron : preset.cron;
   const schedulePayload = {
-    description: `Best Weather Push Dispatcher (${presetKey.toUpperCase()})`,
+    description: boost.shouldBoost
+      ? `Best Weather Push Dispatcher (STORM-BOOST • CAPE ${boost.maxCape})`
+      : `Best Weather Push Dispatcher (${presetKey.toUpperCase()})`,
     ref: 'main',
-    cron: preset.cron,
+    cron: effectiveCron,
     cron_timezone: timezone,
     active: true
   };
@@ -1043,7 +1056,10 @@ export function updateRuleCardDimming() {
     ['notif-rule-wind', 'notif-rule-item-wind'],
     ['notif-rule-frost', 'notif-rule-item-frost'],
     ['notif-rule-briefing', 'notif-rule-item-briefing'],
-    ['notif-rule-severe', 'notif-rule-item-severe']
+    ['notif-rule-severe', 'notif-rule-item-severe'],
+    ['notif-rule-nowcast-rain', 'notif-rule-item-nowcast-rain'],
+    ['notif-rule-hail', 'notif-rule-item-hail'],
+    ['notif-rule-storm-boost', 'notif-rule-item-storm-boost']
   ];
   for (const [inputId, itemId] of pairs) {
     const input = document.getElementById(inputId);
@@ -1297,6 +1313,12 @@ function populateNotificationFormFromState() {
   if (elBriefing) elBriefing.checked = Boolean(currentConfig.briefingAlert);
   if (elBriefingTime) elBriefingTime.value = currentConfig.briefingTime || '07:00';
   if (elSevere) elSevere.checked = Boolean(currentConfig.severeAlert);
+  const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
+  const elHail = document.getElementById('notif-rule-hail');
+  const elStormBoost = document.getElementById('notif-rule-storm-boost');
+  if (elNowcastRain) elNowcastRain.checked = Boolean(currentConfig.nowcastRainAlert ?? true);
+  if (elHail) elHail.checked = Boolean(currentConfig.hailAlert ?? true);
+  if (elStormBoost) elStormBoost.checked = Boolean(currentConfig.stormBoostAlert ?? false);
 
   const effectiveProject = getEffectiveProjectId();
   if (elHost) elHost.value = currentGitLab.host || 'https://gitlab.com';
@@ -1332,6 +1354,9 @@ function getFormSnapshot() {
     briefingAlert: elBriefing ? Boolean(elBriefing.checked) : Boolean(currentConfig.briefingAlert),
     briefingTime: elBriefingTime ? (elBriefingTime.value || '07:00') : (currentConfig.briefingTime || '07:00'),
     severeAlert: elSevere ? Boolean(elSevere.checked) : Boolean(currentConfig.severeAlert),
+    nowcastRainAlert: document.getElementById('notif-rule-nowcast-rain') ? Boolean(document.getElementById('notif-rule-nowcast-rain').checked) : Boolean(currentConfig.nowcastRainAlert ?? true),
+    hailAlert: document.getElementById('notif-rule-hail') ? Boolean(document.getElementById('notif-rule-hail').checked) : Boolean(currentConfig.hailAlert ?? true),
+    stormBoostAlert: document.getElementById('notif-rule-storm-boost') ? Boolean(document.getElementById('notif-rule-storm-boost').checked) : Boolean(currentConfig.stormBoostAlert ?? false),
     host: elHost ? elHost.value.trim() : (currentGitLab.host || 'https://gitlab.com'),
     clientId: elClientId ? elClientId.value.trim() : (currentGitLab.clientId || ''),
     projectId: elProject ? elProject.value.trim() : (currentGitLab.projectId || ''),
@@ -1567,6 +1592,12 @@ function readFormValues() {
   if (elBriefing) currentConfig.briefingAlert = elBriefing.checked;
   if (elBriefingTime) currentConfig.briefingTime = elBriefingTime.value || '07:00';
   if (elSevere) currentConfig.severeAlert = elSevere.checked;
+  const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
+  const elHail = document.getElementById('notif-rule-hail');
+  const elStormBoost = document.getElementById('notif-rule-storm-boost');
+  if (elNowcastRain) currentConfig.nowcastRainAlert = elNowcastRain.checked;
+  if (elHail) currentConfig.hailAlert = elHail.checked;
+  if (elStormBoost) currentConfig.stormBoostAlert = elStormBoost.checked;
 
   if (elHost) currentGitLab.host = elHost.value.trim();
   if (elClientId) currentGitLab.clientId = elClientId.value.trim();
@@ -1925,7 +1956,8 @@ export function initNotifications() {
   const formFieldIds = [
     'notif-rule-wind', 'notif-rule-wind-val',
     'notif-rule-frost', 'notif-rule-briefing', 'notif-rule-briefing-time',
-    'notif-rule-severe', 'notif-gitlab-host', 'notif-gitlab-client-id', 'notif-gitlab-project', 'notif-gitlab-token'
+    'notif-rule-severe', 'notif-rule-nowcast-rain', 'notif-rule-hail', 'notif-rule-storm-boost',
+    'notif-gitlab-host', 'notif-gitlab-client-id', 'notif-gitlab-project', 'notif-gitlab-token'
   ];
   formFieldIds.forEach(id => {
     const el = document.getElementById(id);
