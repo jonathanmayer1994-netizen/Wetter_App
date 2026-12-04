@@ -1151,6 +1151,7 @@ export function renderHourlySlider(hourly) {
     if (state.nowcastRadarEnabled === false) {
       nowcastEl.style.display = 'none';
     } else {
+      const w = state.weatherData || {};
       const nowMs = Date.now();
       const slots = buildMinutely15Slots(w.minutely_15, nowMs, 90);
       let radarMaxDbz = 0;

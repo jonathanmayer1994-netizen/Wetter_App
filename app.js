@@ -329,6 +329,13 @@ export async function loadLocation(loc, options = {}) {
     const reqOpts = { signal: activeLocationAbortController.signal, forceRefresh };
 
     TelemetryEngine.setProgress(35, 'ICON-D2 & ECMWF...');
+    const airQualityPromise = MicroEngine.fetchAirQualityAndUV(
+      validLoc.lat,
+      validLoc.lon,
+      validLoc.elevation,
+      reqOpts
+    ).catch(() => null);
+
     const microResult = await TelemetryEngine.raceWithTimeout(
       MicroEngine.getMicroScaleWeather(
         validLoc.lat,
@@ -347,8 +354,11 @@ export async function loadLocation(loc, options = {}) {
 
     TelemetryEngine.setProgress(70, 'Satellit & Luftgüte...');
     const [multiModel, airQuality] = await Promise.all([
-      MicroEngine.fetchMultiModelComparison(validLoc.lat, validLoc.lon, validLoc.elevation, validLoc.isMountain, reqOpts),
-      MicroEngine.fetchAirQualityAndUV(validLoc.lat, validLoc.lon, validLoc.elevation, reqOpts)
+      TelemetryEngine.raceWithTimeout(
+        MicroEngine.fetchMultiModelComparison(validLoc.lat, validLoc.lon, validLoc.elevation, validLoc.isMountain, reqOpts),
+        4500
+      ).catch(() => null),
+      TelemetryEngine.raceWithTimeout(airQualityPromise, 4500).catch(() => null)
     ]);
 
     // Ignoriere veraltete Antwort falls Nutzer zwischenzeitlich einen anderen Ort gewählt hat
@@ -648,6 +658,7 @@ function startApp() {
       state.pollenEnabled = Boolean(e.target.checked);
       try { localStorage.setItem('best_weather_pollen_enabled', state.pollenEnabled ? 'true' : 'false'); } catch (_) {}
       renderOverviewTab();
+      renderAirQualityAndUV();
       renderAdaptiveTab2();
     });
   }
@@ -722,13 +733,13 @@ function startApp() {
     GoogleSheetsSync.pullAll();
   }
 
-  // DEFAULT LOCATION: Beim Öffnen immer gespeicherter GPS-Standort des Geräts (0 Popups!)
+  // DEFAULT LOCATION: Beim Öffnen immer sofort laden (gespeicherter GPS-Standort oder Standardort, 0ms ohne Warten auf CoreLocation)
   const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
   const isGpsConfirmed = AlpineStorage.safeGetItem('bw_gps_confirmed') === 'true';
   if (cachedGps) {
     if (isGpsConfirmed) cachedGps.isGps = true;
     loadLocation(cachedGps);
-  } else if (!('geolocation' in navigator)) {
+  } else {
     loadLocation(state.currentLocation);
   }
 

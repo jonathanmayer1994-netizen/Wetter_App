@@ -1,5 +1,5 @@
 {
-  "version": "2.45.0",
-  "build": "20261126-1820",
-  "notes": "Overview Meteorological & Physics Overhaul (Multi-Model elevation/timezone fix, true 15-min/radar nowcast, honest 10-day spaghetti meteogram, live Bento telemetry & sheets, Magnus-Tetens dew point, 3h barometric tendency, warm cache sync) and ultra-compact inline Pause control bar in Sports planner."
+  "version": "2.46.0",
+  "build": "20261204-2138",
+  "notes": "Fix ReferenceError (w is not defined) in overview 15-min/radar nowcast banner, immediate 0ms default location load on cold start without cached GPS, and parallel AirQuality/MultiModel timeouts."
 }
