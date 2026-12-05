@@ -163,6 +163,13 @@
   <!-- Dynamic Atmospheric Background Canvas -->
   <canvas id="weather-canvas" role="img" aria-label="Dynamischer Wetterhintergrund mit Partikelanimation"></canvas>
   <div id="ambient-glow" class="ambient-glow"></div>
+  <div id="alpine-horizon-silhouette" class="alpine-horizon-silhouette" aria-hidden="true">
+    <svg viewBox="0 0 1440 240" preserveAspectRatio="none" focusable="false">
+      <path class="ahs-ridge ahs-far" d="M0,195 L110,142 L225,172 L360,104 L495,158 L640,86 L790,148 L920,96 L1085,164 L1235,108 L1350,152 L1440,126 L1440,240 L0,240 Z" />
+      <path class="ahs-ridge ahs-mid" d="M0,212 L155,156 L290,188 L430,128 L580,180 L725,118 L875,176 L1015,132 L1170,184 L1310,142 L1440,174 L1440,240 L0,240 Z" />
+      <path class="ahs-ridge ahs-near" d="M0,224 L190,178 L345,204 L510,162 L680,198 L840,154 L995,196 L1145,166 L1305,202 L1440,182 L1440,240 L0,240 Z" />
+    </svg>
+  </div>
 
   <!-- iOS Safe Area Status Bar Guard to prevent content blur below Dynamic Island / status bar -->
   <div class="ios-status-bar-guard" aria-hidden="true"></div>
@@ -2707,6 +2714,33 @@
                   <input type="checkbox" id="glass-eco-toggle">
                   <span class="ios-slider"></span>
                 </label>
+              </div>
+
+              <div class="settings-row settings-row-stack">
+                <div class="sr-info">
+                  <div class="sr-title">🌌 Hintergrund-Farbwelt</div>
+                  <div class="sr-desc">Wähle das Alpen-Farbthema für den App-Hintergrund (oder „Auto“ nach Wetter &amp; Tageszeit)</div>
+                </div>
+                <div class="bg-theme-chips" id="bg-theme-chips" role="group" aria-label="Hintergrund-Farbe wählen">
+                  <button type="button" class="bg-theme-chip is-active" data-bg-theme="auto" aria-pressed="true">
+                    <span class="btc-swatch btc-auto"></span><span>Auto</span>
+                  </button>
+                  <button type="button" class="bg-theme-chip" data-bg-theme="alpine-navy" aria-pressed="false">
+                    <span class="btc-swatch btc-alpine"></span><span>Alpin-Nacht</span>
+                  </button>
+                  <button type="button" class="bg-theme-chip" data-bg-theme="aurora" aria-pressed="false">
+                    <span class="btc-swatch btc-aurora"></span><span>Nordlicht</span>
+                  </button>
+                  <button type="button" class="bg-theme-chip" data-bg-theme="alpenglow" aria-pressed="false">
+                    <span class="btc-swatch btc-alpenglow"></span><span>Alpenglühen</span>
+                  </button>
+                  <button type="button" class="bg-theme-chip" data-bg-theme="glacier" aria-pressed="false">
+                    <span class="btc-swatch btc-glacier"></span><span>Gletscher</span>
+                  </button>
+                  <button type="button" class="bg-theme-chip" data-bg-theme="obsidian" aria-pressed="false">
+                    <span class="btc-swatch btc-obsidian"></span><span>OLED-Schiefer</span>
+                  </button>
+                </div>
               </div>
 
               <div class="settings-subgroup-label">Aktive Schutz-Assistenten</div>

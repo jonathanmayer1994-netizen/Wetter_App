@@ -177,17 +177,88 @@ body {
 
 .ambient-glow {
   position: fixed;
-  top: 10vh;
+  top: -12vh;
   left: 50%;
   transform: translateX(-50%);
-  width: 90vw;
-  height: 50vh;
+  width: 130vw;
+  height: 62vh;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-  filter: blur(80px);
-  opacity: 0.42;
+  background: radial-gradient(ellipse at 50% 42%, var(--accent-glow) 0%, transparent 72%);
+  filter: blur(110px);
+  opacity: 0.36;
   pointer-events: none;
   z-index: 1;
+}
+
+.alpine-horizon-silhouette {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(110px, 20vh, 210px);
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  opacity: 0.56;
+}
+
+.alpine-horizon-silhouette svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.alpine-horizon-silhouette .ahs-far {
+  fill: rgba(148, 185, 235, 0.08);
+}
+
+.alpine-horizon-silhouette .ahs-mid {
+  fill: rgba(10, 20, 42, 0.34);
+}
+
+.alpine-horizon-silhouette .ahs-near {
+  fill: rgba(4, 9, 20, 0.52);
+}
+
+/* Custom Background Color Worlds (überschreibt Wetter-Auto-Farben wenn gewählt) */
+:root[data-bg-theme="alpine-navy"],
+body[data-bg-theme="alpine-navy"] {
+  --bg-gradient-top: #07142b !important;
+  --bg-gradient-mid: #0d264d !important;
+  --bg-gradient-bottom: #061022 !important;
+  --accent-glow: rgba(56, 189, 248, 0.28) !important;
+}
+
+:root[data-bg-theme="aurora"],
+body[data-bg-theme="aurora"] {
+  --bg-gradient-top: #041b24 !important;
+  --bg-gradient-mid: #0a343b !important;
+  --bg-gradient-bottom: #05131c !important;
+  --accent-glow: rgba(45, 212, 191, 0.30) !important;
+}
+
+:root[data-bg-theme="alpenglow"],
+body[data-bg-theme="alpenglow"] {
+  --bg-gradient-top: #1c102d !important;
+  --bg-gradient-mid: #3a1c3f !important;
+  --bg-gradient-bottom: #120b1f !important;
+  --accent-glow: rgba(244, 114, 182, 0.28) !important;
+}
+
+:root[data-bg-theme="glacier"],
+body[data-bg-theme="glacier"] {
+  --bg-gradient-top: #0f2942 !important;
+  --bg-gradient-mid: #1d4e73 !important;
+  --bg-gradient-bottom: #0b1d30 !important;
+  --accent-glow: rgba(125, 211, 252, 0.32) !important;
+}
+
+:root[data-bg-theme="obsidian"],
+body[data-bg-theme="obsidian"] {
+  --bg-gradient-top: #080c14 !important;
+  --bg-gradient-mid: #0f1624 !important;
+  --bg-gradient-bottom: #020408 !important;
+  --accent-glow: rgba(148, 163, 184, 0.16) !important;
 }
 
 /* ==========================================================================
@@ -21388,3 +21459,52 @@ body.glass-eco .beacon-wave {
     align-items: flex-start;
   }
 }
+
+.settings-row-stack {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+.bg-theme-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+}
+
+.bg-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.62);
+  color: rgba(226, 232, 240, 0.9);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+
+.bg-theme-chip.is-active {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: rgba(56, 189, 248, 0.2);
+  color: #fff;
+}
+
+.btc-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.btc-auto { background: linear-gradient(135deg, #2b7bbd 0%, #0b1736 100%); }
+.btc-alpine { background: linear-gradient(135deg, #0d264d 0%, #38bdf8 100%); }
+.btc-aurora { background: linear-gradient(135deg, #0a343b 0%, #2dd4bf 100%); }
+.btc-alpenglow { background: linear-gradient(135deg, #3a1c3f 0%, #f472b6 100%); }
+.btc-glacier { background: linear-gradient(135deg, #1d4e73 0%, #7dd3fc 100%); }
+.btc-obsidian { background: linear-gradient(135deg, #0f1624 0%, #020408 100%); }

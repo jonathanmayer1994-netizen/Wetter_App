@@ -657,6 +657,30 @@ function startApp() {
       state.canvasEngine?.setEcoMode(enabled);
     });
   }
+
+  // Hintergrund-Farbwelt (Auto oder Custom Alpin-Farbthemes)
+  const applyBgTheme = (themeKey) => {
+    const valid = new Set(['auto', 'alpine-navy', 'aurora', 'alpenglow', 'glacier', 'obsidian']);
+    const chosen = valid.has(themeKey) ? themeKey : 'auto';
+    if (chosen === 'auto') {
+      document.documentElement.removeAttribute('data-bg-theme');
+      document.body.removeAttribute('data-bg-theme');
+    } else {
+      document.documentElement.setAttribute('data-bg-theme', chosen);
+      document.body.setAttribute('data-bg-theme', chosen);
+    }
+    try { localStorage.setItem('best_weather_bg_theme', chosen); } catch (_) {}
+    document.querySelectorAll('#bg-theme-chips .bg-theme-chip').forEach(btn => {
+      const active = btn.dataset.bgTheme === chosen;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  };
+  const savedBgTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_bg_theme') : 'auto';
+  applyBgTheme(savedBgTheme || 'auto');
+  document.querySelectorAll('#bg-theme-chips .bg-theme-chip').forEach(btn => {
+    btn.addEventListener('click', () => applyBgTheme(btn.dataset.bgTheme));
+  });
   const syncGlobalPollenProfile = () => {
     state.pollenProfile = normalizePollenProfile(state.pollenProfile);
     state.pollenEnabled = state.pollenProfile.enabled !== false;

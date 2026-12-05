@@ -1,5 +1,5 @@
 {
-  "version": "2.58.0",
-  "build": "20261205-1934",
-  "notes": "Rename map layer pill base tag from 'Relief' to 'Alpin' to match 'Alpin-Dunkel'."
+  "version": "2.59.0",
+  "build": "20261205-1938",
+  "notes": "Alpine Horizon Background & Color Customizer: multi-ridge alpine mountain silhouette, softer horizon glow (no hard arc), and 6 selectable color worlds in Settings."
 }
