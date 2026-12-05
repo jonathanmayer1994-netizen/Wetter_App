@@ -8981,12 +8981,11 @@ export const MicroEngine = {
             viewDir: 'Südost (SO) • 400-Gipfel-Alpenrundblick',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/nebelhorn/webcams/',
-            officialUrl: 'https://nebelhorn.panomax.com/',
+            streamUrl: 'https://www.bergfex.de/nebelhorn-oberstdorf/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Nebelhorn Gipfel (2.224 m)'
+            providerName: 'bergfex • Nebelhorn'
           },
           {
             id: 'fh-gipfel',
@@ -8995,51 +8994,11 @@ export const MicroEngine = {
             viewDir: 'Südwest (SW) • Blumenberg & Kleinwalsertal',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/fellhorn-kanzelwand/webcams/',
-            officialUrl: 'https://fellhorn.panomax.com/',
+            streamUrl: 'https://www.bergfex.de/fellhorn/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Fellhorn Gipfel (1.967 m)'
-          },
-          {
-            id: 'kw-bergstation',
-            title: 'Kanzelwand Bergstation (1.957 m) • Allgäu/Riezlern',
-            elevation: '1.957 m',
-            viewDir: 'Nordost (NO) • Riezlern & Allgäuer Hauptkamm',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/fellhorn-kanzelwand/webcams/',
-            officialUrl: 'https://kanzelwand.panomax.com/',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Kanzelwand (1.957 m)'
-          },
-          {
-            id: 'wmh-gipfel',
-            title: 'Walmendingerhorn (1.996 m) • Berg der Sinne',
-            elevation: '1.996 m',
-            viewDir: 'West (W) • Großer Widderstein & Ifenmassiv',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/walmendingerhorn/webcams/',
-            officialUrl: 'https://walmendingerhorn.panomax.com/',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Walmendingerhorn (1.996 m)'
-          },
-          {
-            id: 'soellereck-berg',
-            title: 'Söllereck Bergstation (1.400 m) • Oberstdorf',
-            elevation: '1.400 m',
-            viewDir: 'Ost (O) • Stillachtal & Höfatsblick',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/soellereck/webcams/',
-            officialUrl: 'https://ok-bergbahnen.panomax.com/soellereck-berg',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Söllereck (1.400 m)'
+            providerName: 'bergfex • Fellhorn'
           }
         ]
       },
@@ -9056,11 +9015,10 @@ export const MicroEngine = {
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
             streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
-            officialUrl: 'https://zugspitze.panomax.com/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Zugspitze Gipfel (2.962 m)'
+            providerName: 'bergfex • Zugspitze'
           },
           {
             id: 'zs-platt',
@@ -9070,24 +9028,10 @@ export const MicroEngine = {
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/1200.jpg',
             streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
-            officialUrl: 'https://zugspitze.de/de/aktuelles/webcams',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Zugspitzplatt (2.600 m)'
-          },
-          {
-            id: 'zs-alpspitze',
-            title: 'Alpspitze & Osterfelderkopf (2.050 m)',
-            elevation: '2.050 m',
-            viewDir: 'AlpspiX • Höllental & Alpspitz-Nordwand',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/garmisch-classic/webcams/',
-            officialUrl: 'https://zugspitze.panomax.com/alpspix',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Alpspitze & Osterfelderkopf'
+            providerName: 'bergfex • Zugspitzplatt'
           },
           {
             id: 'zs-eibsee',
@@ -9097,11 +9041,10 @@ export const MicroEngine = {
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/1200.jpg',
             streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
-            officialUrl: 'https://zugspitze.de/de/aktuelles/webcams',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Eibsee & Zugspitzmassiv'
+            providerName: 'bergfex • Zugspitze Nord'
           }
         ]
       },
@@ -9112,45 +9055,42 @@ export const MicroEngine = {
         cams: [
           {
             id: 'wm-hocheck',
-            title: 'Watzmannhaus & Hocheck (1.930 m)',
-            elevation: '1.930 m',
-            viewDir: 'Südwest (SW) auf Watzmann Ostwand & Grat',
+            title: 'Watzmannblick & Berchtesgaden (Hochschwarzeck)',
+            elevation: '1.390 m',
+            viewDir: 'Südost (SO) auf Watzmann & Hochkalter',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/berchtesgaden/webcams/',
-            officialUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/',
+            streamUrl: 'https://www.bergfex.de/sommer/berchtesgaden/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Watzmannblick'
+            providerName: 'bergfex • Berchtesgaden'
           },
           {
             id: 'wm-jenner',
-            title: 'Jenner Bergstation (1.800 m) • Königssee',
+            title: 'Jenner Ostblick (1.800 m) • Königssee',
             elevation: '1.800 m',
-            viewDir: 'Blick auf Königssee & Berchtesgadener Alpen',
+            viewDir: 'Ost (O) • Hoher Göll & Hagengebirge',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/jenner-koenigssee/webcams/',
-            officialUrl: 'https://www.jennerbahn.de/webcam/',
+            streamUrl: 'https://www.bergfex.de/jenner-schoenau-am-koenigssee/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Jennerbahn'
+            providerName: 'bergfex • Jenner'
           },
           {
-            id: 'wm-rossfeld',
-            title: 'Roßfeld Panoramastraße (1.540 m)',
-            elevation: '1.540 m',
-            viewDir: 'Hoher Göll & Salzburger Becken',
+            id: 'wm-jenner-sued',
+            title: 'Jenner Südblick (1.800 m) • Königssee & Watzmann',
+            elevation: '1.800 m',
+            viewDir: 'Süd (S) • Königssee & Steinernes Meer',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/rossfeld/webcams/',
-            officialUrl: 'https://www.rossfeldpanoramastrasse.de/',
+            streamUrl: 'https://www.bergfex.de/jenner-schoenau-am-koenigssee/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Roßfeld Panorama'
+            providerName: 'bergfex • Jenner'
           }
         ]
       },
@@ -9160,31 +9100,17 @@ export const MicroEngine = {
         lon: 10.32,
         cams: [
           {
-            id: 'feratel-3049',
+            id: 'gruenten-gipfel',
             title: 'Grünten Gipfel Oberallgäu (1.738 m) • BR-Rundfunkstation',
             elevation: '1.738 m',
             viewDir: 'Südwest (SW) • 360° Allgäu- & Alpenrundblick',
             thumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
             highResUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            streamUrl: 'https://www.bergfex.de/alpsee-gruenten/webcams/',
-            officialUrl: 'https://webtv.feratel.com/webtv/?cam=3049&design=v4',
+            streamUrl: 'https://www.bergfex.de/gruenten/webcams/',
             backupThumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpg',
             status: '🟢 Live 4K',
-            provider: 'feratel',
-            providerName: 'Alpsee-Grünten'
-          },
-          {
-            id: 'mittag-cam',
-            title: 'Mittagberg Immenstadt (1.451 m) • Nagelfluhkette',
-            elevation: '1.451 m',
-            viewDir: 'Nagelfluhkette & Großer Alpsee',
-            thumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            highResUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            streamUrl: 'https://www.bergfex.de/mittagbahn/webcams/',
-            officialUrl: 'https://mittagbahn.de/webcam/',
-            status: '🟢 Live',
             provider: 'bergfex',
-            providerName: 'Mittagbahn Immenstadt'
+            providerName: 'bergfex • Grünten'
           }
         ]
       },
@@ -9195,44 +9121,42 @@ export const MicroEngine = {
         cams: [
           {
             id: 'gg-kfh',
-            title: 'Kaiser-Franz-Josefs-Höhe (2.369 m)',
+            title: 'Freiwandeck / Kaiser-Franz-Josefs-Höhe (2.369 m)',
             elevation: '2.369 m',
             viewDir: 'Großglockner Gipfel (3.798 m) & Pasterze',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/grossglockner/webcams/',
-            officialUrl: 'https://www.grossglockner.at/gg/de/panoramakameras',
+            streamUrl: 'https://www.bergfex.at/sommer/heiligenblut-grossglockner/webcams/kaiser-franz-josef-hoehe/c4248/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Großglockner Freiwandeck'
+            providerName: 'bergfex • KFJ-Höhe'
           },
           {
             id: 'gg-kals',
-            title: 'Glocknerwinkel & Kals (1.984 m)',
+            title: 'Glocknerwinkel & Kals am Großglockner (1.984 m)',
             elevation: '1.984 m',
             viewDir: 'Glockner Südwand & Ködnitztal',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/kals-matrei/webcams/',
-            officialUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/',
+            streamUrl: 'https://www.bergfex.at/kals-grossglockner/webcams/c5766/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Glocknerwinkel Kals'
+            providerName: 'bergfex • Kals'
           },
           {
             id: 'gg-heiligenblut',
             title: 'Heiligenblut am Großglockner (1.301 m)',
             elevation: '1.301 m',
             viewDir: 'Wallfahrtskirche & Nationalpark Hohe Tauern',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/1200.jpg',
+            thumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
+            highResUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/1200.jpg',
             streamUrl: 'https://www.bergfex.at/heiligenblut-grossglockner/webcams/',
-            officialUrl: 'https://www.grossglockner.at/',
+            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Heiligenblut'
+            providerName: 'bergfex • Heiligenblut'
           }
         ]
       },
@@ -9243,17 +9167,16 @@ export const MicroEngine = {
         cams: [
           {
             id: 'ws-ost',
-            title: 'Wendelstein Gipfel (1.838 m) • Inntalblick',
+            title: 'Wendelstein Gipfel Ost (1.838 m) • Inntalblick',
             elevation: '1.838 m',
             viewDir: 'Ost (O) • Chiemgauer Alpen & Kaisergebirge',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/wendelstein/webcams/',
-            officialUrl: 'https://www.wendelsteinbahn.de/webcams',
+            streamUrl: 'https://www.bergfex.de/wendelstein-bayrischzell/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Wendelstein Ost'
+            providerName: 'bergfex • Wendelstein'
           },
           {
             id: 'ws-west',
@@ -9262,46 +9185,31 @@ export const MicroEngine = {
             viewDir: 'West (W) • Mangfallgebirge & Schliersee',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/wendelstein/webcams/',
-            officialUrl: 'https://www.wendelsteinbahn.de/webcams',
+            streamUrl: 'https://www.bergfex.de/wendelstein-bayrischzell/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Wendelstein West'
+            providerName: 'bergfex • Wendelstein'
           }
         ]
       },
       'innsbruck': {
-        name: 'Innsbruck & Stubaier Alpen',
+        name: 'Innsbruck & Patscherkofel',
         lat: 47.26,
         lon: 11.39,
         cams: [
           {
             id: 'ibk-patscherkofel',
-            title: 'Innsbruck Patscherkofel (1.965 m)',
+            title: 'Innsbruck & Patscherkofel / Nordkette (1.965 m)',
             elevation: '1.965 m',
-            viewDir: 'Blick über Innsbruck, Inntal & Nordkette',
+            viewDir: 'Blick über Innsbruck, Inntal & Patscherkofel',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/innsbruck-patscherkofel/webcams/',
-            officialUrl: 'https://www.patscherkofelbahn.at/de/winter/webcam',
+            streamUrl: 'https://www.bergfex.at/innsbruck-igls-patscherkofel/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Patscherkofel'
-          },
-          {
-            id: 'stubai-gletscher',
-            title: 'Stubaier Gletscher / Schaufeljoch (3.170 m)',
-            elevation: '3.170 m',
-            viewDir: 'Top of Tyrol • Stubaier Hochalpen',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/stubaier-gletscher/webcams/',
-            officialUrl: 'https://www.stubaier-gletscher.com/live/webcams/',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Stubaier Gletscher'
+            providerName: 'bergfex • Patscherkofel'
           }
         ]
       },
@@ -9317,26 +9225,24 @@ export const MicroEngine = {
             viewDir: '360° Rundumblick • Dolomiten Welterbe',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.it/kronplatz/webcams/',
-            officialUrl: 'https://www.kronplatz.com/de/live/webcams',
+            streamUrl: 'https://www.bergfex.it/kronplatz/webcams/c6528/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Kronplatz 360°'
+            providerName: 'bergfex • Kronplatz'
           },
           {
             id: 'kp-ritten',
-            title: 'Ritten Rosengarten & Schlern (2.260 m)',
-            elevation: '2.260 m',
-            viewDir: 'Südost (SO) • UNESCO Welterbe Dolomiten',
+            title: 'Rittnerhorn Schwarzseespitze (2.070 m) • Dolomitenblick',
+            elevation: '2.070 m',
+            viewDir: 'Südost (SO) • Schlern, Rosengarten & Langkofel',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.it/bozen/webcams/',
-            officialUrl: 'https://www.ritten.com/de/erleben/webcam.html',
+            streamUrl: 'https://www.bergfex.it/corno-del-renon/webcams/c9720/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Ritten Dolomiten'
+            providerName: 'bergfex • Rittnerhorn'
           }
         ]
       },
@@ -9352,45 +9258,11 @@ export const MicroEngine = {
             viewDir: 'Dachstein Südwand & Hoher Dachstein (2.995 m)',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/dachsteingletscher/webcams/',
-            officialUrl: 'https://www.derdachstein.at/de/service/webcams',
+            streamUrl: 'https://www.bergfex.at/dachstein-gletscher/webcams/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
             status: '🟢 Live HD',
             provider: 'bergfex',
-            providerName: 'Dachstein Simonyhütte'
-          },
-          {
-            id: 'ds-planai',
-            title: 'Planai Schladming (1.900 m)',
-            elevation: '1.900 m',
-            viewDir: 'Blick auf Ennstal & Dachstein-Südwand',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/schladming-planai/webcams/',
-            officialUrl: 'https://www.planai.at/de/service/webcams',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Planai Schladming'
-          }
-        ]
-      },
-      'ischgl': {
-        name: 'Ischgl & Silvretta',
-        lat: 46.97,
-        lon: 10.28,
-        cams: [
-          {
-            id: 'bf-1151',
-            title: 'Ischgl Idalp (2.320 m) • Silvretta Arena',
-            elevation: '2.320 m',
-            viewDir: 'Silvretta Arena • Grenze AT / CH',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/silvretta-arena-ischgl-samnaun/webcams/',
-            officialUrl: 'https://www.ischgl.com/de/Active/Active-Winter/Skigebiet/Webcams',
-            status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'Ischgl Idalp'
+            providerName: 'bergfex • Dachstein'
           }
         ]
       },
@@ -9406,26 +9278,24 @@ export const MicroEngine = {
             viewDir: 'Klein Matterhorn & Theodulgletscher',
             thumbUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
             highResUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
-            streamUrl: 'https://www.bergfex.ch/zermatt/webcams/',
-            officialUrl: 'https://zermatt.panomax.com/',
+            streamUrl: 'https://www.bergfex.ch/zermatt/webcams/c1219/',
             backupThumbUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
             status: '🟢 Live',
             provider: 'bergfex',
-            providerName: 'Matterhorn Paradise'
+            providerName: 'bergfex • Zermatt'
           },
           {
             id: 'bf-2963',
-            title: 'Zermatt Gornergrat (3.089 m)',
-            elevation: '3.089 m',
-            viewDir: 'Monte Rosa & Gornergletscher',
+            title: 'Zermatt Bahnhofplatz & Mattertal (1.608 m)',
+            elevation: '1.608 m',
+            viewDir: 'Zermatt Ortszentrum & Talstation Gornergratbahn',
             thumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             highResUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             streamUrl: 'https://www.bergfex.ch/zermatt/webcams/',
-            officialUrl: 'https://zermatt.panomax.com/',
             backupThumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             status: '🟢 Live',
             provider: 'bergfex',
-            providerName: 'Gornergrat'
+            providerName: 'bergfex • Zermatt'
           }
         ]
       }
@@ -9436,15 +9306,14 @@ export const MicroEngine = {
     // 1. Direkte Keyword-Treffer nach Bergnamen / Region
     if (key.includes('matterhorn') || key.includes('zermatt')) return registry['matterhorn'].cams;
     if (key.includes('zugspitze') || key.includes('garmisch') || key.includes('wetterstein') || key.includes('grainau')) return registry['zugspitze'].cams;
-    if (key.includes('watzmann') || key.includes('berchtesgaden') || key.includes('königssee') || key.includes('koenigssee')) return registry['watzmann'].cams;
+    if (key.includes('watzmann') || key.includes('berchtesgaden') || key.includes('königssee') || key.includes('koenigssee') || key.includes('jenner')) return registry['watzmann'].cams;
     if (key.includes('nebelhorn') || key.includes('oberstdorf') || key.includes('fellhorn') || key.includes('kanzelwand') || key.includes('kleinwalsertal')) return registry['nebelhorn'].cams;
     if (key.includes('gruenten') || key.includes('grünten') || key.includes('rettenberg') || key.includes('burgberg') || key.includes('immenstadt') || key.includes('sonthofen')) return registry['gruenten'].cams;
     if (key.includes('glockner') || key.includes('heiligenblut') || key.includes('kals')) return registry['grossglockner'].cams;
     if (key.includes('wendelstein') || key.includes('bayrischzell') || key.includes('brannenburg') || key.includes('sudelfeld')) return registry['wendelstein'].cams;
-    if (key.includes('bozen') || key.includes('meran') || key.includes('dolomit') || key.includes('kronplatz') || key.includes('bruneck')) return registry['kronplatz'].cams;
-    if (key.includes('innsbruck') || key.includes('nordkette') || key.includes('stubai')) return registry['innsbruck'].cams;
+    if (key.includes('bozen') || key.includes('ritten') || key.includes('dolomit') || key.includes('kronplatz') || key.includes('bruneck')) return registry['kronplatz'].cams;
+    if (key.includes('innsbruck') || key.includes('nordkette') || key.includes('patscherkofel')) return registry['innsbruck'].cams;
     if (key.includes('dachstein') || key.includes('schladming') || key.includes('planai')) return registry['schladming'].cams;
-    if (key.includes('ischgl') || key.includes('silvretta') || key.includes('galtür')) return registry['ischgl'].cams;
 
     // 2. Intelligente Geodistanz-Zuordnung (Haversine-Formel)
     if (typeof lat === 'number' && typeof lon === 'number' && !isNaN(lat) && !isNaN(lon)) {
@@ -9481,11 +9350,10 @@ export const MicroEngine = {
         thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
         highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
         streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
-        officialUrl: 'https://zugspitze.panomax.com/',
         backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
         status: '🟢 Live HD',
         provider: 'bergfex',
-        providerName: 'Zugspitze Gipfel (2.962 m)'
+        providerName: 'bergfex • Zugspitze'
       },
       {
         id: 'bf-ref-nh',
@@ -9494,12 +9362,11 @@ export const MicroEngine = {
         viewDir: 'Südost (SO) • Allgäuer Hochalpen',
         thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
         highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
-        streamUrl: 'https://www.bergfex.de/nebelhorn/webcams/',
-        officialUrl: 'https://nebelhorn.panomax.com/',
+        streamUrl: 'https://www.bergfex.de/nebelhorn-oberstdorf/webcams/',
         backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
         status: '🟢 Live HD',
         provider: 'bergfex',
-        providerName: 'Nebelhorn Gipfel (2.224 m)'
+        providerName: 'bergfex • Nebelhorn'
       }
     ];
   },

@@ -1,5 +1,5 @@
 {
-  "version": "2.46.1",
-  "build": "20261205-0800",
-  "notes": "Complete mobile overhaul for Settings tab (fix flex-width overflow on iOS/narrow viewports, responsive rule controls, 1-column presets/favorites, symmetrical action grid, 24h timeline fit)."
+  "version": "2.46.2",
+  "build": "20261205-0825",
+  "notes": "Bergfex-only verified webcam registry (exact resort & cID webcam URLs, removed non-Bergfex links & misleading duplicate thumbnails) and dynamic domain label in webcam modal."
 }

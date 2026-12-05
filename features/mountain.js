@@ -373,6 +373,8 @@ export function renderAvalancheReport() {
 // =============================================================================
 // ALPINE LIVE-WEBCAMS (BERGGIPFEL & SKIGEBIETE)
 // =============================================================================
+const renderedWebcamsMap = new Map();
+
 export function renderMountainWebcams() {
   const grid = document.getElementById('mountain-webcams-grid');
   if (!grid) return;
@@ -384,12 +386,15 @@ export function renderMountainWebcams() {
     return;
   }
 
+  renderedWebcamsMap.clear();
+  cams.forEach(c => renderedWebcamsMap.set(c.id, c));
+
   const cacheBuster = Math.floor(Date.now() / 600000); // 10-Minuten-Bucket für frischeste Livecam-Bilder
   grid.innerHTML = cams.map(cam => {
     const liveThumb = `${cam.thumbUrl}${cam.thumbUrl.includes('?') ? '&' : '?'}t=${cacheBuster}`;
     const backupAttr = cam.backupThumbUrl ? `data-backup="${cam.backupThumbUrl}"` : '';
     return `
-    <div class="webcam-card" data-id="${cam.id}" data-cam='${JSON.stringify(cam).replace(/'/g, "&#39;")}'>
+    <div class="webcam-card" data-id="${cam.id}">
       <div class="webcam-thumb-wrap">
         <span class="webcam-live-badge">${cam.status || '🟢 Live'}</span>
         <span class="webcam-provider-badge">🏔️ ${cam.providerName || 'bergfex'}</span>
@@ -409,18 +414,14 @@ export function renderMountainWebcams() {
 
   grid.querySelectorAll('.webcam-card').forEach(card => {
     card.addEventListener('click', () => {
-      try {
-        const cam = JSON.parse(card.dataset.cam);
-        openWebcamModal(cam);
-      } catch (e) {
-        console.error(e);
-      }
+      const cam = renderedWebcamsMap.get(card.dataset.id);
+      if (cam) openWebcamModal(cam);
     });
 
     // 📸 Clientseitige Live-Computer-Vision: Prüfe Webcam-Bild auf Nebel vs. Sonne
     try {
-      const cam = JSON.parse(card.dataset.cam);
-      if (cam.thumbUrl && ActualEngine && typeof ActualEngine.analyzeWebcamForFog === 'function') {
+      const cam = renderedWebcamsMap.get(card.dataset.id);
+      if (cam && cam.thumbUrl && ActualEngine && typeof ActualEngine.analyzeWebcamForFog === 'function') {
         ActualEngine.analyzeWebcamForFog(cam.thumbUrl).then(analysis => {
           if (!analysis) return;
           const infoEl = card.querySelector('.webcam-card-info');
@@ -473,21 +474,18 @@ export function openWebcamModal(cam) {
     `;
   }
   if (officialLink) {
-    if (cam.officialUrl) {
-      officialLink.href = cam.officialUrl;
-      officialLink.style.display = 'inline-flex';
-      officialLink.innerText = '🏔️ Offizielle Gipfel-Livecam';
-    } else {
-      officialLink.style.display = 'none';
-    }
+    officialLink.style.display = 'none';
+    officialLink.href = '#';
   }
   if (link) {
     if (cam.streamUrl) {
+      let hostLabel = 'bergfex.de';
+      try {
+        hostLabel = new URL(cam.streamUrl).hostname.replace(/^www\./, '');
+      } catch (_) {}
       link.href = cam.streamUrl;
       link.style.display = 'inline-flex';
-      link.innerText = (cam.streamUrl && cam.streamUrl.includes('bergfex'))
-        ? '🔗 Auf bergfex.de ansehen' 
-        : '🔗 Zur Livecam-Seite';
+      link.innerText = `🏔️ Auf ${hostLabel} ansehen`;
     } else {
       link.style.display = 'none';
     }
