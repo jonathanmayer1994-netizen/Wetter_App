@@ -1,5 +1,5 @@
 {
-  "version": "2.54.0",
-  "build": "20261205-1836",
-  "notes": "Settings UI & Copy Polish: consistent dark-glass hail threshold selector with plain-language options, beginner-friendly thunderstorm turbo description, and unified Pollen Push Alarm inside Pollen Settings with clear level descriptions."
+  "version": "2.55.0",
+  "build": "20261205-1915",
+  "notes": "Clarify Hail & Thunderstorm dropdown option label ('Gewitter & Hagel (Empfohlen)' vs 'Nur akute Hagelgefahr')."
 }
