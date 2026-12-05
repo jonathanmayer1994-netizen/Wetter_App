@@ -628,7 +628,7 @@ export const ViewportDemStore = {
         entry.status = 'ready';
         if (this._terrariumTimer) clearTimeout(this._terrariumTimer);
         this._terrariumTimer = setTimeout(() => {
-          triggerOverlayRefresh(['precip', 'rainviewer-radar', 'temp', 'clouds']);
+          triggerOverlayRefresh(['precip', 'rainviewer-radar', 'temp', 'clouds', 'pollen']);
         }, 120);
       } catch (_) {
         entry.status = 'error';
@@ -791,7 +791,7 @@ export const ViewportDemStore = {
           data: new Float32Array(merged)
         });
         this.persistToStorage();
-        triggerOverlayRefresh(['precip', 'rainviewer-radar', 'temp']);
+        triggerOverlayRefresh(['precip', 'rainviewer-radar', 'temp', 'pollen']);
       }
     } catch (_) {
       // Stiller Fallback
@@ -1086,6 +1086,7 @@ export const ViewportForecastGridStore = {
       if (!times.length) return;
 
       const points = [];
+      const defaultElev = Number.isFinite(state.currentLocation?.elevation) ? state.currentLocation.elevation : 500;
       const count = Math.min(results.length, lats.length);
       for (let i = 0; i < count; i++) {
         const item = results[i];

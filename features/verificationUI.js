@@ -34,7 +34,7 @@ export function renderVerificationDashboard() {
   const data = state.actualVerification;
   const loc = state.currentLocation;
 
-  if (!data || !data.verified) {
+  if (!data) {
     container.innerHTML = `
       <section class="glass-card verification-card">
         <div class="card-header">
@@ -58,7 +58,10 @@ export function renderVerificationDashboard() {
   // 1. Station-Info-Text
   let stationDesc = 'Satelliten- & Radar-Nowcast Reanalyse';
   if (groundTruthStation) {
-    stationDesc = `📍 Verifiziert mit ${escapeHtml(groundTruthStation.network)}: ${escapeHtml(groundTruthStation.name)} (${groundTruthStation.distanceKm} km entfernt${groundTruthStation.elevation ? ` • ${groundTruthStation.elevation} m` : ''}) • Stand ${escapeHtml(groundTruthStation.recordedAtStr)} Uhr`;
+    const prefix = data.verified
+      ? `📍 Verifiziert mit ${escapeHtml(groundTruthStation.network)}`
+      : `🛰️ Modell-Referenz (${escapeHtml(groundTruthStation.network)})`;
+    stationDesc = `${prefix}: ${escapeHtml(groundTruthStation.name)} (${groundTruthStation.distanceKm} km entfernt${groundTruthStation.elevation ? ` • ${groundTruthStation.elevation} m` : ''}) • Stand ${escapeHtml(groundTruthStation.recordedAtStr)} Uhr`;
   }
 
   // 2. Delta Kacheln Werte

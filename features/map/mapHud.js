@@ -93,7 +93,8 @@ export function syncMeteoSwissHudControls() {
     'clouds': 'Bewölkung & Hochnebel',
     'temp': 'Temperatur & 0°C-Grenze',
     'pressure': 'Luftdruck QNH & Isobaren',
-    'lightning': 'Blitze & Konvektion (CAPE)'
+    'lightning': 'Blitze & Konvektion (CAPE)',
+    'pollen': 'Pollenflug & Wind-Drift'
   };
   const subEl = document.getElementById('map-overlay-subtitle');
   if (subEl) subEl.innerText = subMap[activeOverlay] || 'Niederschlag & Niederschlagstyp';
@@ -149,7 +150,8 @@ export function updateMapLayerPill() {
     'lightning': { icon: '⚡', name: 'Blitze' },
     'clouds': { icon: '☁️', name: 'Wolken' },
     'temp': { icon: '🌡️', name: 'Temperatur' },
-    'pressure': { icon: '⏲️', name: 'Luftdruck' }
+    'pressure': { icon: '⏲️', name: 'Luftdruck' },
+    'pollen': { icon: '🌿', name: 'Pollenflug' }
   };
   const baseMap = {
     'osm-dark': 'Relief',
@@ -743,7 +745,7 @@ export function updatePointWeatherCard(frame) {
         mode,
         state.pollenProfile,
         ts,
-        { elevation: inspected?.elevation, precipMm: inspected?.precip ?? 0 }
+        { elevation: inspected ? inspected.elevation : loc.elevation, precipMm: inspected ? (inspected.precip ?? 0) : (state.weatherData?.current?.precipitation ?? 0) }
       );
       if (pSample.hasData && pSample.breakdown && pSample.breakdown.length > 0) {
         mpwPollenRow.style.display = 'flex';

@@ -1,5 +1,5 @@
 {
-  "version": "2.49.0",
-  "build": "20261205-1740",
-  "notes": "Thunderstorm & Hail Perfection (v2.49.0): minutely_15 acute hail scoring + ETA in push body, configurable Hail/Lightning score threshold (50 vs 75), and direct Map Overlay deep-links on push click."
+  "version": "2.50.0",
+  "build": "20261205-1755",
+  "notes": "Full-App Perfection Suite (v2.50.0): P0-P3 fixes across Push Dispatcher (pollen profile), Sports (elevation SVG & unifiedRadarFrames & custom tour cache), MapStores (defaultElev & DEM pollen refresh), Mountain/City (CAMS AQI mapping & tilt label), MicroEngine (ZAMG precip & terrain10m & synthetic flags), Overview (isToday & mobile touch scrubbing), Bento (UV/Sun physics), GoogleSheetsSync (flush-before-merge), Unit persistence & Verification fallback."
 }

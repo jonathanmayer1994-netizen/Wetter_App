@@ -26,22 +26,24 @@ export function updateGeoRoutingNetworks() {
 
   const activeNet = state.microData?.biasCorrection?.stationNetwork;
   const activeStation = state.microData?.biasCorrection?.stationName;
+  const isSyntheticRef = Boolean(state.actualVerification?.groundTruthStation?.isSynthetic);
+  const modeLabel = isSyntheticRef ? 'Modell-Fallback' : 'aktiv';
 
   if (activeNet === 'LAWIS') {
     if (netLawis) netLawis.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: LAWIS (${activeStation || 'Alpen-Messnetz'}) aktiv`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: LAWIS (${activeStation || 'Alpen-Messnetz'}) ${modeLabel}`;
   } else if (activeNet === 'Südtirol Open Data') {
     if (netSuedtirol) netSuedtirol.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: Open Data Hub Südtirol (${activeStation || 'Dolomiten'}) aktiv`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: Open Data Hub Südtirol (${activeStation || 'Dolomiten'}) ${modeLabel}`;
   } else if (activeNet === 'MeteoSwiss') {
     if (netSlf) netSlf.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: MeteoSwiss / SLF (${activeStation || 'Schweiz'}) aktiv`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: MeteoSwiss / SLF (${activeStation || 'Schweiz'}) ${modeLabel}`;
   } else if (activeNet === 'Météo-France') {
     if (netSlf) netSlf.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: Météo-France (${activeStation || 'Frankreich'}) aktiv`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: Météo-France (${activeStation || 'Frankreich'}) ${modeLabel}`;
   } else if (activeNet === 'ZAMG') {
     if (netLawis) netLawis.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: ZAMG GeoSphere Austria (${activeStation || 'Österreich'}) aktiv`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: ZAMG GeoSphere Austria (${activeStation || 'Österreich'}) ${modeLabel}`;
   } else if (lat >= 47.05 && lat <= 48.0 && lon >= 9.5 && lon <= 13.5) {
     if (netLawis) netLawis.style.borderColor = 'var(--ios-cyan)';
     if (netDwd) netDwd.style.borderColor = 'var(--ios-cyan)';
@@ -63,6 +65,8 @@ export function updateGeoRoutingNetworks() {
  */
 export function setupSourcesQuickNav() {
   document.querySelectorAll('.sources-nav-btn').forEach(btn => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       const targetId = btn.getAttribute('href')?.replace('#', '');

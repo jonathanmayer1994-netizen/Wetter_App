@@ -774,6 +774,11 @@ function startApp() {
     if (panel) panel.style.display = state.pollenEnabled ? 'flex' : 'none';
     const mapPollenBtn = document.getElementById('map-overlay-pollen-btn');
     if (mapPollenBtn) mapPollenBtn.style.display = state.pollenEnabled ? '' : 'none';
+    const notifPollenRow = document.getElementById('notif-rule-item-pollen');
+    if (notifPollenRow) {
+      notifPollenRow.classList.toggle('is-globally-off', !state.pollenEnabled);
+      notifPollenRow.style.display = state.pollenEnabled ? '' : 'none';
+    }
     document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
       const active = state.pollenProfile.allergens.includes(btn.dataset.allergen);
       btn.classList.toggle('is-active', active);

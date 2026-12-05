@@ -154,9 +154,9 @@ export function renderMountainPanel() {
   }
 
   // Update Wall Aspect Details (mit Null-Checks)
-  const wallName = state.activeAspect.isAuto ? `${t.aspectName}` : getSelectedWallLabel();
+  const wallName = state.activeAspect.isAuto ? `${t.aspectName} (${t.tilt}° Neigung)` : getSelectedWallLabel();
   const actNameEl = document.getElementById('active-wall-name');
-  if (actNameEl) actNameEl.innerText = `${wallName} (${t.tilt}° Neigung)`;
+  if (actNameEl) actNameEl.innerText = wallName;
   const actRadEl = document.getElementById('active-wall-radiation');
   if (actRadEl) actRadEl.innerText = `Sonneneinstrahlung: ${w.slopeSolarIrradianceW_m2} W/m² (GTI)`;
   const actTempEl = document.getElementById('active-wall-temp');
@@ -394,18 +394,18 @@ export function renderMountainWebcams() {
     const liveThumb = `${cam.thumbUrl}${cam.thumbUrl.includes('?') ? '&' : '?'}t=${cacheBuster}`;
     const backupAttr = cam.backupThumbUrl ? `data-backup="${cam.backupThumbUrl}"` : '';
     return `
-    <div class="webcam-card" data-id="${cam.id}">
+    <div class="webcam-card" data-id="${escapeHtml(cam.id)}">
       <div class="webcam-thumb-wrap">
-        <span class="webcam-live-badge">${cam.status || '🟢 Live'}</span>
-        <span class="webcam-provider-badge">🏔️ ${cam.providerName || 'bergfex'}</span>
-        <img src="${liveThumb}" alt="${cam.title}" class="webcam-thumb" loading="lazy" ${backupAttr}
+        <span class="webcam-live-badge">${escapeHtml(cam.status || '🟢 Live')}</span>
+        <span class="webcam-provider-badge">🏔️ ${escapeHtml(cam.providerName || 'bergfex')}</span>
+        <img src="${liveThumb}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}
              onerror="if (this.dataset.backup && this.dataset.triedBackup !== '1') { this.dataset.triedBackup = '1'; this.src = this.dataset.backup; } else { this.onerror = null; this.src = '${cam.thumbUrl}'; }">
       </div>
       <div class="webcam-card-info">
-        <span class="webcam-title">${cam.title}</span>
+        <span class="webcam-title">${escapeHtml(cam.title)}</span>
         <div class="webcam-meta">
-          <span>Höhe: ${cam.elevation}</span>
-          <span>Blick: ${cam.viewDir}</span>
+          <span>Höhe: ${escapeHtml(cam.elevation)}</span>
+          <span>Blick: ${escapeHtml(cam.viewDir)}</span>
         </div>
       </div>
     </div>
@@ -664,16 +664,16 @@ export function renderCityPanel() {
   const pm25El = document.getElementById('city-pm25-val');
   const ozoneEl = document.getElementById('city-ozone-val');
 
-  if (aqi) {
-    if (aqiHero) aqiHero.innerText = `AQI ${aqi.aqiIndex || 22}`;
-    if (aqiSub) aqiSub.innerText = `${aqi.aqiCategory || 'Gut'} • CAMS / EEA`;
-    if (pm25El) pm25El.innerText = `${Math.round(aqi.pm25 || 8)} µg/m³`;
-    if (ozoneEl) ozoneEl.innerText = `${Math.round(aqi.ozone || 45)} µg/m³`;
+  if (aqi && aqi.aqi) {
+    if (aqiHero) aqiHero.innerText = `AQI ${aqi.aqi.index ?? '–'}`;
+    if (aqiSub) aqiSub.innerText = `${aqi.aqi.category || 'Gut'} • CAMS / EEA`;
+    if (pm25El) pm25El.innerText = `${Math.round(aqi.pollutants?.pm25 ?? 0)} µg/m³`;
+    if (ozoneEl) ozoneEl.innerText = `${Math.round(aqi.pollutants?.ozone ?? 0)} µg/m³`;
   } else {
-    if (aqiHero) aqiHero.innerText = 'AQI 22';
-    if (aqiSub) aqiSub.innerText = 'Sehr gut (Reines Stadtklima)';
-    if (pm25El) pm25El.innerText = '7.5 µg/m³';
-    if (ozoneEl) ozoneEl.innerText = '42 µg/m³';
+    if (aqiHero) aqiHero.innerText = 'AQI –';
+    if (aqiSub) aqiSub.innerText = 'CAMS-Daten werden geladen…';
+    if (pm25El) pm25El.innerText = '– µg/m³';
+    if (ozoneEl) ozoneEl.innerText = '– µg/m³';
   }
 
   // 9. 24h Stadtklima- & Hitzeverlauf Timeline

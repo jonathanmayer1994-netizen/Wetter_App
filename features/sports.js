@@ -1288,13 +1288,9 @@ export async function initSportsTour() {
   state.sports.initialized = true;
   // Feature 3B: Prüfe offline zwischengespeicherte Tour
   const cachedTour = await WeatherTourCache.getCachedTour();
-  const isValidAllgaeuTour = cachedTour && cachedTour.tourName && (
-    cachedTour.tourName.includes('Hausberg') || cachedTour.tourName.includes('Grünten')
-  );
-
-  if (cachedTour && cachedTour.gpxXml && cachedTour.tourName && isValidAllgaeuTour) {
+  if (cachedTour && cachedTour.gpxXml && cachedTour.tourName) {
     state.sports.gpxName = cachedTour.tourName;
-    setAthleteCategory('mountain');
+    if (cachedTour.category) setAthleteCategory(cachedTour.category);
     await loadAndComputeSportsTour(cachedTour.gpxXml, cachedTour.tourName);
   } else {
     // Standard-Tour: Hausberg ballern (Grünten Kammeregg • Allgäu)
@@ -2243,7 +2239,7 @@ export function recomputeSportsTimeline() {
         timedPoints: timeline.timedPoints,
         hourly,
         sampleRadarFn: sampleFn,
-        radarFrames: state.map?.radarFrames || null
+        radarFrames: state.map?.unifiedRadarFrames || state.map?.radarFrames || null
       });
       if (coll.hasCollision) {
         collEl.className = `sports-route-collision-banner risk-${coll.riskLevel}`;
@@ -2458,7 +2454,7 @@ export function renderSportsProPlanner(timeline) {
       optBtn.style.display = 'none';
     }
   }
-  const pol = (state.pollenEnabled !== false && state.airQuality?.pollen?.enabled !== false)
+  const pol = (state.pollenEnabled !== false && state.airQuality?.pollen && state.airQuality.pollen.enabled !== false)
     ? state.airQuality.pollen
     : null;
   const polTop = pol?.selectedItems?.[0] || null;
@@ -2698,9 +2694,20 @@ export function renderSportsElevationProfile(timeline) {
   if (!svg) return;
 
   const W = 900;
-
-  const pts = timeline.timedPoints;
+  const H = 220;
+  const padL = 42;
+  const padR = 16;
+  const padT = 18;
+  const padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const pts = timeline.timedPoints || [];
   const count = pts.length;
+  if (count === 0) return;
+  const totalDist = Math.max(0.1, timeline.totalDistanceKm || 0.1);
+  const minZ = Math.floor((timeline.minElevationM ?? 400) - 25);
+  const maxZ = Math.ceil((timeline.maxElevationM ?? 1000) + 25);
+  const rangeZ = Math.max(10, maxZ - minZ);
   const getX = dKm => padL + (dKm / totalDist) * plotW;
   const getY = ele => padT + plotH - ((ele - minZ) / rangeZ) * plotH;
 

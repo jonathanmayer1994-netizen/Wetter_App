@@ -1418,7 +1418,7 @@ export function renderDayOverviewSVG({
   }
 
   // 4. Dezent-eleganter JETZT-Indikator (nur für den aktuellen Tag)
-  const isCurrentDay = (isToday === true || dayIndex === 0);
+  const isCurrentDay = (isToday === true);
   let nowIndicatorHtml = '';
   if (isCurrentDay) {
     const now = new Date();
@@ -1891,7 +1891,7 @@ export function render10DayForecast(daily, hourly) {
       sunsetDec,
       tMin: harmonizedMin,
       tMax: harmonizedMax,
-      isToday: (i === 0)
+      isToday: Boolean(dateKey && dateKey === todayKey)
     });
 
     const isExtended = visibleIdx >= 3;
@@ -2603,9 +2603,10 @@ export function renderEnsembleMeteogram(metric = activeMeteogramMetric) {
   const regLabel = (mm && mm.activeRegionalModel) ? escapeHtml(mm.activeRegionalModel) : 'ICON Best-Match';
 
   if (hitbox) {
-    hitbox.addEventListener('mousemove', e => {
+    const updateScrubAtClientX = (clientX) => {
       const rect = svg.getBoundingClientRect();
-      const mouseX = ((e.clientX - rect.left) / rect.width) * W;
+      if (!rect.width) return;
+      const mouseX = ((clientX - rect.left) / rect.width) * W;
       const relX = Math.max(0, Math.min(plotW, mouseX - padL));
       const idx = Math.min(count - 1, Math.max(0, Math.round((relX / plotW) * (count - 1))));
 
@@ -2657,15 +2658,23 @@ export function renderEnsembleMeteogram(metric = activeMeteogramMetric) {
         tooltip.style.top = `${topY - 10}px`;
         tooltip.style.display = 'block';
       }
-    });
+    };
 
-    hitbox.addEventListener('mouseleave', () => {
+    const hideScrub = () => {
       hoverLine.style.display = 'none';
       dotEc.style.display = 'none';
       dotGfs.style.display = 'none';
       dotIcon.style.display = 'none';
       if (tooltip) tooltip.style.display = 'none';
-    });
+    };
+
+    hitbox.addEventListener('mousemove', e => updateScrubAtClientX(e.clientX));
+    hitbox.addEventListener('pointermove', e => updateScrubAtClientX(e.clientX));
+    hitbox.addEventListener('touchmove', e => {
+      if (e.touches && e.touches[0]) updateScrubAtClientX(e.touches[0].clientX);
+    }, { passive: true });
+    hitbox.addEventListener('mouseleave', hideScrub);
+    hitbox.addEventListener('touchend', hideScrub);
   }
 }
 

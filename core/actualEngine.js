@@ -146,18 +146,20 @@ export const ActualEngine = {
     if (stationData && stationData.current && typeof stationData.current.temperature === 'number') {
       const src = stationData.source || {};
       const distKm = src.distance ? Math.round((src.distance / 1000) * 10) / 10 : 5.0;
+      const isSyn = Boolean(stationData.isSynthetic || src.isSynthetic);
       return {
         timestamp: stationData.current.timestamp || new Date().toISOString(),
-        source: 'Offizielle Messstation',
+        source: isSyn ? 'NWP-Referenzstation (Modell)' : 'Offizielle Messstation',
         network: stationData.network || src.network || 'DWD/MeteoSwiss/ZAMG',
         stationName: src.station_name || stationData.station_name || 'Bodenstation',
         stationElevation: src.height || stationData.elevation || Math.round(elevation),
         distanceKm: distKm,
+        isSynthetic: isSyn,
         temp: stationData.current.temperature,
         apparentTemp: stationData.current.apparent_temperature || stationData.current.temperature,
         windSpeed: stationData.current.wind_speed_10m || 0,
         windGusts: stationData.current.wind_gusts_10m || (stationData.current.wind_speed_10m ? Math.round(stationData.current.wind_speed_10m * 1.35) : 0),
-        precip: stationData.current.precipitation_60 || 0,
+        precip: stationData.current.precipitation_60 ?? 0,
         weatherCode: stationData.current.weather_code || 0,
         pressureHpa: stationData.current.surface_pressure || null
       };

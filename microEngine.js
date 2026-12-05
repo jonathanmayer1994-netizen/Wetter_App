@@ -1353,10 +1353,13 @@ export const MicroEngine = {
       // 1. ZAMG (Österreich) via GeoSphere Austria TAWES API (CORS: *)
       if (best.network === 'ZAMG' && best.zamgId) {
         try {
-          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL&station_ids=${best.zamgId}`;
+          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,RR,RRM&station_ids=${best.zamgId}`;
           const res = await resilientFetch(url, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh });
           const feat = res?.features?.[0];
           const t = feat?.properties?.parameters?.TL?.data?.[0];
+          const rr10 = feat?.properties?.parameters?.RR?.data?.[0];
+          const rrm10 = feat?.properties?.parameters?.RRM?.data?.[0];
+          const precip10 = (typeof rr10 === 'number') ? rr10 : (typeof rrm10 === 'number' ? rrm10 : null);
           if (typeof t === 'number') {
             const timeIso = feat?.properties?.timestamp || new Date().toISOString();
             return {
@@ -1374,7 +1377,8 @@ export const MicroEngine = {
               },
               current: {
                 temperature: t,
-                precipitation_60: 0,
+                precipitation_10: precip10,
+                precipitation_60: precip10 !== null ? Math.round(precip10 * 6 * 10) / 10 : null,
                 timestamp: timeIso
               },
               history: [{ temperature: t, timestamp: timeIso }]
@@ -1433,6 +1437,7 @@ export const MicroEngine = {
         return {
           network: best.network,
           country: best.country,
+          isSynthetic: true,
           source: {
             station_name: best.name,
             station_id: best.id || best.zamgId || best.dwdId,
@@ -1441,7 +1446,8 @@ export const MicroEngine = {
             height: best.elevation,
             aspect: best.aspect,
             lat: best.lat,
-            lon: best.lon
+            lon: best.lon,
+            isSynthetic: true
           },
           current: {
             temperature: cur.temperature_2m,
@@ -1766,20 +1772,24 @@ export const MicroEngine = {
     //    Stunden 0-2: Stark gewichteter Nowcast, danach ICON/ECMWF
     //    Inkl. orographischer Verstärkung an Luv-Hängen (Wind + Neigung + Azimut)
     // -------------------------------------------------------------------------
-    let radarRate = 0;
-    if (stationData && stationData.current) {
+    let radarRate = typeof cur.precipitation === 'number' ? Math.max(0, cur.precipitation) : 0;
+    let hasStationPrecip = false;
+    if (stationData && stationData.current && !stationData.isSynthetic) {
       if (typeof stationData.current.precipitation_60 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_60);
+        hasStationPrecip = true;
       } else if (typeof stationData.current.precipitation_30 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_30 * 2);
+        hasStationPrecip = true;
       } else if (typeof stationData.current.precipitation_10 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_10 * 6);
+        hasStationPrecip = true;
       }
     }
 
-    // Falls RainViewer Doppler-Radar aktiv ist & Station keine Daten liefert
-    if (radarData && radarData.radar) {
-      if (radarRate === 0 && typeof cur.precipitation === 'number' && cur.precipitation > 0) {
+    // Falls RainViewer Doppler-Radar aktiv ist & Station keine Niederschlagsdaten liefert
+    if (radarData && radarData.radar && !hasStationPrecip) {
+      if (typeof cur.precipitation === 'number' && cur.precipitation > 0) {
         radarRate = cur.precipitation;
       }
     }
@@ -1921,7 +1931,7 @@ export const MicroEngine = {
     const consensusT = multiModel.weightedConsensus.currentTemp;
 
     // Höhen-Plausibilitäts-Check: Multi-Model nur einmischen, wenn Zielhöhe übereinstimmt
-    const targetElev = microData?.terrain?.elevation;
+    const targetElev = microData?.terrain10m?.elevation ?? microData?.terrain?.elevation;
     const elevMatched = (
       typeof multiModel.elevation !== 'number' ||
       typeof targetElev !== 'number' ||

@@ -1012,7 +1012,7 @@ export async function createOrUpdateGitLabSchedule() {
     : null;
 
   const boost = currentConfig.stormBoostAlert && state.weatherData?.hourly
-    ? recommendStormBoostCron(state.weatherData.hourly, 0)
+    ? recommendStormBoostCron(state.weatherData.hourly, new Date().getHours())
     : { shouldBoost: false };
   const effectiveCron = boost.shouldBoost ? boost.recommendedCron : preset.cron;
   const schedulePayload = {
@@ -1102,7 +1102,9 @@ export function updateTimelineVisualizer() {
     minute = parseInt(parts.find(p => p.type === 'minute')?.value ?? String(minute), 10);
   } catch {}
 
-  const isQuiet = (hour >= 22 || hour < 6);
+  const qStart = Number.isFinite(Number(currentConfig.quietHoursStart)) ? Number(currentConfig.quietHoursStart) : 22;
+  const qEnd = Number.isFinite(Number(currentConfig.quietHoursEnd)) ? Number(currentConfig.quietHoursEnd) : 6;
+  const isQuiet = qStart > qEnd ? (hour >= qStart || hour < qEnd) : (hour >= qStart && hour < qEnd);
   const timeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   const totalMinutes = hour * 60 + minute;
   const percent = Math.min(100, Math.max(0, (totalMinutes / 1440) * 100));

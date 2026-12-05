@@ -17,7 +17,7 @@ export const state = {
   multiModel: null,
   actualVerification: null,
   airQuality: null,
-  unit: 'celsius',
+  unit: (typeof localStorage !== 'undefined' && localStorage.getItem('best_weather_unit') === 'fahrenheit') ? 'fahrenheit' : 'celsius',
   activeTab: 'tab-overview',
   activeAspect: { tilt: 45, azimuth: 0, isAuto: false },
   selectedAltitudeHour: 0,

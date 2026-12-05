@@ -735,6 +735,7 @@ export function setupSearch(options = {}) {
   const unitFBtn = document.getElementById('settings-unit-f');
   const applyUnitSelection = (nextUnit) => {
     state.unit = nextUnit;
+    try { localStorage.setItem('best_weather_unit', nextUnit); } catch (_) {}
     if (unitBtn) unitBtn.innerText = nextUnit === 'celsius' ? '°C' : '°F';
     if (unitCBtn) unitCBtn.classList.toggle('active', nextUnit === 'celsius');
     if (unitFBtn) unitFBtn.classList.toggle('active', nextUnit === 'fahrenheit');
@@ -742,7 +743,11 @@ export function setupSearch(options = {}) {
     else if (window.renderOverviewTab) window.renderOverviewTab();
     if (onRenderAdaptiveTab2Callback) onRenderAdaptiveTab2Callback();
     else if (window.renderAdaptiveTab2) window.renderAdaptiveTab2();
+    if (window.recomputeSportsTimeline) window.recomputeSportsTimeline();
   };
+  if (unitBtn) unitBtn.innerText = state.unit === 'celsius' ? '°C' : '°F';
+  if (unitCBtn) unitCBtn.classList.toggle('active', state.unit === 'celsius');
+  if (unitFBtn) unitFBtn.classList.toggle('active', state.unit === 'fahrenheit');
 
   if (unitCBtn) unitCBtn.addEventListener('click', () => applyUnitSelection('celsius'));
   if (unitFBtn) unitFBtn.addEventListener('click', () => applyUnitSelection('fahrenheit'));

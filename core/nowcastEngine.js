@@ -203,12 +203,13 @@ export function detectRouteRadarCollision({
   const hFreeze = hourly?.freezing_level_height || [];
 
   const findClosestHourIdx = (ms) => {
+    if (hTimes.length === 0) return -1;
     let best = 0, minD = Infinity;
     for (let i = 0; i < hTimes.length; i++) {
       const diff = Math.abs(new Date(hTimes[i]).getTime() - ms);
       if (diff < minD) { minD = diff; best = i; }
     }
-    return best;
+    return minD <= 3 * 3600000 ? best : -1;
   };
 
   let worstScore = 0;
@@ -242,11 +243,13 @@ export function detectRouteRadarCollision({
     let cape = 0, code = 0, precip = radarMmH, gusts = 0, freeze = 2800;
     if (hTimes.length > 0) {
       const hi = findClosestHourIdx(arrivalMs);
-      cape = Number(hCape[hi]) || 0;
-      code = Number(hCode[hi]) || 0;
-      precip = Math.max(radarMmH, Number(hPrecip[hi]) || 0);
-      gusts = Number(hGusts[hi]) || 0;
-      if (Number.isFinite(Number(hFreeze[hi]))) freeze = Number(hFreeze[hi]);
+      if (hi >= 0) {
+        cape = Number(hCape[hi]) || 0;
+        code = Number(hCode[hi]) || 0;
+        precip = Math.max(radarMmH, Number(hPrecip[hi]) || 0);
+        gusts = Number(hGusts[hi]) || 0;
+        if (Number.isFinite(Number(hFreeze[hi]))) freeze = Number(hFreeze[hi]);
+      }
     }
 
     const hail = computeHailRiskScore({

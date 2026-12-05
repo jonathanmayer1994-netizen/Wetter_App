@@ -249,7 +249,7 @@ function renderSunSheet(daily, loc, micro, titleEl, subtitleEl, bodyEl) {
   const sunData = computeAstronomicalSunData(daily, todayIdx, loc?.lat ?? 48);
   const { sunriseStr, sunsetStr, daylightStr, progressPct: sunProgressPct, isSunUp, twilightMin } = sunData;
 
-  const terrain = micro?.terrain;
+  const terrain = micro?.terrain10m || micro?.terrain;
   const aspectText = (loc?.isMountain && terrain && terrain.tilt > 0)
     ? `${escapeHtml(terrain.aspectName || 'Exposition')} (${Math.round(terrain.tilt)}° Neigung)`
     : escapeHtml(terrain?.aspectName || 'Freier Horizont');
@@ -338,7 +338,8 @@ function renderUvSheet(cur, daily, loc, titleEl, subtitleEl, bodyEl) {
   if (titleEl) titleEl.innerText = '☀️ UV-Index & Höhenstrahlung';
   if (subtitleEl) subtitleEl.innerText = 'Atmosphärische UV-Intensität & Schutzzeit nach Hauttyp';
 
-  const uvMeta = getUvRiskMeta(cur.uv_index ?? 0);
+  const effectiveUv = (typeof state.airQuality?.uv === 'number') ? state.airQuality.uv : (cur.uv_index ?? 0);
+  const uvMeta = getUvRiskMeta(effectiveUv);
   const uv = uvMeta.uv;
   const elev = loc.elevation ?? 674;
   const altitudeBoostPct = Math.round((elev / 1000) * 11);

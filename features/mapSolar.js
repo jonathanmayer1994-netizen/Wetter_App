@@ -159,11 +159,15 @@ export function updateMapSolarTransition(targetTimeMs) {
   const zoomTermWeight = Math.max(0, Math.min(1, (8 - zoom) / 2));
   const zoomAmbientWeight = Math.max(0, Math.min(1, (zoom - 5) / 2.5));
 
-  // 1. Geographic Solar Terminator Polygon (Macro View)
+  // 1. Geographic Solar Terminator Polygon (Macro View) — gedrosselt auf 2-Min.-Slots
   if (state.map.solarTerminatorLayer) {
     if (zoomTermWeight > 0.02) {
-      const ring = getTerminatorPolygon(timeMs, 4);
-      state.map.solarTerminatorLayer.setLatLngs(ring);
+      const bucketMs = Math.round(timeMs / 120000) * 120000;
+      if (state.map._lastTermBucketMs !== bucketMs) {
+        state.map._lastTermBucketMs = bucketMs;
+        const ring = getTerminatorPolygon(bucketMs, 4);
+        state.map.solarTerminatorLayer.setLatLngs(ring);
+      }
       state.map.solarTerminatorLayer.setStyle({
         fillOpacity: 0.60 * zoomTermWeight,
         opacity: 0.70 * zoomTermWeight

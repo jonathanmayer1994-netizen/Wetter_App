@@ -289,12 +289,12 @@ export const GoogleSheetsSync = {
         } catch (_) {}
       }
 
-      // Daten verarbeiten
+      // Erst ausstehende Offline-Löschungen/-Updates flushen, dann Sheet-Stand zusammenführen
+      await this.flushPendingQueue();
       const rows = normalizeSheetRows(rawData);
       if (rows && rows.length > 0) {
         this.mergeFavorites(rows);
         this.setLastSync();
-        this.flushPendingQueue();
         return { success: true, count: rows.length };
       }
 

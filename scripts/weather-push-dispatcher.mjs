@@ -15,7 +15,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildDailyReport, WMO_DESCRIPTIONS } from '../core/dailyReportEngine.js';
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots, recommendStormBoostCron } from '../core/nowcastEngine.js';
-import { analyzePollenSeries } from '../core/pollenEngine.js';
+import { analyzePollenSeries, normalizePollenProfile } from '../core/pollenEngine.js';
 
 // Standard VAPID Fallback Keys
 const DEFAULT_VAPID_PUBLIC_KEY = 'BFXeGAET8G6YxsiL0HvXELcaDIoZyeIgPYokZuqpueq3NFJs8xG7KsyvViif44MAxMkBI_OQ93OXewHGRhMSOmI';
@@ -257,6 +257,8 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       hailAlert: Boolean(rules.hailAlert ?? true),
       hailThreshold: Math.max(50, Number(rules.hailThreshold) || 50),
       stormBoostAlert: Boolean(rules.stormBoostAlert ?? false),
+      pollenAlert: Boolean(rules.pollenAlert ?? false),
+      pollenThreshold: Math.max(1, Math.min(4, Number(rules.pollenThreshold) || 2)),
       quietHoursStart: rules.quietHoursStart !== undefined ? Number(rules.quietHoursStart) : 22,
       quietHoursEnd: rules.quietHoursEnd !== undefined ? Number(rules.quietHoursEnd) : 6,
       bypassQuietHoursOnSevere: rules.bypassQuietHoursOnSevere !== false
@@ -268,6 +270,7 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       elevation: Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674,
       timezone: loc.timezone || 'Europe/Berlin'
     },
+    pollenProfile: normalizePollenProfile(parsed.pollenProfile),
     vapidPublicKey: parsed.vapidPublicKey || DEFAULT_VAPID_PUBLIC_KEY,
     updatedAt: parsed.updatedAt || null
   };
