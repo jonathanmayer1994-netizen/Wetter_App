@@ -18637,7 +18637,7 @@ body.glass-eco .beacon-wave {
 
   .overview-col-right > *,
   .overview-col-left > * {
-    order: 0;
+    order: 0 !important;
   }
 
   /* Bento grid on left column: 2 columns */

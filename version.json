@@ -1,5 +1,5 @@
 {
-  "version": "2.66.0",
-  "build": "20261205-2110",
-  "notes": "Fix CSS order of #air-quality-card so 10-day forecast stays right after 24h hourly on mobile and at the top of the right column on Mac."
+  "version": "2.66.1",
+  "build": "20261205-2112",
+  "notes": "Override ID-specificity order on desktop >= 1024px so Mac right column strictly keeps 10-day -> Air Quality -> Expert."
 }
