@@ -2725,7 +2725,8 @@ export function renderAirQualityAndUV() {
       pollenStrip.innerHTML = '';
     } else {
       pollenStrip.style.display = 'flex';
-      const onlyPersonal = Boolean(state.pollenProfile?.onlySelected);
+      const selList = state.pollenProfile?.allergens;
+      const onlyPersonal = Array.isArray(selList) && selList.length > 0 && selList.length < 5;
       const displayItems = (onlyPersonal && Array.isArray(pol.selectedItems))
         ? pol.selectedItems
         : (pol.items || []);

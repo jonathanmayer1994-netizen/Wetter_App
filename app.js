@@ -703,8 +703,6 @@ function startApp() {
     const sensSens = document.getElementById('pollen-sens-sensitive');
     if (sensNorm) sensNorm.classList.toggle('active', state.pollenProfile.sensitivity !== 'sensitive');
     if (sensSens) sensSens.classList.toggle('active', state.pollenProfile.sensitivity === 'sensitive');
-    const onlySelToggle = document.getElementById('pollen-only-selected-toggle');
-    if (onlySelToggle) onlySelToggle.checked = Boolean(state.pollenProfile.onlySelected);
 
     renderOverviewTab();
     renderAirQualityAndUV();
@@ -759,14 +757,6 @@ function startApp() {
       syncGlobalPollenProfile();
     });
   });
-  const onlySelEl = document.getElementById('pollen-only-selected-toggle');
-  if (onlySelEl) {
-    onlySelEl.checked = Boolean(state.pollenProfile.onlySelected);
-    onlySelEl.addEventListener('change', (e) => {
-      state.pollenProfile.onlySelected = Boolean(e.target.checked);
-      syncGlobalPollenProfile();
-    });
-  }
   // Initialen Profil-Zustand auf Settings-Panel & Map-Drawer anwenden
   setTimeout(() => {
     const panel = document.getElementById('pollen-profile-panel');

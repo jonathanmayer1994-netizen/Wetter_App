@@ -1,5 +1,5 @@
 {
-  "version": "2.52.0",
-  "build": "20261205-1806",
-  "notes": "Request Persistent Storage (navigator.storage.persist) for Favorites & local offline data."
+  "version": "2.53.0",
+  "build": "20261205-1832",
+  "notes": "Simplify Allergy Profile UI: remove redundant 'onlySelected' toggle and auto-filter Overview/Map/Push directly from selected allergens."
 }
