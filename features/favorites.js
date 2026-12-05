@@ -13,6 +13,17 @@ const STORAGE_KEY = 'best_weather_favorites_v4';
 let onSelectLocationCallback = null;
 let onSwitchTabCallback = null;
 let _favoritesSetupDone = false;
+let _persistRequested = false;
+
+function ensurePersistentStorage() {
+  if (_persistRequested) return;
+  _persistRequested = true;
+  if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
+    Promise.resolve(navigator.storage.persisted ? navigator.storage.persisted() : false)
+      .then(already => (already ? true : navigator.storage.persist()))
+      .catch(() => {});
+  }
+}
 
 export function initFavoritesHandlers({ onSelectLocation, onSwitchTab }) {
   onSelectLocationCallback = onSelectLocation;
@@ -31,6 +42,7 @@ export function persistFavorites(favorites) {
   AlpineStorage.safeSetItem(deviceKey, favorites);
   AlpineStorage.safeSetItem(STORAGE_KEY, favorites);
   AlpineStorage.saveDeviceFavorites(deviceUuid, favorites).catch(() => {});
+  ensurePersistentStorage();
 }
 
 export function setupFavorites(options = {}) {
@@ -41,6 +53,7 @@ export function setupFavorites(options = {}) {
     return;
   }
   _favoritesSetupDone = true;
+  ensurePersistentStorage();
 
   const addBtn = document.getElementById('add-current-favorite-btn');
   const favToggle = document.getElementById('fav-toggle-btn');

@@ -1,5 +1,5 @@
 {
-  "version": "2.51.0",
-  "build": "20261205-1802",
-  "notes": "Remove Google Sheets Sync completely from codebase & UI."
+  "version": "2.52.0",
+  "build": "20261205-1806",
+  "notes": "Request Persistent Storage (navigator.storage.persist) for Favorites & local offline data."
 }
