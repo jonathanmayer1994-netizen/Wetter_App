@@ -4710,9 +4710,18 @@ body.is-scrolling .radar-floating-controls {
     width: 100%;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 2px;
+    border-top: none;
+  }
+
+  .notif-rule-item .notif-select,
+  .ppp-subrow .notif-select {
+    width: auto;
+    max-width: 195px;
+    padding: 5px 9px;
+    font-size: 12px;
   }
 }
 
@@ -21191,19 +21200,28 @@ body.glass-eco .beacon-wave {
     justify-content: center;
   }
 
-  /* Mitteilungen innerhalb Einstellungen */
+  /* Mitteilungen innerhalb Einstellungen: aufgeräumt ohne doppelte Nav-Pills */
   .settings-notif-header-right {
     width: 100%;
     justify-content: space-between;
+    gap: 8px;
   }
 
   .notif-quick-nav {
-    flex-wrap: wrap;
-    gap: 6px;
+    display: none !important;
+  }
+
+  .notif-view-pane {
+    gap: 10px;
+  }
+
+  .notif-section-card {
+    padding: 12px !important;
+    gap: 10px;
   }
 
   .notif-master-card {
-    padding: 12px;
+    padding: 11px 12px;
     gap: 10px;
   }
 
