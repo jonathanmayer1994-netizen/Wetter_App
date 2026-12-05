@@ -5,6 +5,7 @@
 import { dispatcher, ACTIONS } from './dispatcher.js';
 import { OFFICIAL_KNOWN_ELEVATIONS, DEFAULT_FALLBACK_LOCATION } from './constants.js';
 import { AlpineStorage } from '../storage.js';
+import { DEFAULT_POLLEN_PROFILE, normalizePollenProfile } from './pollenEngine.js';
 
 const LAST_GPS_KEY = 'best_weather_last_gps';
 const cachedGpsLocation = AlpineStorage.safeGetItem(LAST_GPS_KEY, null);
@@ -67,8 +68,21 @@ export const state = {
     solarTerminatorLayer: null,
     solarAmbientOverlay: null,
     radarHost: '',
-    regionalStationsData: []
+    regionalStationsData: [],
+    pollenFilter: 'personal'
   },
+  pollenEnabled: true,
+  pollenProfile: (() => {
+    try {
+      const legacyOn = localStorage.getItem('best_weather_pollen_enabled');
+      const savedRaw = AlpineStorage.safeGetItem('best_weather_pollen_profile_v1', null);
+      const prof = normalizePollenProfile(savedRaw || { ...DEFAULT_POLLEN_PROFILE, enabled: legacyOn !== 'false' });
+      if (legacyOn === 'false') prof.enabled = false;
+      return prof;
+    } catch (_) {
+      return { ...DEFAULT_POLLEN_PROFILE, allergens: [...DEFAULT_POLLEN_PROFILE.allergens] };
+    }
+  })(),
   mountain3D: {},
   canvasEngine: null,
   sports: {
@@ -117,6 +131,9 @@ export const state = {
     cachedForecast: null
   }
 };
+
+// Sync initial pollenEnabled boolean with centralized pollenProfile
+state.pollenEnabled = state.pollenProfile?.enabled !== false;
 
 // Initialize favorites from device-scoped storage (Isoliert pro Gerät, update-sicher)
 state.favorites = [];

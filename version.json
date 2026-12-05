@@ -1,5 +1,5 @@
 {
-  "version": "2.46.4",
-  "build": "20261205-0838",
-  "notes": "Mobile-optimized Hero card: lighter/crisper condition typography, removed Lat/Lon coordinates, single ultra-minimal footer row with subtle data source and inline update timestamp."
+  "version": "2.47.0",
+  "build": "20261205-1540",
+  "notes": "Complete Pollen & Allergy System: Settings Allergy Profile (species, sensitivity, filter) centrally controlling Overview 4-day/24h trend, Mountain altitude pollen relief, Sports timing, Map Pollen+Drift layer, Morning Briefing & Personal Allergy Push."
 }

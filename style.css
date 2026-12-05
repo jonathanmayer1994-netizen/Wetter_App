@@ -20755,6 +20755,180 @@ body.glass-eco .beacon-wave {
 }
 
 /* ==========================================================================
+   POLLEN ALLERGY PROFILE PANEL (SETTINGS) & MAP/OVERVIEW POLLEN UI
+   ========================================================================== */
+.pollen-profile-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.05);
+  border: 1px solid rgba(52, 211, 153, 0.18);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ppp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ppp-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ppp-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+.ppp-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ppp-preset-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.6);
+  color: rgba(203, 213, 225, 0.82);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ppp-preset-btn:hover {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #fff;
+}
+
+.ppp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ppp-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.55);
+  color: rgba(203, 213, 225, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ppp-chip.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #ecfdf5;
+}
+
+.ppp-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+}
+
+.ppp-sub-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.ppp-sub-desc {
+  font-size: 11px;
+  color: rgba(203, 213, 225, 0.66);
+  line-height: 1.3;
+}
+
+.aq-pollen-pill.is-personal {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+  font-weight: 700;
+}
+
+.aq-pollen-meta {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(203, 213, 225, 0.75);
+}
+
+.aq-pollen-days {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.aq-pollen-day-chip {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.map-pollen-filter-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: rgba(10, 18, 32, 0.78);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  max-width: calc(100vw - 24px);
+  pointer-events: auto;
+}
+
+.map-pollen-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.mpf-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(226, 232, 240, 0.84);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.mpf-pill.is-active {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #ffffff;
+}
+
+/* ==========================================================================
    SETTINGS TAB — COMPLETE MOBILE & CONTAINMENT OVERHAUL
    ========================================================================== */
 #tab-settings {

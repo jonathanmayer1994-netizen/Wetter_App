@@ -765,12 +765,19 @@ function renderCityBiomet(urbanTemp, tMinTonight, aqi, windSpd) {
     pills = ['🧣 Winddichte Kleidung', '🚴 Radpendeln: Handschuhe ratsam'];
   }
 
-  if (state.pollenEnabled !== false && aqi && aqi.pollen) {
-    if (aqi.pollen.items && aqi.pollen.items.length > 0) {
-      const top = aqi.pollen.items[0];
-      pills.push(`🌿 ${top.name}: ${top.label}`);
+  if (state.pollenEnabled !== false && aqi && aqi.pollen && aqi.pollen.enabled !== false) {
+    const srcItems = (aqi.pollen.selectedItems && aqi.pollen.selectedItems.length > 0)
+      ? aqi.pollen.selectedItems
+      : aqi.pollen.items;
+    if (srcItems && srcItems.length > 0) {
+      const top = srcItems[0];
+      const peakStr = aqi.pollen.peakWindow ? ` (Peak ${aqi.pollen.peakWindow})` : '';
+      pills.push(`🌿 ${top.name}: ${top.label}${peakStr}`);
+      if (state.currentLocation?.isMountain && aqi.pollen.altitudeReliefPct >= 20) {
+        pills.push(`🏔️ Pollen-Flucht: ~${aqi.pollen.altitudeReliefPct}% weniger als Tal`);
+      }
     } else {
-      pills.push('🌿 Kein Pollenflug');
+      pills.push('🌿 Kein relevanter Pollenflug');
     }
   }
 

@@ -2457,12 +2457,21 @@ export function renderSportsProPlanner(timeline) {
       optBtn.style.display = 'none';
     }
   }
+  const pol = (state.pollenEnabled !== false && state.airQuality?.pollen?.enabled !== false)
+    ? state.airQuality.pollen
+    : null;
+  const polTop = pol?.selectedItems?.[0] || null;
+  const polNote = (pol && pol.personalMaxLevel >= 2 && polTop)
+    ? `🌿 ${polTop.name} ${polTop.label}${pol.altitudeReliefPct >= 20 ? ` (in Höhe ~${pol.altitudeReliefPct}% geringer)` : ''}`
+    : '';
+
   if (optChip) {
     if (opt && opt.startTimeValue) {
       optChip.style.display = 'inline-flex';
       optChip.dataset.startTime = opt.startTimeValue;
       optChip.innerText = `💡 Opt: ${opt.startTimeValue}`;
-      optChip.title = opt.reason ? `${opt.reason} (Klicken zum Übernehmen)` : 'Optimalen Startzeit-Vorschlag übernehmen';
+      const baseTitle = opt.reason ? `${opt.reason} (Klicken zum Übernehmen)` : 'Optimalen Startzeit-Vorschlag übernehmen';
+      optChip.title = polNote ? `${baseTitle} • ${polNote}` : baseTitle;
     } else {
       optChip.style.display = 'none';
     }
@@ -2478,7 +2487,7 @@ export function renderSportsProPlanner(timeline) {
   if (surfBox && surf) {
     surfBox.className = `sp-surface-box sev-${surf.severity || 'green'}`;
     if (surfTitle) surfTitle.innerText = surf.statusLabel;
-    if (surfDesc) surfDesc.innerText = surf.detailText;
+    if (surfDesc) surfDesc.innerText = polNote ? `${surf.detailText} · ${polNote}` : surf.detailText;
     if (batNote) {
       if (surf.batteryNote) {
         batNote.style.display = 'block';

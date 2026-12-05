@@ -8,6 +8,7 @@ import { resilientFetch, HttpStatusError, isApiCoolingDown, getLocalDateKey } fr
 import { physicsBridge } from './core/physicsBridge.js';
 import { validateCurrentWeather, validateHourlyWeather, validateMultiModel } from './core/contracts.js';
 import { calculateAccurateSolarDuration, getSolarPosition } from './core/solarEngine.js';
+import { analyzePollenSeries } from './core/pollenEngine.js';
 
 const EARTH_CIRCUMFERENCE_M = 40075016.686;
 const TILE_SIZE = 256;
@@ -3563,28 +3564,13 @@ export const MicroEngine = {
         aqiIndex = 2;
       }
 
-      const classifyPollen = (v) => {
-        if (v >= 50) return { label: 'Hoch', color: '#ff453a' };
-        if (v >= 15) return { label: 'Mäßig', color: '#ff9f0a' };
-        if (v >= 1) return { label: 'Gering', color: '#ffd166' };
-        return { label: 'Keine', color: '#30d158' };
-      };
-      const pollenDefs = [
-        ['Erle', h.alder_pollen?.[idx] ?? 0],
-        ['Birke', h.birch_pollen?.[idx] ?? 0],
-        ['Gräser', h.grass_pollen?.[idx] ?? 0],
-        ['Beifuß', h.mugwort_pollen?.[idx] ?? 0],
-        ['Ambrosia', h.ragweed_pollen?.[idx] ?? 0]
-      ];
-      const activePollen = pollenDefs
-        .map(([name, raw]) => {
-          const val = Math.round(Number(raw) || 0);
-          return { name, value: val, ...classifyPollen(val) };
-        })
-        .filter(p => p.value >= 1)
-        .sort((a, b) => b.value - a.value);
-      const maxPollenVal = activePollen.length ? activePollen[0].value : 0;
-      const maxPollenMeta = classifyPollen(maxPollenVal);
+      const pollen = analyzePollenSeries(h, {
+        nowMs,
+        currentIdx: idx,
+        profile: options?.pollenProfile,
+        elevation,
+        weatherHourly: options?.weatherHourly || null
+      });
 
       return {
         timestamp: h.time[idx],
@@ -3605,15 +3591,9 @@ export const MicroEngine = {
           pm10: Math.round(pm10 * 10) / 10,
           ozone: Math.round(ozone * 10) / 10
         },
-        pollen: {
-          items: activePollen,
-          maxVal: maxPollenVal,
-          maxLabel: maxPollenMeta.label,
-          maxColor: maxPollenMeta.color,
-          summary: activePollen.length
-            ? activePollen.slice(0, 3).map(p => `${p.name}: ${p.label} (${p.value})`).join(' • ')
-            : 'Aktuell kein relevanter Pollenflug'
-        }
+        pollenHourly: h,
+        pollenCurrentIdx: idx,
+        pollen
       };
     } catch (err) {
       console.warn('Luftqualitäts-API nicht verfügbar:', err);

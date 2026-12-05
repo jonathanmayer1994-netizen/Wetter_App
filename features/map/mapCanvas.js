@@ -19,7 +19,8 @@ import {
 import {
   RainViewerRadarStore,
   ViewportDemStore,
-  ViewportForecastGridStore
+  ViewportForecastGridStore,
+  PollenGridStore
 } from './mapStores.js';
 
 let _baselineStationsFn = () => [];
@@ -351,7 +352,88 @@ export const WeatherCanvasEngine = {
       this.renderForecastPrecipitationField(ctx, width, height, stations, frame, options);
     } else if (overlay === 'lightning') {
       this.renderLightningField(ctx, width, height, stations, frame);
+    } else if (overlay === 'pollen') {
+      this.renderPollenField(ctx, width, height, stations, frame);
     }
+  },
+
+  renderPollenField(ctx, width, height, stations, frame) {
+    ctx.clearRect(0, 0, width, height);
+    if (state.pollenEnabled === false) return;
+    const vp = this._getMercatorViewport(width, height);
+    if (!vp) return;
+
+    const filterMode = state.map?.pollenFilter || 'personal';
+    const ts = (frame && frame.timestampMs) || Date.now();
+    const step = 20;
+    const cols = Math.ceil(width / step) + 1;
+    const rows = Math.ceil(height / step) + 1;
+
+    if (!this.offscreenCanvas || this.offscreenCanvas.width !== cols || this.offscreenCanvas.height !== rows) {
+      this.offscreenCanvas = document.createElement('canvas');
+      this.offscreenCanvas.width = cols;
+      this.offscreenCanvas.height = rows;
+      this.offscreenCtx = this.offscreenCanvas.getContext('2d');
+    }
+    const imgData = this.offscreenCtx.createImageData(cols, rows);
+    const data = imgData.data;
+
+    for (let r = 0; r < rows; r++) {
+      const y = r * step;
+      for (let c = 0; c < cols; c++) {
+        const x = c * step;
+        const { lat, lon } = viewportPxToLatLon(vp, x, y);
+        const s = PollenGridStore.sampleAtLatLon(lat, lon, filterMode, state.pollenProfile, ts);
+        const idx = (r * cols + c) * 4;
+        if (!s.hasData || s.ratio <= 0.02) {
+          data[idx + 3] = 0;
+          continue;
+        }
+        const t = Math.max(0, Math.min(1, s.ratio));
+        let red = 52, grn = 211, blu = 153, alpha = 0.22 + t * 0.42;
+        if (t >= 0.72) {
+          red = 236; grn = 72; blu = 153;
+        } else if (t >= 0.45) {
+          red = 249; grn = 115; blu = 22;
+        } else if (t >= 0.22) {
+          red = 250; grn = 204; blu = 21;
+        }
+        data[idx] = red;
+        data[idx + 1] = grn;
+        data[idx + 2] = blu;
+        data[idx + 3] = Math.round(alpha * 255);
+      }
+    }
+
+    this.offscreenCtx.putImageData(imgData, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.offscreenCanvas, 0, 0, width, height);
+
+    // Wind-Drift-Vektoren über aktiven Pollenzonen
+    if (stations && stations.length > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineWidth = 1.4;
+      const vStep = 76;
+      for (let y = 38; y < height - 20; y += vStep) {
+        for (let x = 38; x < width - 20; x += vStep) {
+          const { lat, lon } = viewportPxToLatLon(vp, x, y);
+          const s = PollenGridStore.sampleAtLatLon(lat, lon, filterMode, state.pollenProfile, ts);
+          if (!s.hasData || s.ratio < 0.08) continue;
+          const wv = this.interpolateWindVector(lat, lon, stations);
+          const len = Math.max(10, Math.min(22, (wv.speed || 12) * 0.7));
+          const mag = Math.hypot(wv.u, wv.v) || 1;
+          const dx = (wv.u / mag) * len;
+          const dy = (-wv.v / mag) * len;
+          ctx.beginPath();
+          ctx.moveTo(x - dx * 0.4, y - dy * 0.4);
+          ctx.lineTo(x + dx * 0.6, y + dy * 0.6);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
   },
 
   // ===========================================================================

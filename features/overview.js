@@ -1229,7 +1229,16 @@ export function renderHourlySlider(hourly) {
       const pad = (n) => String(n).padStart(2, '0');
       const windLabel = bestWind <= 15 ? 'schwachwindig' : `${bestWind} km/h Wind`;
       const dayPrefix = sDt.getDate() !== new Date().getDate() ? 'morgen ' : '';
-      bestWinEl.innerText = `💡 Bestes Zeitfenster: ${dayPrefix}${pad(sDt.getHours())}:00–${pad(eDt.getHours())}:00 Uhr • trocken, ${bestAvgT}°, ${windLabel}`;
+      let pollenHint = '';
+      if (state.pollenEnabled !== false && state.airQuality?.pollen?.personalMaxLevel >= 2) {
+        const pTop = state.airQuality.pollen.selectedItems?.[0];
+        if (pTop) {
+          pollenHint = state.airQuality.pollen.rainWashout
+            ? ` · 🌿 ${pTop.name} nach Regen gedämpft`
+            : ` · 🌿 ${pTop.name}: ${pTop.label}`;
+        }
+      }
+      bestWinEl.innerText = `💡 Bestes Zeitfenster: ${dayPrefix}${pad(sDt.getHours())}:00–${pad(eDt.getHours())}:00 Uhr • trocken, ${bestAvgT}°, ${windLabel}${pollenHint}`;
       bestWinEl.style.display = 'block';
     } else {
       bestWinEl.style.display = 'none';
@@ -2701,18 +2710,38 @@ export function renderAirQualityAndUV() {
   const pollenStrip = document.getElementById('aq-pollen-strip');
   if (pollenStrip) {
     const pollenOn = state.pollenEnabled !== false;
-    if (!pollenOn || !aq.pollen) {
+    const pol = aq.pollen;
+    if (!pollenOn || !pol || pol.enabled === false) {
       pollenStrip.style.display = 'none';
       pollenStrip.innerHTML = '';
-    } else if (aq.pollen.items && aq.pollen.items.length > 0) {
-      pollenStrip.style.display = 'flex';
-      pollenStrip.innerHTML = `<span class="aq-pollen-title">🌿 Pollenflug:</span>` +
-        aq.pollen.items.slice(0, 4).map(p =>
-          `<span class="aq-pollen-pill" style="border-color:${p.color}66; color:${p.color};">${escapeHtml(p.name)}: ${p.label} (${p.value})</span>`
-        ).join('');
     } else {
       pollenStrip.style.display = 'flex';
-      pollenStrip.innerHTML = `<span class="aq-pollen-title">🌿 Pollenflug:</span><span class="aq-pollen-pill aq-pollen-clear">Keine Belastung</span>`;
+      const pillsHtml = (pol.items && pol.items.length > 0)
+        ? pol.items.slice(0, 5).map(p => {
+            const trendArrow = p.trend === 'up' ? ' ↗' : (p.trend === 'down' ? ' ↘' : '');
+            const star = p.isSelected ? '★ ' : '';
+            const cls = p.isSelected ? 'aq-pollen-pill is-personal' : 'aq-pollen-pill';
+            return `<span class="${cls}" style="border-color:${p.color}66; color:${p.color};">${star}${escapeHtml(p.name)}: ${p.label} (${p.value})${trendArrow}</span>`;
+          }).join('')
+        : `<span class="aq-pollen-pill aq-pollen-clear">Keine Belastung (Profil)</span>`;
+
+      const metaParts = [];
+      if (pol.peakWindow) metaParts.push(`⏰ Peak ${escapeHtml(pol.peakWindow)}`);
+      if (pol.cleanWindow) metaParts.push(`🌬️ Ruhiger ${escapeHtml(pol.cleanWindow)}`);
+      if (pol.rainWashout) metaParts.push('🌧️ Regen wäscht aus');
+      if (pol.altitudeReliefPct >= 20) metaParts.push(`🏔️ Höhen-Entlastung ~${pol.altitudeReliefPct}%`);
+      if (pol.thunderstormAsthma) metaParts.push('⚡ Gewitter-Asthma-Hinweis');
+      const metaHtml = metaParts.length > 0
+        ? `<div class="aq-pollen-meta">${metaParts.map(m => `<span>${m}</span>`).join('')}</div>`
+        : '';
+
+      const daysHtml = (Array.isArray(pol.daily4) && pol.daily4.length > 0)
+        ? `<div class="aq-pollen-days">${pol.daily4.map(d =>
+            `<span class="aq-pollen-day-chip"><strong style="color:${d.color};">●</strong> ${escapeHtml(d.dayShort)}: ${escapeHtml(d.label)}${d.topName && d.maxLevel >= 1 ? ` (${escapeHtml(d.topName)})` : ''}</span>`
+          ).join('')}</div>`
+        : '';
+
+      pollenStrip.innerHTML = `<span class="aq-pollen-title">🌿 Pollenflug:</span>${pillsHtml}${metaHtml}${daysHtml}`;
     }
   }
 }

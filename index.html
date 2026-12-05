@@ -80,7 +80,7 @@
   <script src="./vendor/leaflet/leaflet.js"></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.1.9">
+  <link rel="stylesheet" href="style.css?v=3.2.0">
 
   <!-- Adaptive Edge-to-Edge Viewport Sync (bypasses iOS Standalone black-translucent ~59px ICB cutoff) -->
   <script>
@@ -2358,6 +2358,15 @@
                       </div>
                       <span class="mob-check">✓</span>
                     </button>
+
+                    <button class="map-overlay-btn" id="map-overlay-pollen-btn" data-overlay="pollen" type="button">
+                      <span class="mob-icon">🌿</span>
+                      <div class="mob-text">
+                        <span class="mob-name">Pollenflug</span>
+                        <span class="mob-desc">Erle, Birke, Gräser &amp; Drift</span>
+                      </div>
+                      <span class="mob-check">✓</span>
+                    </button>
                   </div>
                 </div>
 
@@ -2514,6 +2523,11 @@
                   <span class="mpw-fm-title">Zugrichtung:</span>
                   <span class="mpw-fm-val" id="mpw-front-motion-val">WNW ➔ OSO (15 km/h)</span>
                 </div>
+                <div class="mpw-front-motion" id="mpw-pollen-row" style="display:none; border-color:rgba(52,211,153,0.28);">
+                  <span class="mpw-fm-icon">🌿</span>
+                  <span class="mpw-fm-title">Pollen:</span>
+                  <span class="mpw-fm-val" id="mpw-pollen-val">--</span>
+                </div>
                 <div class="mpw-inspect-actions" id="mpw-inspect-actions" style="display:none;">
                   <button type="button" class="mpw-load-primary-btn" id="mpw-load-primary-btn"
                     title="Diesen Kartenpunkt als Hauptstandort für die gesamte App übernehmen">📍 Als Hauptort laden</button>
@@ -2567,6 +2581,15 @@
             <!-- =================================================================== -->
             <!-- METEOSWISS-GRADE 48H TIMELINE PLAYER DOCK                           -->
             <!-- =================================================================== -->
+            <div class="map-pollen-filter-bar" id="map-pollen-filter-bar" role="group" aria-label="Pollenart auf Karte wählen">
+              <button type="button" class="mpf-pill is-active" data-pollen-filter="personal">⭐ Meine Allergene</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="all">Alle</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="alder">🌳 Erle</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="birch">🌿 Birke</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="grass">🌾 Gräser</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="mugwort">🪴 Beifuß</button>
+              <button type="button" class="mpf-pill" data-pollen-filter="ragweed">🌼 Ambrosia</button>
+            </div>
             <div class="radar-floating-controls modern-radar-player ms-timeline-dock" id="radar-floating-controls">
               <!-- Compact Status / Time Strip with Callout Badge -->
               <div class="radar-player-topline ms-timeline-topline">
@@ -2694,13 +2717,57 @@
 
               <div class="settings-row">
                 <div class="sr-info">
-                  <div class="sr-title">🌿 Pollenflug anzeigen</div>
-                  <div class="sr-desc">Zeigt Erle, Birke, Gräser, Beifuß &amp; Ambrosia in Luftqualität und Stadtklima</div>
+                  <div class="sr-title">🌿 Pollenflug &amp; Allergie-Profil</div>
+                  <div class="sr-desc">Steuert zentral alle Pollen-Hinweise, Karten-Layer, Berg-Entlastung &amp; Push-Warnungen</div>
                 </div>
                 <label class="ios-switch" aria-label="Pollenflug anzeigen">
                   <input type="checkbox" id="pollen-toggle" checked>
                   <span class="ios-slider"></span>
                 </label>
+              </div>
+
+              <!-- Zentrales Allergiker-Profil (nur sichtbar wenn Pollenflug aktiv) -->
+              <div class="pollen-profile-panel" id="pollen-profile-panel">
+                <div class="ppp-block">
+                  <div class="ppp-label-row">
+                    <span class="ppp-label">Meine Allergene (Auswahl gilt für die gesamte App):</span>
+                    <div class="ppp-presets" role="group" aria-label="Allergie-Schnellwahl">
+                      <button type="button" class="ppp-preset-btn" data-pollen-preset="all">Alle</button>
+                      <button type="button" class="ppp-preset-btn" data-pollen-preset="spring">Frühblüher</button>
+                      <button type="button" class="ppp-preset-btn" data-pollen-preset="summer">Gräser</button>
+                      <button type="button" class="ppp-preset-btn" data-pollen-preset="late">Spätsommer</button>
+                    </div>
+                  </div>
+                  <div class="ppp-chips" id="pollen-allergen-chips" role="group" aria-label="Allergen-Arten wählen">
+                    <button type="button" class="ppp-chip is-active" data-allergen="alder" aria-pressed="true">🌳 Erle</button>
+                    <button type="button" class="ppp-chip is-active" data-allergen="birch" aria-pressed="true">🌿 Birke</button>
+                    <button type="button" class="ppp-chip is-active" data-allergen="grass" aria-pressed="true">🌾 Gräser</button>
+                    <button type="button" class="ppp-chip is-active" data-allergen="mugwort" aria-pressed="true">🪴 Beifuß</button>
+                    <button type="button" class="ppp-chip is-active" data-allergen="ragweed" aria-pressed="true">🌼 Ambrosia</button>
+                  </div>
+                </div>
+
+                <div class="ppp-subrow">
+                  <div class="sr-info">
+                    <div class="ppp-sub-title">🎯 Empfindlichkeit</div>
+                    <div class="ppp-sub-desc">„Sensibel“ warnt ~35 % früher bereits bei niedriger Pollenzahl</div>
+                  </div>
+                  <div class="settings-unit-segmented" role="group" aria-label="Allergie-Empfindlichkeit">
+                    <button type="button" class="sus-btn active" id="pollen-sens-normal" data-sensitivity="normal">Normal</button>
+                    <button type="button" class="sus-btn" id="pollen-sens-sensitive" data-sensitivity="sensitive">Sensibel</button>
+                  </div>
+                </div>
+
+                <div class="ppp-subrow">
+                  <div class="sr-info">
+                    <div class="ppp-sub-title">🔍 Nur gewählte Allergene hervorheben</div>
+                    <div class="ppp-sub-desc">Blendet nicht gewählte Pollenarten in Übersicht &amp; Details aus</div>
+                  </div>
+                  <label class="ios-switch" aria-label="Nur gewählte Allergene anzeigen">
+                    <input type="checkbox" id="pollen-only-selected-toggle">
+                    <span class="ios-slider"></span>
+                  </label>
+                </div>
               </div>
 
               <div class="settings-row">
@@ -2936,6 +3003,25 @@
                   <input type="checkbox" id="notif-rule-storm-boost">
                   <span class="ios-slider"></span>
                 </label>
+              </div>
+
+              <!-- 9. Persönliche Allergie- & Pollenwarnung -->
+              <div class="notif-rule-item" id="notif-rule-item-pollen">
+                <div class="notif-rule-icon">🌿</div>
+                <div class="notif-rule-info">
+                  <div class="notif-rule-title">Pollen- &amp; Allergie-Alarm</div>
+                  <div class="notif-rule-desc">Warnt gezielt bei erhöhter Belastung deiner oben festgelegten Allergene</div>
+                </div>
+                <div class="notif-rule-control">
+                  <select id="notif-rule-pollen-val" class="notif-select" aria-label="Pollen-Schwellenwert">
+                    <option value="2" selected>Ab Mäßig</option>
+                    <option value="3">Ab Hoch</option>
+                  </select>
+                  <label class="ios-switch">
+                    <input type="checkbox" id="notif-rule-pollen">
+                    <span class="ios-slider"></span>
+                  </label>
+                </div>
               </div>
             </div>
           </div>

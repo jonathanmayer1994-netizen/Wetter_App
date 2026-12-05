@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.46.4';
-const CACHE_NAME = `best-weather-v2.46.4-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.47.0';
+const CACHE_NAME = `best-weather-v2.47.0-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const MAX_STATIC_TILES = 800;
@@ -46,6 +46,7 @@ const STATIC_ASSETS = [
   './core/verificationStore.js',
   './core/actualEngine.js',
   './core/nowcastEngine.js',
+  './core/pollenEngine.js',
   './core/solarEngine.js',
   './core/scrollOptimizer.js',
   './features/meteogram/meteogramCanvas.js',

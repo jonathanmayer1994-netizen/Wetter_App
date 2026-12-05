@@ -18,6 +18,7 @@ import {
   RainViewerRadarStore,
   ViewportDemStore,
   ViewportForecastGridStore,
+  PollenGridStore,
   setMapStoresRenderHook
 } from './map/mapStores.js';
 
@@ -377,6 +378,17 @@ export function initLeafletMap() {
     }
     ViewportDemStore.scheduleFetchForMap(state.map.instance);
     ViewportForecastGridStore.scheduleFetchForMap(state.map.instance);
+    if (state.map.activeOverlay === 'pollen' && state.pollenEnabled !== false) {
+      PollenGridStore.scheduleFetchForMap(state.map.instance);
+    }
+  });
+
+  document.querySelectorAll('#map-pollen-filter-bar .mpf-pill[data-pollen-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.map.pollenFilter = btn.dataset.pollenFilter || 'personal';
+      document.querySelectorAll('#map-pollen-filter-bar .mpf-pill').forEach(b => b.classList.toggle('is-active', b === btn));
+      updateWeatherOverlay();
+    });
   });
 
   // Legenden- & Right-FAB Buttons
@@ -534,8 +546,10 @@ export function initLeafletMap() {
         e.preventDefault();
         state.map.legendVisible = !state.map.legendVisible;
         syncMeteoSwissHudControls();
-      } else if (e.key >= '1' && e.key <= '6') {
-        const order = ['precip', 'wind', 'lightning', 'clouds', 'temp', 'pressure'];
+      } else if (e.key >= '1' && e.key <= '7') {
+        const order = state.pollenEnabled !== false
+          ? ['precip', 'wind', 'lightning', 'clouds', 'temp', 'pressure', 'pollen']
+          : ['precip', 'wind', 'lightning', 'clouds', 'temp', 'pressure'];
         const nextOv = order[Number(e.key) - 1];
         if (nextOv) {
           document.querySelectorAll('.map-overlay-btn').forEach(b => b.classList.toggle('active', b.dataset.overlay === nextOv));
@@ -784,6 +798,9 @@ export async function updateWeatherOverlay() {
     ensureFreshMapRadar();
     ViewportDemStore.scheduleFetchForMap(state.map.instance);
     ViewportForecastGridStore.scheduleFetchForMap(state.map.instance);
+    if (overlay === 'pollen' && state.pollenEnabled !== false) {
+      PollenGridStore.scheduleFetchForMap(state.map.instance);
+    }
     syncSportsRouteOverlay();
     return;
   }
@@ -1076,6 +1093,20 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
       });
       markDomMarkersFresh('pressure');
     }
+  } else if (overlay === 'pollen') {
+    cleanupRadarTiles();
+    WeatherCanvasEngine.render(frame, 'pollen', canvasOpts);
+    if (modeChip) { modeChip.innerText = isLiveNow ? '🌿 Live-Pollenflug' : `🌿 ${relStr} Pollenflug`; modeChip.style.background = 'rgba(16, 185, 129, 0.25)'; modeChip.style.borderColor = '#34d399'; }
+    if (timeDisplay) timeDisplay.innerText = fullDateTimeText;
+    if (!shouldThrottleDomMarkers('pollen')) {
+      state.map.weatherLayerGroup.clearLayers();
+      markDomMarkersFresh('pollen');
+    }
+  }
+
+  const pFilterBar = document.getElementById('map-pollen-filter-bar');
+  if (pFilterBar) {
+    pFilterBar.style.display = (overlay === 'pollen' && state.pollenEnabled !== false) ? 'flex' : 'none';
   }
 
   // Zuletzt Punkt-Wetter-Karte aktualisieren (profitiert vom bereits warmen _lastPreparedCtx -> 0 Doppelarbeit)

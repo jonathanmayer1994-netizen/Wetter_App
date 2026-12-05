@@ -15,6 +15,7 @@ import {
   recordExternalNetworkCall
 } from '../../httpClient.js';
 import { lonToNormX, latToNormY } from './mapMercator.js';
+import { POLLEN_SPECIES, ALL_POLLEN_KEYS, classifySpeciesLevel, pollenRatioForSpecies } from '../../core/pollenEngine.js';
 
 let _storeRenderHook = null;
 export function setMapStoresRenderHook(fn) {
@@ -1262,5 +1263,154 @@ export const ViewportForecastGridStore = {
       });
     }
     return out;
+  }
+};
+
+/**
+ * 4. PollenGridStore — 4x4 Multi-Point Batch Grid von Open-Meteo Air Quality (0 API-Spam, 30m Cache)
+ */
+export const PollenGridStore = {
+  cache: new Map(),
+  activeGrid: null,
+  fetchTimer: null,
+  isFetching: false,
+  TTL_MS: 30 * 60 * 1000,
+
+  scheduleFetchForMap(mapInst) {
+    if (!mapInst || state.pollenEnabled === false) return;
+    if (state.map?.activeOverlay !== 'pollen') return;
+    const b = mapInst.getBounds();
+    if (!b) return;
+    const south = Math.max(-80, b.getSouth() - 0.15);
+    const north = Math.min(80, b.getNorth() + 0.15);
+    const west = b.getWest() - 0.2;
+    const east = b.getEast() + 0.2;
+    const q = (v) => (Math.round(v / 0.4) * 0.4).toFixed(2);
+    const key = `${q(south)},${q(north)},${q(west)},${q(east)}`;
+
+    const cached = this.cache.get(key);
+    if (cached && (Date.now() - cached.ts) < this.TTL_MS) {
+      this.activeGrid = cached;
+      return;
+    }
+    if (this.fetchTimer) clearTimeout(this.fetchTimer);
+    this.fetchTimer = setTimeout(() => this._fetchGrid(key, south, north, west, east), 280);
+  },
+
+  async _fetchGrid(key, south, north, west, east) {
+    if (this.isFetching || state.pollenEnabled === false) return;
+    this.isFetching = true;
+    try {
+      const n = 4;
+      const lats = [];
+      const lons = [];
+      for (let r = 0; r < n; r++) {
+        const lat = south + (north - south) * (r / (n - 1));
+        for (let c = 0; c < n; c++) {
+          const lon = west + (east - west) * (c / (n - 1));
+          lats.push(lat.toFixed(2));
+          lons.push(lon.toFixed(2));
+        }
+      }
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&forecast_days=3`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const json = await res.json();
+      const arr = Array.isArray(json) ? json : [json];
+      if (!arr.length || !arr[0]?.hourly?.time) return;
+
+      const timeMs = arr[0].hourly.time.map(t => new Date(t).getTime());
+      const points = arr.map((item, idx) => ({
+        lat: Number(lats[idx]),
+        lon: Number(lons[idx]),
+        hourly: item.hourly
+      }));
+
+      const entry = { key, south, north, west, east, n, ts: Date.now(), timeMs, points };
+      if (this.cache.size >= 16) {
+        const oldest = this.cache.keys().next().value;
+        if (oldest) this.cache.delete(oldest);
+      }
+      this.cache.set(key, entry);
+      this.activeGrid = entry;
+      triggerOverlayRefresh(['pollen']);
+    } catch (_) {
+      // silent fallback
+    } finally {
+      this.isFetching = false;
+    }
+  },
+
+  sampleAtLatLon(lat, lon, speciesMode = 'personal', profile = null, timestampMs = Date.now()) {
+    const g = this.activeGrid;
+    if (!g || !g.points || g.points.length === 0) {
+      return { hasData: false, maxVal: 0, ratio: 0, level: 0, label: 'Keine', color: '#30d158', topName: '' };
+    }
+    let tIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < g.timeMs.length; i++) {
+      const d = Math.abs(g.timeMs[i] - timestampMs);
+      if (d < bestDiff) { bestDiff = d; tIdx = i; }
+    }
+
+    const keysToCheck = (speciesMode === 'all')
+      ? ALL_POLLEN_KEYS
+      : ((speciesMode === 'personal')
+          ? (Array.isArray(profile?.allergens) && profile.allergens.length ? profile.allergens : ALL_POLLEN_KEYS)
+          : [speciesMode]);
+    const sensitivity = profile?.sensitivity || 'normal';
+
+    // Inverse-distance weighting across 16 grid points for smooth bilinear feel
+    let sumW = 0;
+    const weightedSums = {};
+    keysToCheck.forEach(k => { weightedSums[k] = 0; });
+
+    for (const pt of g.points) {
+      const d2 = (lat - pt.lat) ** 2 + (lon - pt.lon) ** 2;
+      const w = 1 / (d2 + 0.01);
+      sumW += w;
+      for (const k of keysToCheck) {
+        const spec = POLLEN_SPECIES.find(s => s.key === k);
+        if (!spec) continue;
+        const val = Math.max(0, Number(pt.hourly?.[spec.apiField]?.[tIdx]) || 0);
+        weightedSums[k] += w * val;
+      }
+    }
+
+    let maxVal = 0;
+    let maxRatio = 0;
+    let maxLevel = 0;
+    let topName = '';
+    let topLabel = 'Keine';
+    let topColor = '#30d158';
+    const breakdown = [];
+
+    for (const k of keysToCheck) {
+      const spec = POLLEN_SPECIES.find(s => s.key === k);
+      if (!spec) continue;
+      const val = sumW > 0 ? Math.round(weightedSums[k] / sumW) : 0;
+      const ratio = pollenRatioForSpecies(k, val, sensitivity);
+      const cls = classifySpeciesLevel(k, val, sensitivity);
+      if (val >= 1) breakdown.push({ key: k, name: spec.name, icon: spec.icon, value: val, ...cls });
+      if (ratio > maxRatio || (ratio === maxRatio && val > maxVal)) {
+        maxRatio = ratio;
+        maxVal = val;
+        maxLevel = cls.level;
+        topName = spec.name;
+        topLabel = cls.label;
+        topColor = cls.color;
+      }
+    }
+
+    return {
+      hasData: true,
+      maxVal,
+      ratio: maxRatio,
+      level: maxLevel,
+      label: topLabel,
+      color: topColor,
+      topName,
+      breakdown: breakdown.sort((a, b) => b.level - a.level || b.value - a.value)
+    };
   }
 };

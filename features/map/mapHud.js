@@ -14,7 +14,7 @@ import { MicroEngine } from '../../microEngine.js';
 import { isMapCurrentlyDark } from '../mapSolar.js';
 import { escapeHtml, resilientFetch } from '../../httpClient.js';
 import { WeatherCanvasEngine } from './mapCanvas.js';
-import { ViewportDemStore, ViewportForecastGridStore } from './mapStores.js';
+import { ViewportDemStore, ViewportForecastGridStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
 
 export function formatCleanLocationName(loc) {
@@ -728,6 +728,27 @@ export function updatePointWeatherCard(frame) {
     const toCard = getWindCardinalName((windDir + 180) % 360);
     motionValEl.innerText = `${fromCard} ➔ ${toCard} (${windSpeed} km/h)`;
   }
+
+  const mpwPollenRow = document.getElementById('mpw-pollen-row');
+  const mpwPollenVal = document.getElementById('mpw-pollen-val');
+  if (mpwPollenRow && mpwPollenVal) {
+    if (state.pollenEnabled === false) {
+      mpwPollenRow.style.display = 'none';
+    } else {
+      const ts = (frame && frame.timestampMs) || Date.now();
+      const mode = state.map?.pollenFilter || 'personal';
+      const pSample = PollenGridStore.sampleAtLatLon(loc.lat ?? 47.72, loc.lon ?? 10.31, mode, state.pollenProfile, ts);
+      if (pSample.hasData && pSample.breakdown && pSample.breakdown.length > 0) {
+        mpwPollenRow.style.display = 'flex';
+        mpwPollenVal.innerText = pSample.breakdown.slice(0, 3).map(b => `${b.name}: ${b.label} (${b.value})`).join(' · ');
+      } else if (!inspected && state.airQuality?.pollen?.items?.length > 0) {
+        mpwPollenRow.style.display = 'flex';
+        mpwPollenVal.innerText = state.airQuality.pollen.items.slice(0, 3).map(b => `${b.name}: ${b.label}`).join(' · ');
+      } else {
+        mpwPollenRow.style.display = 'none';
+      }
+    }
+  }
 }
 
 /**
@@ -1012,6 +1033,20 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
       <span style="color:#ef4444;">&lt; 1008 hPa Tief (T)</span>
       <span style="color:#93c5fd;">1013 hPa Normal</span>
       <span style="color:#3b82f6;">&gt; 1022 hPa Hoch (H)</span>
+    `;
+  } else if (overlay === 'pollen') {
+    legendTitle.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
+        <span>🌿 Pollenflug &amp; Wind-Drift</span>
+        <span style="font-size:9px; color:#94a3b8; font-weight:600;">CAMS / Open-Meteo</span>
+      </div>
+    `;
+    legendBar.style.background = 'linear-gradient(90deg, rgba(52,211,153,0.45), #facc15, #f97316, #ec4899)';
+    legendLabels.innerHTML = `
+      <span style="color:#34d399;">Gering</span>
+      <span style="color:#facc15;">Mäßig</span>
+      <span style="color:#f97316;">Hoch</span>
+      <span style="color:#ec4899;">Sehr hoch</span>
     `;
   }
 }

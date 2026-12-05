@@ -157,6 +157,13 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
 
   const line1 = `${desc} • ${minT}° bis ${maxT}°C • ${sunPhrase}`;
   let line2 = precipPhrase;
+  const pollenAn = timeInfo?.pollenAnalysis || weather?._pollenAnalysis || null;
+  if (deviceConfig?.pollenProfile?.enabled !== false && pollenAn && pollenAn.personalMaxLevel >= 2 && pollenAn.selectedItems?.length > 0) {
+    const pTop = pollenAn.selectedItems[0];
+    const pk = pollenAn.peakWindow ? ` (${pollenAn.peakWindow})` : '';
+    highlights.push(`🌿 ${pTop.name}: ${pTop.label}${pk}`);
+  }
+
   if (highlights.length > 0) {
     line2 += ` • ${highlights.join(' • ')}`;
   }

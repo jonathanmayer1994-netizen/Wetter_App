@@ -15,6 +15,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildDailyReport, WMO_DESCRIPTIONS } from '../core/dailyReportEngine.js';
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots, recommendStormBoostCron } from '../core/nowcastEngine.js';
+import { analyzePollenSeries } from '../core/pollenEngine.js';
 
 // Standard VAPID Fallback Keys
 const DEFAULT_VAPID_PUBLIC_KEY = 'BFXeGAET8G6YxsiL0HvXELcaDIoZyeIgPYokZuqpueq3NFJs8xG7KsyvViif44MAxMkBI_OQ93OXewHGRhMSOmI';
@@ -662,6 +663,28 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   // Gewitter-Boost Status vormerken
   deviceState.stormBoostRecommended = Boolean(rules.stormBoostAlert && recommendStormBoostCron(hourly, currentHour).shouldBoost);
 
+  // 6. REGEL: Persönlicher Allergie- & Pollen-Push (nur wenn zentrales Pollen-Profil aktiv)
+  const pollenProf = deviceConfig.pollenProfile || { enabled: true };
+  const pollenAn = weather._pollenAnalysis || timeInfo.pollenAnalysis || null;
+  const pollenThresh = Number(rules.pollenThreshold) || 2;
+  if (rules.pollenAlert && pollenProf.enabled !== false && pollenAn && pollenAn.personalMaxLevel >= pollenThresh && !timeInfo.isQuietHours) {
+    const pollenCooldown = 12 * 60 * 60 * 1000;
+    if ((nowMs - (deviceState.lastPollenAlertAt || 0)) >= pollenCooldown) {
+      const top = pollenAn.selectedItems?.[0] || pollenAn.items?.[0];
+      if (top) {
+        const pk = pollenAn.peakWindow ? ` (Peak ${pollenAn.peakWindow})` : '';
+        alerts.push({
+          type: 'pollen',
+          title: `🌿 Pollen-Hinweis für ${locName}`,
+          body: `${top.name}: ${top.label} (${top.value} gr/m³)${pk}${pollenAn.cleanWindow ? ` • Ruhiger ${pollenAn.cleanWindow}` : ''}`,
+          tag: `pollen-${timeInfo.dateString}`,
+          data: { url: './', tab: 'tab-map', type: 'pollen' }
+        });
+        deviceState.lastPollenAlertAt = nowMs;
+      }
+    }
+  }
+
   return alerts;
 }
 
@@ -790,6 +813,26 @@ export async function processAllDevices(devices, globalState, deps = {}) {
       } else if (isMorningBriefingDeposit) {
         console.log(`🌅 [UUID ${idTag}…] Einmalige Zustellung Tagesbericht im APNs Puffer (${timeInfo.formattedTime} Uhr).`);
       }
+    }
+
+    // Optionaler Pollen-Abruf für registrierte Allergiker (nur wenn Profil & Regel aktiv)
+    const pollenProf = device.pollenProfile || { enabled: true };
+    if (pollenProf.enabled !== false && (device.rules?.pollenAlert || device.rules?.briefingAlert)) {
+      try {
+        const aqRes = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&forecast_days=2`);
+        if (aqRes.ok) {
+          const aqJson = await aqRes.json();
+          if (aqJson?.hourly) {
+            weatherData._pollenAnalysis = analyzePollenSeries(aqJson.hourly, {
+              nowMs: now.getTime(),
+              currentIdx: timeInfo.hour,
+              profile: pollenProf,
+              elevation: device.location?.elevation || 500,
+              weatherHourly: weatherData.hourly
+            });
+          }
+        }
+      } catch (_) {}
     }
 
     summary.evaluatedDevices++;

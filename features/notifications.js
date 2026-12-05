@@ -85,6 +85,8 @@ const DEFAULT_CONFIG = {
   nowcastRainAlert: true,
   hailAlert: true,
   stormBoostAlert: false,
+  pollenAlert: false,
+  pollenThreshold: 2,
   quietHoursStart: 22,
   quietHoursEnd: 6,
   bypassQuietHoursOnSevere: true,
@@ -797,12 +799,15 @@ export function buildDeviceSyncPayload() {
       nowcastRainAlert: Boolean(currentConfig.nowcastRainAlert ?? true),
       hailAlert: Boolean(currentConfig.hailAlert ?? true),
       stormBoostAlert: Boolean(currentConfig.stormBoostAlert ?? false),
+      pollenAlert: Boolean(currentConfig.pollenAlert ?? false),
+      pollenThreshold: Number(currentConfig.pollenThreshold) || 2,
       locationMode: currentConfig.locationMode || 'gps',
       quietHoursStart: currentConfig.quietHoursStart ?? 22,
       quietHoursEnd: currentConfig.quietHoursEnd ?? 6,
       bypassQuietHoursOnSevere: currentConfig.bypassQuietHoursOnSevere ?? true
     },
     schedulePreset: currentGitLab.schedulePreset || 'eco',
+    pollenProfile: state.pollenProfile || { enabled: true, allergens: ['alder', 'birch', 'grass', 'mugwort', 'ragweed'], sensitivity: 'normal' },
     location: {
       name: state.currentLocation?.name || 'Kempten (Allgäu)',
       lat: state.currentLocation?.lat || 47.7267,
@@ -1316,9 +1321,13 @@ function populateNotificationFormFromState() {
   const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
   const elHail = document.getElementById('notif-rule-hail');
   const elStormBoost = document.getElementById('notif-rule-storm-boost');
+  const elPollen = document.getElementById('notif-rule-pollen');
+  const elPollenVal = document.getElementById('notif-rule-pollen-val');
   if (elNowcastRain) elNowcastRain.checked = Boolean(currentConfig.nowcastRainAlert ?? true);
   if (elHail) elHail.checked = Boolean(currentConfig.hailAlert ?? true);
   if (elStormBoost) elStormBoost.checked = Boolean(currentConfig.stormBoostAlert ?? false);
+  if (elPollen) elPollen.checked = Boolean(currentConfig.pollenAlert ?? false);
+  if (elPollenVal) elPollenVal.value = String(currentConfig.pollenThreshold || 2);
 
   const effectiveProject = getEffectiveProjectId();
   if (elHost) elHost.value = currentGitLab.host || 'https://gitlab.com';
@@ -1357,6 +1366,8 @@ function getFormSnapshot() {
     nowcastRainAlert: document.getElementById('notif-rule-nowcast-rain') ? Boolean(document.getElementById('notif-rule-nowcast-rain').checked) : Boolean(currentConfig.nowcastRainAlert ?? true),
     hailAlert: document.getElementById('notif-rule-hail') ? Boolean(document.getElementById('notif-rule-hail').checked) : Boolean(currentConfig.hailAlert ?? true),
     stormBoostAlert: document.getElementById('notif-rule-storm-boost') ? Boolean(document.getElementById('notif-rule-storm-boost').checked) : Boolean(currentConfig.stormBoostAlert ?? false),
+    pollenAlert: document.getElementById('notif-rule-pollen') ? Boolean(document.getElementById('notif-rule-pollen').checked) : Boolean(currentConfig.pollenAlert ?? false),
+    pollenThreshold: document.getElementById('notif-rule-pollen-val') ? (parseInt(document.getElementById('notif-rule-pollen-val').value, 10) || 2) : (currentConfig.pollenThreshold || 2),
     host: elHost ? elHost.value.trim() : (currentGitLab.host || 'https://gitlab.com'),
     clientId: elClientId ? elClientId.value.trim() : (currentGitLab.clientId || ''),
     projectId: elProject ? elProject.value.trim() : (currentGitLab.projectId || ''),
@@ -1595,9 +1606,13 @@ function readFormValues() {
   const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
   const elHail = document.getElementById('notif-rule-hail');
   const elStormBoost = document.getElementById('notif-rule-storm-boost');
+  const elPollen = document.getElementById('notif-rule-pollen');
+  const elPollenVal = document.getElementById('notif-rule-pollen-val');
   if (elNowcastRain) currentConfig.nowcastRainAlert = elNowcastRain.checked;
   if (elHail) currentConfig.hailAlert = elHail.checked;
   if (elStormBoost) currentConfig.stormBoostAlert = elStormBoost.checked;
+  if (elPollen) currentConfig.pollenAlert = elPollen.checked;
+  if (elPollenVal) currentConfig.pollenThreshold = parseInt(elPollenVal.value, 10) || 2;
 
   if (elHost) currentGitLab.host = elHost.value.trim();
   if (elClientId) currentGitLab.clientId = elClientId.value.trim();

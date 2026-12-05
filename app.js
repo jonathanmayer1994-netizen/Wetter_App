@@ -29,6 +29,7 @@ import { AlpineStorage } from './storage.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
+import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
 
 // Central Dispatcher Event Bus Subscriptions
 export function setupDispatcherSubscriptions() {
@@ -333,7 +334,7 @@ export async function loadLocation(loc, options = {}) {
       validLoc.lat,
       validLoc.lon,
       validLoc.elevation,
-      reqOpts
+      { ...reqOpts, pollenProfile: state.pollenProfile }
     ).catch(() => null);
 
     const microResult = await TelemetryEngine.raceWithTimeout(
@@ -386,6 +387,14 @@ export async function loadLocation(loc, options = {}) {
     state.weatherData = microResult.weatherRaw;
     state.multiModel = multiModel || microResult.multiModel;
     state.airQuality = airQuality;
+    if (state.airQuality && state.airQuality.pollenHourly) {
+      state.airQuality.pollen = analyzePollenSeries(state.airQuality.pollenHourly, {
+        currentIdx: state.airQuality.pollenCurrentIdx || 0,
+        profile: state.pollenProfile,
+        elevation: validLoc.elevation,
+        weatherHourly: state.weatherData?.hourly || null
+      });
+    }
     state.lastWeatherLoadedAt = Date.now();
     state.lastWeatherDayKey = getLocalDateKey(state.lastWeatherLoadedAt);
 
@@ -649,19 +658,132 @@ function startApp() {
       state.canvasEngine?.setEcoMode(enabled);
     });
   }
-  const savedPollenPref = typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_pollen_enabled') : null;
-  state.pollenEnabled = savedPollenPref !== 'false';
+  const syncGlobalPollenProfile = () => {
+    state.pollenProfile = normalizePollenProfile(state.pollenProfile);
+    state.pollenEnabled = state.pollenProfile.enabled !== false;
+    try {
+      localStorage.setItem('best_weather_pollen_enabled', state.pollenEnabled ? 'true' : 'false');
+      AlpineStorage.safeSetItem('best_weather_pollen_profile_v1', state.pollenProfile);
+    } catch (_) {}
+
+    if (state.airQuality && state.airQuality.pollenHourly) {
+      state.airQuality.pollen = analyzePollenSeries(state.airQuality.pollenHourly, {
+        currentIdx: state.airQuality.pollenCurrentIdx || 0,
+        profile: state.pollenProfile,
+        elevation: state.currentLocation?.elevation || 500,
+        weatherHourly: state.weatherData?.hourly || null
+      });
+    }
+
+    const panel = document.getElementById('pollen-profile-panel');
+    if (panel) panel.style.display = state.pollenEnabled ? 'flex' : 'none';
+
+    const mapPollenBtn = document.getElementById('map-overlay-pollen-btn');
+    if (mapPollenBtn) mapPollenBtn.style.display = state.pollenEnabled ? '' : 'none';
+    const wasPollenOverlay = state.map?.activeOverlay === 'pollen';
+    if (!state.pollenEnabled && wasPollenOverlay) {
+      state.map.activeOverlay = 'precip';
+      document.querySelectorAll('.map-overlay-btn').forEach(b => b.classList.toggle('active', b.dataset.overlay === 'precip'));
+      const pFilterBar = document.getElementById('map-pollen-filter-bar');
+      if (pFilterBar) pFilterBar.style.display = 'none';
+    }
+
+    const notifPollenRow = document.getElementById('notif-rule-item-pollen');
+    if (notifPollenRow) {
+      notifPollenRow.classList.toggle('is-globally-off', !state.pollenEnabled);
+      notifPollenRow.style.display = state.pollenEnabled ? '' : 'none';
+    }
+
+    // UI synchronisieren
+    document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
+      const active = state.pollenProfile.allergens.includes(btn.dataset.allergen);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const sensNorm = document.getElementById('pollen-sens-normal');
+    const sensSens = document.getElementById('pollen-sens-sensitive');
+    if (sensNorm) sensNorm.classList.toggle('active', state.pollenProfile.sensitivity !== 'sensitive');
+    if (sensSens) sensSens.classList.toggle('active', state.pollenProfile.sensitivity === 'sensitive');
+    const onlySelToggle = document.getElementById('pollen-only-selected-toggle');
+    if (onlySelToggle) onlySelToggle.checked = Boolean(state.pollenProfile.onlySelected);
+
+    renderOverviewTab();
+    renderAirQualityAndUV();
+    renderAdaptiveTab2();
+    if (window.recomputeSportsTimeline) window.recomputeSportsTimeline();
+    if (state.activeTab === 'tab-map' || wasPollenOverlay || state.map?.activeOverlay === 'pollen') {
+      updateWeatherOverlay();
+    }
+  };
+
   const pollenToggle = document.getElementById('pollen-toggle');
   if (pollenToggle) {
     pollenToggle.checked = state.pollenEnabled;
     pollenToggle.addEventListener('change', (e) => {
-      state.pollenEnabled = Boolean(e.target.checked);
-      try { localStorage.setItem('best_weather_pollen_enabled', state.pollenEnabled ? 'true' : 'false'); } catch (_) {}
-      renderOverviewTab();
-      renderAirQualityAndUV();
-      renderAdaptiveTab2();
+      state.pollenProfile.enabled = Boolean(e.target.checked);
+      syncGlobalPollenProfile();
     });
   }
+  document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.allergen;
+      if (!key) return;
+      const cur = new Set(state.pollenProfile.allergens || ALL_POLLEN_KEYS);
+      if (cur.has(key)) {
+        if (cur.size > 1) cur.delete(key); // Mindestens 1 Allergen aktiv lassen solange Pollen aktiv ist
+      } else {
+        cur.add(key);
+      }
+      state.pollenProfile.allergens = Array.from(cur);
+      syncGlobalPollenProfile();
+    });
+  });
+  const POLLEN_PRESETS = {
+    all: [...ALL_POLLEN_KEYS],
+    spring: ['alder', 'birch'],
+    summer: ['grass'],
+    late: ['mugwort', 'ragweed']
+  };
+  document.querySelectorAll('.ppp-preset-btn[data-pollen-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const list = POLLEN_PRESETS[btn.dataset.pollenPreset];
+      if (list) {
+        state.pollenProfile.allergens = [...list];
+        syncGlobalPollenProfile();
+      }
+    });
+  });
+  [document.getElementById('pollen-sens-normal'), document.getElementById('pollen-sens-sensitive')].forEach(btn => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      state.pollenProfile.sensitivity = btn.dataset.sensitivity === 'sensitive' ? 'sensitive' : 'normal';
+      syncGlobalPollenProfile();
+    });
+  });
+  const onlySelEl = document.getElementById('pollen-only-selected-toggle');
+  if (onlySelEl) {
+    onlySelEl.checked = Boolean(state.pollenProfile.onlySelected);
+    onlySelEl.addEventListener('change', (e) => {
+      state.pollenProfile.onlySelected = Boolean(e.target.checked);
+      syncGlobalPollenProfile();
+    });
+  }
+  // Initialen Profil-Zustand auf Settings-Panel & Map-Drawer anwenden
+  setTimeout(() => {
+    const panel = document.getElementById('pollen-profile-panel');
+    if (panel) panel.style.display = state.pollenEnabled ? 'flex' : 'none';
+    const mapPollenBtn = document.getElementById('map-overlay-pollen-btn');
+    if (mapPollenBtn) mapPollenBtn.style.display = state.pollenEnabled ? '' : 'none';
+    document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
+      const active = state.pollenProfile.allergens.includes(btn.dataset.allergen);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const sn = document.getElementById('pollen-sens-normal');
+    const ss = document.getElementById('pollen-sens-sensitive');
+    if (sn) sn.classList.toggle('active', state.pollenProfile.sensitivity !== 'sensitive');
+    if (ss) ss.classList.toggle('active', state.pollenProfile.sensitivity === 'sensitive');
+  }, 0);
   state.nowcastRadarEnabled = (typeof localStorage !== 'undefined' ? localStorage.getItem('best_weather_nowcast_radar') : null) !== 'false';
   const nowcastRadarToggle = document.getElementById('nowcast-radar-toggle');
   if (nowcastRadarToggle) {
