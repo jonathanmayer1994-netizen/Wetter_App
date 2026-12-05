@@ -1,5 +1,5 @@
 {
-  "version": "2.46.2",
-  "build": "20261205-0825",
-  "notes": "Bergfex-only verified webcam registry (exact resort & cID webcam URLs, removed non-Bergfex links & misleading duplicate thumbnails) and dynamic domain label in webcam modal."
+  "version": "2.46.3",
+  "build": "20261205-0835",
+  "notes": "Redesign Expert Mode into a subtle, unified glass accordion shell connecting the trigger seamlessly to the unfolded multi-model & meteogram cards."
 }

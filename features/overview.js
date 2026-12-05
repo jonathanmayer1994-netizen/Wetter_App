@@ -696,36 +696,26 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
 export function setupExpertModeToggle() {
   const btn = document.getElementById('expert-mode-toggle-btn');
   const container = document.getElementById('expert-details-container');
-  const arrow = document.getElementById('emb-arrow');
+  const shell = document.getElementById('expert-accordion-shell');
   if (!btn || !container) return;
 
-  const isEnabled = AlpineStorage.safeGetItem('alpine_expert_mode_enabled', false);
-  if (isEnabled) {
-    container.classList.remove('is-hidden');
-    btn.setAttribute('aria-expanded', 'true');
-    if (arrow) arrow.innerText = '▴';
-  } else {
-    container.classList.add('is-hidden');
-    btn.setAttribute('aria-expanded', 'false');
-    if (arrow) arrow.innerText = '▾';
-  }
+  const syncExpandedUI = (expanded) => {
+    container.classList.toggle('is-hidden', !expanded);
+    btn.classList.toggle('is-expanded', expanded);
+    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (shell) shell.classList.toggle('is-expanded', expanded);
+  };
+
+  const isEnabled = Boolean(AlpineStorage.safeGetItem('alpine_expert_mode_enabled', false));
+  syncExpandedUI(isEnabled);
 
   btn.addEventListener('click', () => {
-    const isCurrentlyHidden = container.classList.contains('is-hidden');
-    if (isCurrentlyHidden) {
-      container.classList.remove('is-hidden');
-      btn.setAttribute('aria-expanded', 'true');
-      if (arrow) arrow.innerText = '▴';
-      AlpineStorage.safeSetItem('alpine_expert_mode_enabled', true);
+    const nextExpanded = container.classList.contains('is-hidden');
+    syncExpandedUI(nextExpanded);
+    AlpineStorage.safeSetItem('alpine_expert_mode_enabled', nextExpanded);
+    if (nextExpanded && state.weatherData) {
       // Neuzeichnung des Ensemble-Meteogramms anstoßen, falls zuvor verborgen
-      if (state.weatherData) {
-        setTimeout(() => renderEnsembleMeteogram(), 50);
-      }
-    } else {
-      container.classList.add('is-hidden');
-      btn.setAttribute('aria-expanded', 'false');
-      if (arrow) arrow.innerText = '▾';
-      AlpineStorage.safeSetItem('alpine_expert_mode_enabled', false);
+      setTimeout(() => renderEnsembleMeteogram(), 50);
     }
   });
 }

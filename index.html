@@ -80,7 +80,7 @@
   <script src="./vendor/leaflet/leaflet.js"></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.1.7">
+  <link rel="stylesheet" href="style.css?v=3.1.8">
 
   <!-- Adaptive Edge-to-Edge Viewport Sync (bypasses iOS Standalone black-translucent ~59px ICB cutoff) -->
   <script>
@@ -486,20 +486,21 @@
             </section>
 
             <!-- =================================================================== -->
-            <!-- KOMPAKT- VS. EXPERTEN-MODUS TOGGLE -->
+            <!-- KOMPAKT- VS. EXPERTEN-MODUS TOGGLE (VEREINTES AKKORDEON) -->
             <!-- =================================================================== -->
-            <div class="expert-mode-toggle-bar">
-              <button id="expert-mode-toggle-btn" class="expert-mode-btn" type="button" aria-expanded="false">
-                <span class="emb-icon">🔬</span>
-                <div class="emb-text-wrap">
-                  <span class="emb-title">Experten- & Modell-Analyse</span>
-                  <span class="emb-desc">ECMWF vs. GFS Multi-Modell, Spaghetti-Meteogramm & Umwelt</span>
-                </div>
-                <span class="emb-arrow" id="emb-arrow">▾</span>
-              </button>
-            </div>
+            <div class="expert-accordion-shell" id="expert-accordion-shell">
+              <div class="expert-mode-toggle-bar">
+                <button id="expert-mode-toggle-btn" class="expert-mode-btn" type="button" aria-expanded="false">
+                  <span class="emb-icon" aria-hidden="true">🔬</span>
+                  <div class="emb-text-wrap">
+                    <span class="emb-title">Experten- &amp; Modell-Analyse</span>
+                    <span class="emb-desc">ECMWF · GFS · Meteogramm · Umwelt</span>
+                  </div>
+                  <span class="emb-arrow" id="emb-arrow">▾</span>
+                </button>
+              </div>
 
-            <div class="expert-details-container is-hidden" id="expert-details-container">
+              <div class="expert-details-container is-hidden" id="expert-details-container">
               <!-- =================================================================== -->
               <!-- MULTI-MODELL-ENSEMBLE: ECMWF IFS (0.25°) VS. GFS SEAMLESS (NOAA) -->
               <!-- =================================================================== -->
@@ -693,7 +694,8 @@
                 </div>
                 <div class="aq-pollen-strip" id="aq-pollen-strip" style="display:none;"></div>
               </section>
-            </div>
+              </div>
+            </div><!-- /expert-accordion-shell -->
 
             <!-- =================================================================== -->
             <!-- A.C.T.U.A.L. ENGINE: PROGNOSE VS. REALITÄT (IST-ABGLEICH & INTELLIGENZ) -->
