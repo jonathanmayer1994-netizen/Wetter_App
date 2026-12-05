@@ -20649,6 +20649,324 @@ body.glass-eco .beacon-wave {
   background: rgba(15, 23, 42, 0.45);
 }
 
+/* ==========================================================================
+   SETTINGS TAB — COMPLETE MOBILE & CONTAINMENT OVERHAUL
+   ========================================================================== */
+#tab-settings {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.settings-shell {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.settings-section-card,
+.settings-rows-list,
+.settings-row,
+.sr-info,
+.settings-section-card .card-header,
+.settings-section-card .card-title,
+.favorites-gps-card,
+.fgc-left,
+.fgc-text,
+.notif-view-pane,
+.notif-section-card,
+.notif-rule-item,
+.notif-rule-info,
+.notif-dev-accordion,
+.notif-dev-content,
+.notif-field,
+.notif-oauth-box,
+.notif-redirect-row,
+.nrr-copy-line {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.settings-shell .sr-info {
+  flex: 1 1 0%;
+}
+
+.settings-shell .ios-switch,
+.settings-shell .settings-unit-segmented,
+.settings-shell .fgc-right {
+  flex-shrink: 0;
+}
+
+.settings-shell .stsp-glass-input,
+.settings-shell .notif-schedule-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  #tab-settings {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .settings-shell {
+    gap: 12px;
+  }
+
+  .settings-quick-nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 6px;
+    padding: 2px 0 4px;
+  }
+
+  .settings-jump-pill {
+    padding: 7px 11px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .settings-section-card {
+    padding: 14px 12px !important;
+    gap: 12px;
+    border-radius: 18px !important;
+  }
+
+  .settings-section-card > .card-header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .settings-section-card > .card-header .card-title {
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .settings-section-card > .card-header .card-tag {
+    flex-shrink: 0;
+  }
+
+  .settings-row {
+    padding: 11px 12px;
+    gap: 10px;
+    border-radius: 13px;
+  }
+
+  .sr-title {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+
+  .sr-desc {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .sus-btn {
+    min-width: 40px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+
+  /* Favoriten verwalten */
+  #add-current-favorite-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  .favorites-gps-card {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+
+  .fgc-left {
+    flex: 1 1 0%;
+    gap: 10px;
+  }
+
+  .fgc-title {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+
+  .fgc-sub {
+    font-size: 11.5px;
+    line-height: 1.3;
+    display: block;
+  }
+
+  .fgc-badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+
+  .favorites-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px;
+  }
+
+  .cs-modal-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cs-modal-actions .action-btn {
+    flex: 1 1 130px;
+    justify-content: center;
+  }
+
+  /* Mitteilungen innerhalb Einstellungen */
+  .settings-notif-header-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .notif-quick-nav {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .notif-master-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .notif-master-left {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .notif-rule-item {
+    flex-wrap: wrap;
+    padding: 11px 12px;
+    gap: 8px 10px;
+  }
+
+  .notif-rule-info {
+    flex: 1 1 180px;
+  }
+
+  .notif-rule-control {
+    margin-left: auto;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  /* 24h Zeitstrahl sauber ohne abgeschnittene Labels */
+  .ntc-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ntb-segment {
+    overflow: hidden;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+
+  .ntb-seg-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .notif-timeline-bar .ntb-segment:nth-child(3) .ntb-seg-text {
+    display: none;
+  }
+
+  .notif-timeline-legend {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .notif-presets-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+
+  .notif-user-actions-row {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .notif-user-actions-row .action-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+
+  #notif-test-briefing-btn,
+  #notif-save-sync-btn {
+    grid-column: 1 / -1;
+  }
+
+  #notif-save-sync-btn {
+    padding: 11px 14px;
+    font-size: 13.5px;
+  }
+
+  .notif-form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px;
+  }
+
+  .notif-oauth-btns,
+  .notif-actions-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .notif-oauth-btns .action-btn,
+  .notif-actions-row .action-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nrr-copy-line {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .nrr-code {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-x: auto;
+    word-break: break-all;
+  }
+
+  .settings-shell .stsp-glass-input,
+  .settings-shell .notif-schedule-select,
+  .settings-shell .notif-select,
+  .settings-shell .notif-time-input {
+    font-size: 16px;
+  }
+
+  /* System-Sektion */
+  #settings-sec-system .settings-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  #settings-open-networks-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .aq-pollen-clear {
   color: #30d158;
   border-color: rgba(48, 209, 88, 0.35);
