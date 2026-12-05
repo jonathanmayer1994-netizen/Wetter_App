@@ -6411,83 +6411,104 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
    LUFTQUALITÄT & ALPINE UV-EXPOSITION (CAMS & COPERNICUS)
    ========================================================================== */
 .air-quality-card {
-  margin-top: 14px;
+  margin-top: 12px;
+}
+
+.air-quality-card--compact {
+  padding: 12px 14px !important;
+  background: rgba(15, 23, 42, 0.36) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+.air-quality-card--compact .aq-compact-header .card-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.air-quality-card--compact .aq-compact-header .card-icon {
+  font-size: 13px;
 }
 
 .aqi-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 4px 12px;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 3px 9px;
   border-radius: 20px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .aqi-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #30d158;
-  box-shadow: 0 0 6px currentColor;
+  box-shadow: 0 0 5px currentColor;
 }
 
 .air-quality-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin-top: 12px;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .aq-item {
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
 }
 
 .aq-item.uv-box {
-  background: rgba(255, 209, 102, 0.07);
-  border-color: rgba(255, 209, 102, 0.25);
+  background: rgba(255, 209, 102, 0.04);
+  border-color: rgba(255, 209, 102, 0.14);
 }
 
 .aq-item-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
 }
 
 .aq-icon {
-  font-size: 18px;
+  font-size: 13px;
 }
 
 .aq-label {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
 .aq-main-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .aq-val {
-  font-size: 26px;
-  font-weight: 800;
+  font-size: 17px;
+  font-weight: 750;
   font-family: var(--font-mono);
-  color: #ffffff;
+  color: #f1f5f9;
+  line-height: 1.15;
 }
 
 .aq-val small {
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -6495,29 +6516,30 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .aq-sub-col {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .aq-clear-uv {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-secondary);
 }
 
 .aq-boost-tag {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 600;
   color: #ffd166;
-  background: rgba(255, 209, 102, 0.15);
-  padding: 1px 6px;
+  background: rgba(255, 209, 102, 0.1);
+  padding: 1px 5px;
   border-radius: 4px;
   width: fit-content;
 }
 
 .aq-hint {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-tertiary);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 4px;
+  line-height: 1.25;
 }
 
 /* Vertical Altitude Chart (Tal vs. Berg Profil: Smarte Steuerung & High-Density Metriken) */
@@ -11660,8 +11682,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .air-quality-grid {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
   }
 
   .aspect-result-box {

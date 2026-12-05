@@ -1,5 +1,5 @@
 {
-  "version": "2.66.1",
-  "build": "20261205-2112",
-  "notes": "Override ID-specificity order on desktop >= 1024px so Mac right column strictly keeps 10-day -> Air Quality -> Expert."
+  "version": "2.66.2",
+  "build": "20261205-2114",
+  "notes": "Move Air Quality & UV card into Stadtklima & Umwelt tab at the bottom in a compact, subtle 2x2 mobile / 4x1 desktop layout."
 }
