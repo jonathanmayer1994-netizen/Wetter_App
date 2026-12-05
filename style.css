@@ -21315,3 +21315,76 @@ body.glass-eco .beacon-wave {
   border: 1px solid rgba(251, 191, 36, 0.4);
   color: #fef3c7;
 }
+
+/* ============================================================================
+   SETTINGS MACOS 2-COLUMN CONTROL CENTER & MOBILE REORDER (v2.56.0)
+   ============================================================================ */
+.settings-subgroup-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(148, 163, 184, 0.85);
+  margin: 6px 2px 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+@media (max-width: 1023px) {
+  .settings-col-left,
+  .settings-col-right {
+    display: contents;
+  }
+
+  .settings-quick-nav { order: 0; }
+  #settings-sec-display { order: 1; }
+  #settings-sec-pollen { order: 2; }
+  #settings-sec-favorites { order: 3; }
+  #settings-sec-notifications { order: 4; }
+  #settings-sec-system { order: 5; }
+}
+
+@media (min-width: 1024px) {
+  .settings-shell {
+    display: grid;
+    grid-template-columns: minmax(380px, 440px) minmax(520px, 1fr);
+    gap: 20px;
+    align-items: start;
+    max-width: 1380px;
+    margin: 0 auto;
+  }
+
+  .settings-quick-nav {
+    display: none !important;
+  }
+
+  .settings-col-left,
+  .settings-col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  #settings-sec-favorites .favorites-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  #settings-sec-notifications .notif-rules-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  #settings-sec-notifications #notif-rule-item-wind,
+  #settings-sec-notifications #notif-rule-item-hail {
+    grid-column: span 1;
+  }
+
+  #settings-sec-notifications .notif-rule-item {
+    height: 100%;
+    align-items: flex-start;
+  }
+}

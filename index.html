@@ -2678,17 +2678,19 @@
         <div class="settings-shell">
           <div class="settings-quick-nav" role="navigation" aria-label="Einstellungsbereiche">
             <button type="button" class="settings-jump-pill is-active" data-settings-target="settings-sec-display">🎨 Darstellung</button>
+            <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-pollen">🌿 Pollen</button>
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-favorites">⭐ Favoriten</button>
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-notifications">🔔 Mitteilungen</button>
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-system">📡 System</button>
           </div>
 
-          <!-- SEKTION 1: DARSTELLUNG & EINHEITEN -->
+          <div class="settings-col-left">
+          <!-- SEKTION 1: DARSTELLUNG & SCHUTZ-ASSISTENTEN -->
           <section class="glass-card settings-section-card" id="settings-sec-display">
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">🎨</span>
-                <span>DARSTELLUNG &amp; EINHEITEN</span>
+                <span>DARSTELLUNG &amp; ASSISTENTEN</span>
               </div>
               <span class="card-tag">App &amp; Performance</span>
             </div>
@@ -2716,6 +2718,43 @@
                 </label>
               </div>
 
+              <div class="settings-subgroup-label">Aktive Schutz-Assistenten</div>
+
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">📡 Live-Nowcast in App (5-/15-Min. Regen &amp; Hagel)</div>
+                  <div class="sr-desc">Zeigt ankommende Schauer, abklingenden Regen und das Hagel-Risiko direkt in der Übersicht</div>
+                </div>
+                <label class="ios-switch" aria-label="Live-Nowcast in App">
+                  <input type="checkbox" id="nowcast-radar-toggle" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">⛰️ GPX-Routen-Kollisions-Wächter</div>
+                  <div class="sr-desc">Prüft in Sport &amp; Route, ob deine geplante Ankunftszeit am Berg auf Gewitter- oder Hagelzellen trifft</div>
+                </div>
+                <label class="ios-switch" aria-label="GPX-Routen-Kollisions-Wächter">
+                  <input type="checkbox" id="nowcast-gpx-toggle" checked>
+                  <span class="ios-slider"></span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- SEKTION 2: POLLEN & ALLERGIE-ZENTRALE -->
+          <section class="glass-card settings-section-card" id="settings-sec-pollen">
+            <div class="card-header">
+              <div class="card-title">
+                <span class="card-icon">🌿</span>
+                <span>POLLEN &amp; ALLERGIE-ZENTRALE</span>
+              </div>
+              <span class="card-tag">Zentral gesteuert</span>
+            </div>
+
+            <div class="settings-rows-list">
               <div class="settings-row">
                 <div class="sr-info">
                   <div class="sr-title">🌿 Pollenflug &amp; Allergie-Profil</div>
@@ -2777,32 +2816,10 @@
                   </div>
                 </div>
               </div>
-
-              <div class="settings-row">
-                <div class="sr-info">
-                  <div class="sr-title">📡 Live-Nowcast in App (5-/15-Min. Regen &amp; Hagel)</div>
-                  <div class="sr-desc">Zeigt ankommende Schauer, abklingenden Regen und das Hagel-Risiko direkt in der Übersicht</div>
-                </div>
-                <label class="ios-switch" aria-label="Live-Nowcast in App">
-                  <input type="checkbox" id="nowcast-radar-toggle" checked>
-                  <span class="ios-slider"></span>
-                </label>
-              </div>
-
-              <div class="settings-row">
-                <div class="sr-info">
-                  <div class="sr-title">⛰️ GPX-Routen-Kollisions-Wächter</div>
-                  <div class="sr-desc">Prüft in Sport &amp; Route, ob deine geplante Ankunftszeit am Berg auf Gewitter- oder Hagelzellen trifft</div>
-                </div>
-                <label class="ios-switch" aria-label="GPX-Routen-Kollisions-Wächter">
-                  <input type="checkbox" id="nowcast-gpx-toggle" checked>
-                  <span class="ios-slider"></span>
-                </label>
-              </div>
             </div>
           </section>
 
-          <!-- SEKTION 2: FAVORITEN VERWALTEN & VERSTECKTER CLOUD-SYNC -->
+          <!-- SEKTION 3: FAVORITEN VERWALTEN -->
           <section class="glass-card settings-section-card" id="settings-sec-favorites">
             <div class="card-header">
               <div class="card-title">
@@ -2836,7 +2853,40 @@
             </div>
           </section>
 
-          <!-- SEKTION 3: PUSH-MITTEILUNGEN & ZEITPLAN -->
+          <!-- SEKTION 5: SYSTEM & DATENQUELLEN -->
+          <section class="glass-card settings-section-card" id="settings-sec-system">
+            <div class="card-header">
+              <div class="card-title">
+                <span class="card-icon">📡</span>
+                <span>SYSTEM &amp; DATENQUELLEN</span>
+              </div>
+            </div>
+            <div class="settings-rows-list">
+              <div class="settings-row">
+                <div class="sr-info">
+                  <div class="sr-title">🛰️ Alpen-Messnetze &amp; Wettermodelle</div>
+                  <div class="sr-desc">Transparente Übersicht aller DWD-, SLF-, GeoSphere- und Satelliten-Quellen</div>
+                </div>
+                <button type="button" class="action-btn action-btn-secondary" id="settings-open-networks-btn">Ansehen ➔</button>
+              </div>
+
+              <div class="settings-row" id="notif-telemetry-section">
+                <div class="sr-info">
+                  <div class="sr-title">🌐 Netzwerk &amp; Latenz</div>
+                  <div class="sr-desc">Live-Verbindungsqualität zu Wetter-APIs &amp; Messnetzen</div>
+                </div>
+                <button type="button" class="network-telemetry-pill" id="network-telemetry-pill"
+                  title="Verbindungsqualität &amp; Latenz (Tippen für Diagnose)" aria-label="Netzwerkstatus">
+                  <span class="ntp-dot" id="ntp-dot"></span>
+                  <span class="ntp-text" id="ntp-text">Bereit</span>
+                </button>
+              </div>
+            </div>
+          </section>
+          </div>
+
+          <div class="settings-col-right">
+          <!-- SEKTION 4: PUSH-MITTEILUNGEN & ZEITPLAN -->
           <section class="glass-card settings-section-card" id="settings-sec-notifications">
             <div class="card-header">
               <div class="card-title">
@@ -3197,39 +3247,9 @@
               </div>
             </div>
           </details>
-          <!-- Unscheinbare System- & Netzwerk-Telemetrie ganz unten in den Einstellungen -->
-          <div class="notif-telemetry-section" id="notif-telemetry-section">
-            <div class="notif-telemetry-inner">
-              <span class="nti-label">Netzwerk &amp; Latenz:</span>
-              <button type="button" class="network-telemetry-pill" id="network-telemetry-pill"
-                title="Verbindungsqualität &amp; Latenz (Tippen für Diagnose)" aria-label="Netzwerkstatus">
-                <span class="ntp-dot" id="ntp-dot"></span>
-                <span class="ntp-text" id="ntp-text">Bereit</span>
-              </button>
             </div>
+          </section>
           </div>
-        
-            </div>
-          </section>
-
-          <!-- SEKTION 4: SYSTEM & DATENQUELLEN -->
-          <section class="glass-card settings-section-card" id="settings-sec-system">
-            <div class="card-header">
-              <div class="card-title">
-                <span class="card-icon">📡</span>
-                <span>SYSTEM &amp; DATENQUELLEN</span>
-              </div>
-            </div>
-            <div class="settings-rows-list">
-              <div class="settings-row">
-                <div class="sr-info">
-                  <div class="sr-title">🛰️ Alpen-Messnetze &amp; Wettermodelle</div>
-                  <div class="sr-desc">Transparente Übersicht aller DWD-, SLF-, GeoSphere- und Satelliten-Quellen</div>
-                </div>
-                <button type="button" class="action-btn action-btn-secondary" id="settings-open-networks-btn">Ansehen ➔</button>
-              </div>
-            </div>
-          </section>
         </div>
 
       </div>
