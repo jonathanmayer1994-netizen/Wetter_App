@@ -1,5 +1,5 @@
 {
-  "version": "2.66.3",
-  "build": "20261205-2124",
-  "notes": "Show 5-day forecast preview on Mac/Desktop (>= 1024px) while keeping 3-day preview on mobile."
+  "version": "2.66.4",
+  "build": "20261205-2125",
+  "notes": "Remove 'Zentral gesteuert' badge from Pollen & Allergie-Zentrale settings header."
 }
