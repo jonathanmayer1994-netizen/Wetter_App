@@ -1,5 +1,5 @@
 {
-  "version": "2.66.2",
-  "build": "20261205-2114",
-  "notes": "Move Air Quality & UV card into Stadtklima & Umwelt tab at the bottom in a compact, subtle 2x2 mobile / 4x1 desktop layout."
+  "version": "2.66.3",
+  "build": "20261205-2124",
+  "notes": "Show 5-day forecast preview on Mac/Desktop (>= 1024px) while keeping 3-day preview on mobile."
 }

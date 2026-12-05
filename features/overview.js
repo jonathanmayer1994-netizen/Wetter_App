@@ -1895,6 +1895,7 @@ export function render10DayForecast(daily, hourly) {
     });
 
     const isExtended = visibleIdx >= 3;
+    const isDesktopPreview = visibleIdx >= 3 && visibleIdx < 5;
     const isInitiallyCollapsed = isExtended && !state.daily10DayExpanded;
 
     // Minimalistische Prognose-Sicherheit aus ECMWF vs. GFS Modell-Übereinstimmung
@@ -1925,7 +1926,10 @@ export function render10DayForecast(daily, hourly) {
       }
     }
     const wrapper = document.createElement('div');
-    wrapper.className = `daily-item-wrapper ${isExtended ? (isInitiallyCollapsed ? 'daily-extended-item is-collapsed' : 'daily-extended-item') : ''}`;
+    const extendedClasses = isExtended
+      ? `${isDesktopPreview ? 'daily-extended-item daily-desktop-preview-item' : 'daily-extended-item'}${isInitiallyCollapsed ? ' is-collapsed' : ''}`
+      : '';
+    wrapper.className = `daily-item-wrapper ${extendedClasses}`.trim();
     wrapper.id = `daily-item-${i}`;
 
     wrapper.innerHTML = `
@@ -2175,7 +2179,14 @@ export function render10DayForecast(daily, hourly) {
     fragment.appendChild(wrapper);
   }
 
-  // 3-Tage-Fokus: "Ganze 10 Tage anzeigen" Toggle Button
+  // 3-Tage-Fokus (Mobile) / 5-Tage-Fokus (Mac/Desktop >= 1024px): "Ganze 10 Tage anzeigen" Toggle Button
+  const getDailyPreviewLimit = () => (typeof window !== 'undefined' && window.innerWidth >= 1024 ? 5 : 3);
+  const getDailyExpandLabel = (expanded) => (
+    expanded
+      ? 'Weniger Tage anzeigen'
+      : `Ganze 10 Tage anzeigen (noch ${Math.max(1, count - getDailyPreviewLimit())} Tage)`
+  );
+
   if (count > 3) {
     const isExpanded = Boolean(state.daily10DayExpanded);
     const expandBtnWrapper = document.createElement('div');
@@ -2183,7 +2194,7 @@ export function render10DayForecast(daily, hourly) {
     expandBtnWrapper.innerHTML = `
       <button type="button" class="daily-expand-toggle-btn ${isExpanded ? 'active' : ''}" id="daily-expand-toggle-btn" aria-expanded="${isExpanded ? 'true' : 'false'}">
         <span class="det-icon">📅</span>
-        <span class="det-text">${isExpanded ? 'Weniger Tage anzeigen' : `Ganze 10 Tage anzeigen (noch ${count - 3} Tage)`}</span>
+        <span class="det-text">${getDailyExpandLabel(isExpanded)}</span>
         <span class="det-arrow">▾</span>
       </button>
     `;
@@ -2203,7 +2214,7 @@ export function render10DayForecast(daily, hourly) {
         activeBtn.classList.toggle('active', willExpand);
         const detText = activeBtn.querySelector('.det-text');
         if (detText) {
-          detText.innerText = willExpand ? 'Weniger Tage anzeigen' : `Ganze 10 Tage anzeigen (noch ${count - 3} Tage)`;
+          detText.innerText = getDailyExpandLabel(willExpand);
         }
       }
 
