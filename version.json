@@ -1,5 +1,5 @@
 {
-  "version": "2.60.0",
-  "build": "20261205-1943",
-  "notes": "Fix instant live background color updates (inline CSS var + body gradient update + style.css cache-bust v3.3.0) with vivid distinct color worlds."
+  "version": "2.61.0",
+  "build": "20261205-1945",
+  "notes": "Fix critical CSS root cause: remove !important from inline FOUC dark paint in index.html so live background color themes and weather gradients render immediately."
 }
