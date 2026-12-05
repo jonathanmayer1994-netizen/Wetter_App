@@ -206,7 +206,6 @@ export function updateLocationHeaderUI() {
   const loc = state.currentLocation;
   document.getElementById('hero-location-name').innerText = loc.name;
   document.getElementById('hero-elevation-pill').innerText = `${loc.isMountain ? '🏔️' : '🏙️'} ${loc.elevation.toLocaleString('de-DE')} m`;
-  document.getElementById('hero-geo-coords').innerText = `Lat: ${loc.lat.toFixed(4)}, Lon: ${loc.lon.toFixed(4)}`;
   document.getElementById('hero-update-time').innerText = `Aktualisiert: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
 
   // Feature 2A: Suchleiste & Spotlight Text aktualisieren
@@ -442,11 +441,11 @@ export function renderOverviewTab() {
 
     if (hasInversionFog || (isInversionActive && isMountainSummitAboveFog)) {
       if (!isMountainSummitAboveFog && state.currentLocation.elevation <= invTopMeters) {
-        conditionLabel = `🌫️ Dichter Hochnebel (Inversion bis ~${invTopStr} m)`;
+        conditionLabel = '🌫️ Dichter Hochnebel';
       } else {
         conditionLabel = isDay
-          ? `☀️ Sonnig über dem Nebelmeer (Inversion bis ~${invTopStr} m)`
-          : `🌙 Sternenklar über dem Nebelmeer (Inversion bis ~${invTopStr} m)`;
+          ? '☀️ Sonnig über dem Nebelmeer'
+          : '🌙 Sternenklar über dem Nebelmeer';
       }
     } else {
       // Trocken: Cloud-Cover in die Bedingung einbeziehen (Hero und Karte konsistent)

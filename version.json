@@ -1,5 +1,5 @@
 {
-  "version": "2.46.3",
-  "build": "20261205-0835",
-  "notes": "Redesign Expert Mode into a subtle, unified glass accordion shell connecting the trigger seamlessly to the unfolded multi-model & meteogram cards."
+  "version": "2.46.4",
+  "build": "20261205-0838",
+  "notes": "Mobile-optimized Hero card: lighter/crisper condition typography, removed Lat/Lon coordinates, single ultra-minimal footer row with subtle data source and inline update timestamp."
 }

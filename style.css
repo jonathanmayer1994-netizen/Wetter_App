@@ -1392,13 +1392,16 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  flex: 1 1 0%;
 }
 
 .hero-condition-text {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.25;
+  font-size: 17px;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.94);
+  line-height: 1.3;
+  letter-spacing: -0.1px;
 }
 
 .hero-snowline-row {
@@ -1456,26 +1459,105 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding-top: 10px;
-  margin-top: 4px;
+  flex-wrap: nowrap;
+  gap: 10px;
+  font-size: 10.5px;
+  color: rgba(203, 213, 225, 0.56);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 8px;
+  margin-top: 2px;
 }
 
 .hero-source-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.06);
-  padding: 2px 8px;
-  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: inherit;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-update-time {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-source-badge:empty {
   display: none;
+}
+
+@media (max-width: 768px) {
+  .hero-card {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
+  .hero-location-row {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .hero-city-name {
+    font-size: 22px;
+    letter-spacing: -0.3px;
+  }
+
+  .elevation-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  .hero-temp-row {
+    gap: 12px;
+    align-items: center;
+  }
+
+  .hero-main-temp {
+    font-size: 50px;
+    flex-shrink: 0;
+  }
+
+  .hero-deg {
+    font-size: 26px;
+    margin-top: 2px;
+  }
+
+  .hero-condition-col {
+    gap: 4px;
+  }
+
+  .hero-condition-text {
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .hero-snowline-mountain,
+  .hero-snowline-city {
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 2px 9px;
+  }
+
+  .hero-high-low {
+    font-size: 13px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hero-footer-bar {
+    font-size: 10px;
+    padding-top: 7px;
+  }
+
+  .hero-source-badge {
+    font-size: 10px;
+  }
 }
 
 /* ==========================================================================
