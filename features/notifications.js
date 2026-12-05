@@ -1177,10 +1177,16 @@ function updateUIElements() {
   }
 
   if (headerBtn) {
+    headerBtn.style.display = currentConfig.enabled ? '' : 'none';
     headerBtn.classList.toggle('active-notif', Boolean(currentConfig.enabled));
     headerBtn.title = currentConfig.enabled
       ? 'Benachrichtigungen aktiv'
       : 'Push-Benachrichtigungen & GitLab konfigurieren';
+  }
+
+  const settingsOpenFeedBtn = document.getElementById('settings-open-notif-feed-btn');
+  if (settingsOpenFeedBtn) {
+    settingsOpenFeedBtn.style.display = currentConfig.enabled ? '' : 'none';
   }
 
   if (supportHint) {
