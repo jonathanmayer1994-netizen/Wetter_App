@@ -1,5 +1,5 @@
 {
-  "version": "2.57.0",
-  "build": "20261205-1927",
-  "notes": "Remove redundant recenter/alps/GPX action chips from Map Layer Drawer, leaving only Tag/Nacht-Licht."
+  "version": "2.58.0",
+  "build": "20261205-1934",
+  "notes": "Rename map layer pill base tag from 'Relief' to 'Alpin' to match 'Alpin-Dunkel'."
 }

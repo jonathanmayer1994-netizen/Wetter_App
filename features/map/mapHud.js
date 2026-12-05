@@ -154,14 +154,14 @@ export function updateMapLayerPill() {
     'pollen': { icon: '🌿', name: 'Pollenflug' }
   };
   const baseMap = {
-    'osm-dark': 'Relief',
+    'osm-dark': 'Alpin',
     'osm-outdoor': 'Topo',
     'osm-standard': 'Standard',
     'satellite': 'Satellit'
   };
 
   const curOverlay = overlayMap[state.map.activeOverlay] || overlayMap['precip'];
-  const curBase = baseMap[state.map.activeBase] || 'Relief';
+  const curBase = baseMap[state.map.activeBase] || 'Alpin';
 
   if (pillIcon) pillIcon.innerText = curOverlay.icon;
   if (pillText) pillText.innerText = curOverlay.name;
