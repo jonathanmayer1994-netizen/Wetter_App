@@ -21034,6 +21034,15 @@ body.glass-eco .beacon-wave {
 /* ==========================================================================
    SETTINGS TAB — COMPLETE MOBILE & CONTAINMENT OVERHAUL
    ========================================================================== */
+#notif-view-settings.is-notif-disabled > :not(.notif-master-card):not(#notif-support-hint) {
+  display: none !important;
+}
+
+.notif-rule-item.is-disabled .notif-rule-select,
+.notif-rule-item.is-disabled .notif-rule-time {
+  display: none !important;
+}
+
 #tab-settings {
   width: 100%;
   max-width: 100%;

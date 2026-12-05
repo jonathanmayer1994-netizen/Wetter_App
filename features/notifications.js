@@ -1154,6 +1154,11 @@ function updateUIElements() {
     masterToggle.checked = Boolean(currentConfig.enabled);
   }
 
+  const notifSettingsPane = document.getElementById('notif-view-settings');
+  if (notifSettingsPane) {
+    notifSettingsPane.classList.toggle('is-notif-disabled', !currentConfig.enabled);
+  }
+
   const statusBadges = [
     document.getElementById('notif-status-badge'),
     document.getElementById('notif-status-badge-settings')

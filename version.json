@@ -1,5 +1,5 @@
 {
-  "version": "2.66.5",
-  "build": "20261205-2127",
-  "notes": "Remove shadow-clipping overflow-x:hidden from #tab-settings and content-visibility:auto from cards so no black frame edges appear."
+  "version": "2.66.6",
+  "build": "20261205-2132",
+  "notes": "Hide Push notification sub-settings when master toggle is off and hide disabled rule sub-controls."
 }

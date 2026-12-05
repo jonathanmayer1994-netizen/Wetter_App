@@ -111,16 +111,34 @@ def run_tests():
         assert_test("Display section has °C/°F switch and Liquid Glass toggle", page.locator("#settings-unit-c").is_visible() and page.locator("#settings-unit-f").is_visible() and page.locator("#glass-eco-toggle").count() == 1)
         assert_test("Cloud-Sync Google Sheets accordion cleanly removed from DOM", page.locator("#cloud-sync-accordion").count() == 0)
 
-        # 4. Quick-Nav Pills (Clean 2-pill layout for end users)
+        # 4. Master Toggle & Sub-Settings Visibility
+        master_toggle = page.locator("#notif-master-toggle")
+        assert_test("Master toggle is present in DOM", master_toggle.count() == 1)
+        assert_test("Push sub-settings are hidden when master toggle is OFF", not page.locator("#notif-section-rules").is_visible() and not page.locator("#notif-section-schedule").is_visible())
+
+        # Enable master toggle (mocking serviceWorker.ready in blocked-SW test harness)
+        page.evaluate("""() => {
+            Object.defineProperty(navigator, 'serviceWorker', {
+                configurable: true,
+                value: {
+                    ready: Promise.resolve({
+                        pushManager: {
+                            getSubscription: async () => ({ toJSON: () => ({ endpoint: 'https://push.example/test', keys: { p256dh: 'a', auth: 'b' } }) })
+                        }
+                    })
+                }
+            });
+        }""")
+        master_toggle.evaluate("el => { el.checked = true; el.dispatchEvent(new Event('change')); }")
+        page.wait_for_timeout(150)
+        assert_test("Push sub-settings become visible when master toggle is ON", page.locator("#notif-section-rules").is_visible() and page.locator("#notif-section-schedule").is_visible())
+
+        # 5. Quick-Nav Pills (Clean 2-pill layout for end users)
         nav_pills = page.locator(".notif-nav-pill")
         assert_test("Quick-Nav contains 2 section pills", nav_pills.count() == 2)
         nav_pills.nth(1).click()  # Click Zeitplan
         page.wait_for_timeout(100)
         assert_test("Target section #notif-section-schedule exists", page.locator("#notif-section-schedule").count() == 1)
-
-        # 5. Master Toggle
-        master_toggle = page.locator("#notif-master-toggle")
-        assert_test("Master toggle is present in DOM", master_toggle.count() == 1)
 
         # 6. Alarm Rules Controls & Dimming (Regenalarm cleanly removed as requested)
         rule_wind = page.locator("#notif-rule-wind")
