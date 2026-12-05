@@ -20838,12 +20838,18 @@ body.glass-eco .beacon-wave {
 
 .ppp-subrow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   min-width: 0;
+}
+
+.ppp-subrow.is-disabled .sr-info {
+  opacity: 0.58;
+  transition: opacity 0.2s ease;
 }
 
 .ppp-sub-title {

@@ -2758,6 +2758,24 @@
                     <button type="button" class="sus-btn" id="pollen-sens-sensitive" data-sensitivity="sensitive">Sensibel</button>
                   </div>
                 </div>
+
+                <div class="ppp-subrow" id="notif-rule-item-pollen">
+                  <div class="sr-info">
+                    <div class="ppp-sub-title">🔔 Pollen-Push-Alarm</div>
+                    <div class="ppp-sub-desc">Warnt dich für deine oben gewählten Allergene („Spürbar“ bei ersten Symptomen, „Stark“ für heftige Tage)</div>
+                  </div>
+                  <div class="notif-rule-control">
+                    <select id="notif-rule-pollen-val" class="notif-select" aria-label="Pollen-Warnschwelle">
+                      <option value="2" selected>Ab spürbarem Flug (Mäßig)</option>
+                      <option value="3">Ab starker Belastung (Hoch)</option>
+                      <option value="4">Nur bei Extrem-Pollenflug</option>
+                    </select>
+                    <label class="ios-switch" aria-label="Pollen-Push-Alarm aktivieren">
+                      <input type="checkbox" id="notif-rule-pollen">
+                      <span class="ios-slider"></span>
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <div class="settings-row">
@@ -2942,55 +2960,36 @@
                 </label>
               </div>
 
-              <!-- 7. Multi-Parameter Hagel- & Blitz-Score -->
+              <!-- 7. Multi-Parameter Hagel- & Gewitter-Alarm -->
               <div class="notif-rule-item" id="notif-rule-item-hail">
                 <div class="notif-rule-icon">🧊</div>
                 <div class="notif-rule-info">
-                  <div class="notif-rule-title">Hagel- &amp; Blitz-Score-Alarm</div>
-                  <div class="notif-rule-desc">
-                    Warnt bei kritischer Kombination aus CAPE, 0°C-Grenze &amp; 15-Min.-Starkniederschlag
-                    <select id="notif-rule-hail-val" class="notif-inline-select" aria-label="Hagel-Score-Schwellwert">
-                      <option value="50" selected>Ab 50/100 (Verdacht)</option>
-                      <option value="75">Ab 75/100 (Akut)</option>
-                    </select>
-                  </div>
+                  <div class="notif-rule-title">Hagel- &amp; Gewitter-Alarm</div>
+                  <div class="notif-rule-desc">Warnt frühzeitig bei nahenden Gewittern, Starkregen &amp; Hagelgefahr</div>
                 </div>
-                <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-hail" checked>
-                  <span class="ios-slider"></span>
-                </label>
+                <div class="notif-rule-control">
+                  <select id="notif-rule-hail-val" class="notif-select" aria-label="Hagel- &amp; Gewitter-Schwelle">
+                    <option value="50" selected>Bei Gewitterverdacht</option>
+                    <option value="75">Nur akute Hagelgefahr</option>
+                  </select>
+                  <label class="ios-switch">
+                    <input type="checkbox" id="notif-rule-hail" checked>
+                    <span class="ios-slider"></span>
+                  </label>
+                </div>
               </div>
 
-              <!-- 8. Adaptiver Gewitter-Boost -->
+              <!-- 8. Gewitter-Turbo -->
               <div class="notif-rule-item" id="notif-rule-item-storm-boost">
                 <div class="notif-rule-icon">🚀</div>
                 <div class="notif-rule-info">
-                  <div class="notif-rule-title">Adaptiver Gewitter-Boost (15-Min.-Takt)</div>
-                  <div class="notif-rule-desc">Verdichtet den GitLab-Zeitplan bei CAPE ≥ 800 J/kg automatisch auf 15-Min.-Checks (12–21 Uhr)</div>
+                  <div class="notif-rule-title">Gewitter-Turbo (alle 15 Min.)</div>
+                  <div class="notif-rule-desc">Prüft an gewitterträchtigen Nachmittagen (12–21 Uhr) automatisch alle 15 Min. statt stündlich</div>
                 </div>
                 <label class="ios-switch">
                   <input type="checkbox" id="notif-rule-storm-boost">
                   <span class="ios-slider"></span>
                 </label>
-              </div>
-
-              <!-- 9. Persönliche Allergie- & Pollenwarnung -->
-              <div class="notif-rule-item" id="notif-rule-item-pollen">
-                <div class="notif-rule-icon">🌿</div>
-                <div class="notif-rule-info">
-                  <div class="notif-rule-title">Pollen- &amp; Allergie-Alarm</div>
-                  <div class="notif-rule-desc">Warnt gezielt bei erhöhter Belastung deiner oben festgelegten Allergene</div>
-                </div>
-                <div class="notif-rule-control">
-                  <select id="notif-rule-pollen-val" class="notif-select" aria-label="Pollen-Schwellenwert">
-                    <option value="2" selected>Ab Mäßig</option>
-                    <option value="3">Ab Hoch</option>
-                  </select>
-                  <label class="ios-switch">
-                    <input type="checkbox" id="notif-rule-pollen">
-                    <span class="ios-slider"></span>
-                  </label>
-                </div>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 {
-  "version": "2.53.0",
-  "build": "20261205-1832",
-  "notes": "Simplify Allergy Profile UI: remove redundant 'onlySelected' toggle and auto-filter Overview/Map/Push directly from selected allergens."
+  "version": "2.54.0",
+  "build": "20261205-1836",
+  "notes": "Settings UI & Copy Polish: consistent dark-glass hail threshold selector with plain-language options, beginner-friendly thunderstorm turbo description, and unified Pollen Push Alarm inside Pollen Settings with clear level descriptions."
 }
