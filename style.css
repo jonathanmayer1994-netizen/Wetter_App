@@ -18251,6 +18251,7 @@ body.glass-eco *::after {
   -webkit-backdrop-filter: none !important;
 }
 
+body.glass-eco .mobile-bottom-nav,
 body.glass-eco .bottom-nav,
 body.glass-eco .mobile-tab-bar,
 body.glass-eco .search-dropdown,
@@ -18258,7 +18259,7 @@ body.glass-eco .modal-overlay,
 body.glass-eco .modal-content,
 body.glass-eco .radar-floating-scrubber-hud .rfh-inner,
 body.glass-eco .map-point-weather-card {
-  background: linear-gradient(160deg, rgba(24, 34, 56, 0.94) 0%, rgba(11, 17, 32, 0.97) 100%) !important;
+  background: linear-gradient(160deg, rgba(24, 34, 56, 0.96) 0%, rgba(11, 17, 32, 0.98) 100%) !important;
 }
 
 body.glass-eco .gps-pulse,

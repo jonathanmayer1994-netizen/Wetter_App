@@ -1,5 +1,5 @@
 {
-  "version": "2.63.0",
-  "build": "20261205-2103",
-  "notes": "Clean up mobile iPhone Settings UI: remove redundant notif-quick-nav pills, remove rule divider lines, and compact select/switch alignment."
+  "version": "2.64.0",
+  "build": "20261205-2104",
+  "notes": "Fix glass-eco reduced transparency fallback for .mobile-bottom-nav so the bottom bar becomes matte dark instead of transparent when Liquid Glass is reduced."
 }
