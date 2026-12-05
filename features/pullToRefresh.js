@@ -4,7 +4,6 @@
  * Supports iOS Safari / Standalone PWA Touch (120Hz Retina), Android Chrome Touch, Desktop Pointer Drag & Mac Trackpad.
  */
 
-import { GoogleSheetsSync } from '../core/googleSheetsSync.js';
 import { checkForAppUpdate } from '../core/appUpdater.js';
 
 let startX = 0;
@@ -224,9 +223,9 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
         ]);
       }
 
-      const syncPromise = Promise.resolve(
-        onRefreshSync ? onRefreshSync() : GoogleSheetsSync.pullAll()
-      ).catch(() => null);
+      const syncPromise = onRefreshSync
+        ? Promise.resolve(onRefreshSync()).catch(() => null)
+        : Promise.resolve(null);
 
       const updateRes = await Promise.race([updatePromise, new Promise(resolve => setTimeout(() => resolve(null), 1200))]);
       if (updateRes && updateRes.updated) {

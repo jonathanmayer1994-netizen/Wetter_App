@@ -7,7 +7,6 @@
 import { state } from '../core/state.js';
 import { AlpineStorage } from '../storage.js';
 import { escapeHtml } from '../httpClient.js';
-import { GoogleSheetsSync } from '../core/googleSheetsSync.js';
 
 const STORAGE_KEY = 'best_weather_favorites_v4';
 
@@ -72,42 +71,6 @@ export function setupFavorites(options = {}) {
     }
   })();
 
-  // Google Sheets Cloud Sync (verstecktes Akkordeon in Einstellungen)
-  const syncAccordion = document.getElementById('cloud-sync-accordion');
-  const gsheetsInput = document.getElementById('gsheets-url-input');
-  const gsheetsSaveBtn = document.getElementById('gsheets-save-btn');
-  const gsheetsSyncBtn = document.getElementById('gsheets-sync-now-btn');
-
-  if (syncAccordion) {
-    syncAccordion.addEventListener('toggle', () => {
-      if (syncAccordion.open) {
-        GoogleSheetsSync.updateStatusUI();
-        if (gsheetsInput) gsheetsInput.value = GoogleSheetsSync.getUrl();
-      }
-    });
-  }
-
-  if (gsheetsSaveBtn && gsheetsInput) {
-    gsheetsSaveBtn.addEventListener('click', async () => {
-      const url = gsheetsInput.value.trim();
-      GoogleSheetsSync.setUrl(url);
-      gsheetsSaveBtn.textContent = '⏳ Verbinde...';
-      const res = await GoogleSheetsSync.pullAll();
-      gsheetsSaveBtn.textContent = res.success ? '✅ Gespeichert' : '⚠️ Gespeichert';
-      setTimeout(() => { gsheetsSaveBtn.textContent = '💾 Speichern'; }, 2000);
-    });
-  }
-
-  if (gsheetsSyncBtn) {
-    gsheetsSyncBtn.addEventListener('click', async () => {
-      gsheetsSyncBtn.textContent = '⏳ Synchronisiere...';
-      const res = await GoogleSheetsSync.pullAll();
-      gsheetsSyncBtn.textContent = res.success ? '✅ Synchronisiert' : '⚠️ Fehler';
-      setTimeout(() => { gsheetsSyncBtn.textContent = '🔄 Jetzt syncen'; }, 2000);
-    });
-  }
-
-  GoogleSheetsSync.updateStatusUI();
   renderFavoritesTab();
 }
 
@@ -136,11 +99,6 @@ export function toggleFavoriteLocation(loc) {
   persistFavorites(state.favorites);
   updateFavStarUI();
   renderFavoritesTab();
-
-  // Cloud Sync in Google Sheets im Hintergrund
-  if (changedFav && GoogleSheetsSync.isConnected()) {
-    GoogleSheetsSync.syncFavoriteChange(changedFav, isRemoved);
-  }
 
   return !isRemoved;
 }
@@ -273,13 +231,10 @@ export function renderFavoritesTab() {
 
     card.querySelector('.fav-del-btn').addEventListener('click', (e) => {
       e.stopPropagation();
-      const removed = state.favorites.splice(i, 1)[0];
+      state.favorites.splice(i, 1);
       persistFavorites(state.favorites);
       renderFavoritesTab();
       updateFavStarUI();
-      if (removed && GoogleSheetsSync.isConnected()) {
-        GoogleSheetsSync.syncFavoriteChange(removed, true);
-      }
     });
 
     grid.appendChild(card);

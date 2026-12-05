@@ -24,7 +24,6 @@ import { ActualEngine } from './core/actualEngine.js';
 import { renderVerificationDashboard, setupVerificationUI, initVerificationHandlers } from './features/verificationUI.js';
 import { initBentoSheets } from './features/bentoSheets.js';
 import { initPullToRefresh } from './features/pullToRefresh.js';
-import { GoogleSheetsSync } from './core/googleSheetsSync.js';
 import { AlpineStorage } from './storage.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
@@ -849,16 +848,10 @@ function startApp() {
     settingsNetBtn.addEventListener('click', () => switchTab('tab-networks'));
   }
 
-  // Pull-Down-to-Refresh: Aktualisiert Wetter & Cloud-Favoriten per Wischgeste auf Dashboard & Stadt-/Bergklima
+  // Pull-Down-to-Refresh: Aktualisiert Wetter per Wischgeste auf Dashboard & Stadt-/Bergklima
   initPullToRefresh({
-    onRefreshWeather: (targetLoc) => loadLocation(targetLoc || state.currentLocation, { forceRefresh: true }),
-    onRefreshSync: () => GoogleSheetsSync.pullAll()
+    onRefreshWeather: (targetLoc) => loadLocation(targetLoc || state.currentLocation, { forceRefresh: true })
   });
-
-  // VOLLAUTOMATISCHER SYNC: Bei App-Start Favoriten jedes Mal kurz mit Google Sheets abgleichen
-  if (GoogleSheetsSync.isConnected()) {
-    GoogleSheetsSync.pullAll();
-  }
 
   // DEFAULT LOCATION: Beim Öffnen immer sofort laden (gespeicherter GPS-Standort oder Standardort, 0ms ohne Warten auf CoreLocation)
   const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);

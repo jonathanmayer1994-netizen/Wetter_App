@@ -109,7 +109,7 @@ def run_tests():
         assert_test("Headline unit-toggle-btn cleanly moved out of top bar", page.locator("#unit-toggle-btn").count() == 0)
         assert_test("Overview Favorites quick-switcher strip is visible in Overview", page.locator("#overview-favorites-strip").count() == 1)
         assert_test("Display section has °C/°F switch and Liquid Glass toggle", page.locator("#settings-unit-c").is_visible() and page.locator("#settings-unit-f").is_visible() and page.locator("#glass-eco-toggle").count() == 1)
-        assert_test("Cloud-Sync accordion in Favorites settings is collapsed by default", not page.locator("#cloud-sync-accordion").evaluate("el => el.open"))
+        assert_test("Cloud-Sync Google Sheets accordion cleanly removed from DOM", page.locator("#cloud-sync-accordion").count() == 0)
 
         # 4. Quick-Nav Pills (Clean 2-pill layout for end users)
         nav_pills = page.locator(".notif-nav-pill")
