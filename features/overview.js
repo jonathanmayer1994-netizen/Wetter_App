@@ -2716,14 +2716,18 @@ export function renderAirQualityAndUV() {
       pollenStrip.innerHTML = '';
     } else {
       pollenStrip.style.display = 'flex';
-      const pillsHtml = (pol.items && pol.items.length > 0)
-        ? pol.items.slice(0, 5).map(p => {
+      const onlyPersonal = Boolean(state.pollenProfile?.onlySelected);
+      const displayItems = (onlyPersonal && Array.isArray(pol.selectedItems))
+        ? pol.selectedItems
+        : (pol.items || []);
+      const pillsHtml = displayItems.length > 0
+        ? displayItems.slice(0, 5).map(p => {
             const trendArrow = p.trend === 'up' ? ' ↗' : (p.trend === 'down' ? ' ↘' : '');
             const star = p.isSelected ? '★ ' : '';
             const cls = p.isSelected ? 'aq-pollen-pill is-personal' : 'aq-pollen-pill';
             return `<span class="${cls}" style="border-color:${p.color}66; color:${p.color};">${star}${escapeHtml(p.name)}: ${p.label} (${p.value})${trendArrow}</span>`;
           }).join('')
-        : `<span class="aq-pollen-pill aq-pollen-clear">Keine Belastung (Profil)</span>`;
+        : `<span class="aq-pollen-pill aq-pollen-clear">${onlyPersonal ? 'Keine Belastung (deine Allergene)' : 'Keine Belastung (Profil)'}</span>`;
 
       const metaParts = [];
       if (pol.peakWindow) metaParts.push(`⏰ Peak ${escapeHtml(pol.peakWindow)}`);

@@ -411,25 +411,41 @@ export const WeatherCanvasEngine = {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.offscreenCanvas, 0, 0, width, height);
 
-    // Wind-Drift-Vektoren über aktiven Pollenzonen
+    // Wind-Drift-Pfeile über aktiven Pollenzonen (Richtung + Stärke)
     if (stations && stations.length > 0) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
       ctx.lineWidth = 1.4;
-      const vStep = 76;
-      for (let y = 38; y < height - 20; y += vStep) {
-        for (let x = 38; x < width - 20; x += vStep) {
+      ctx.lineCap = 'round';
+      const vStep = 72;
+      for (let y = 36; y < height - 20; y += vStep) {
+        for (let x = 36; x < width - 20; x += vStep) {
           const { lat, lon } = viewportPxToLatLon(vp, x, y);
           const s = PollenGridStore.sampleAtLatLon(lat, lon, filterMode, state.pollenProfile, ts);
           if (!s.hasData || s.ratio < 0.08) continue;
           const wv = this.interpolateWindVector(lat, lon, stations);
-          const len = Math.max(10, Math.min(22, (wv.speed || 12) * 0.7));
+          const len = Math.max(12, Math.min(24, (wv.speed || 12) * 0.75));
           const mag = Math.hypot(wv.u, wv.v) || 1;
-          const dx = (wv.u / mag) * len;
-          const dy = (-wv.v / mag) * len;
+          const ux = wv.u / mag;
+          const uy = -wv.v / mag;
+          const sx = x - ux * len * 0.45;
+          const sy = y - uy * len * 0.45;
+          const ex = x + ux * len * 0.55;
+          const ey = y + uy * len * 0.55;
           ctx.beginPath();
-          ctx.moveTo(x - dx * 0.4, y - dy * 0.4);
-          ctx.lineTo(x + dx * 0.6, y + dy * 0.6);
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
           ctx.stroke();
+
+          // Pfeilspitze in Windrichtung
+          const headLen = 4.5;
+          const angle = Math.atan2(ey - sy, ex - sx);
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - headLen * Math.cos(angle - Math.PI / 6), ey - headLen * Math.sin(angle - Math.PI / 6));
+          ctx.lineTo(ex - headLen * Math.cos(angle + Math.PI / 6), ey - headLen * Math.sin(angle + Math.PI / 6));
+          ctx.closePath();
+          ctx.fill();
         }
       }
     }

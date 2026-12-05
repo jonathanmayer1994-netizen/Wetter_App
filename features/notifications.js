@@ -1064,7 +1064,8 @@ export function updateRuleCardDimming() {
     ['notif-rule-severe', 'notif-rule-item-severe'],
     ['notif-rule-nowcast-rain', 'notif-rule-item-nowcast-rain'],
     ['notif-rule-hail', 'notif-rule-item-hail'],
-    ['notif-rule-storm-boost', 'notif-rule-item-storm-boost']
+    ['notif-rule-storm-boost', 'notif-rule-item-storm-boost'],
+    ['notif-rule-pollen', 'notif-rule-item-pollen']
   ];
   for (const [inputId, itemId] of pairs) {
     const input = document.getElementById(inputId);
@@ -1972,6 +1973,7 @@ export function initNotifications() {
     'notif-rule-wind', 'notif-rule-wind-val',
     'notif-rule-frost', 'notif-rule-briefing', 'notif-rule-briefing-time',
     'notif-rule-severe', 'notif-rule-nowcast-rain', 'notif-rule-hail', 'notif-rule-storm-boost',
+    'notif-rule-pollen', 'notif-rule-pollen-val',
     'notif-gitlab-host', 'notif-gitlab-client-id', 'notif-gitlab-project', 'notif-gitlab-token'
   ];
   formFieldIds.forEach(id => {

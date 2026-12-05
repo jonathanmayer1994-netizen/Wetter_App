@@ -1,5 +1,5 @@
 {
-  "version": "2.47.0",
-  "build": "20261205-1540",
-  "notes": "Complete Pollen & Allergy System: Settings Allergy Profile (species, sensitivity, filter) centrally controlling Overview 4-day/24h trend, Mountain altitude pollen relief, Sports timing, Map Pollen+Drift layer, Morning Briefing & Personal Allergy Push."
+  "version": "2.48.0",
+  "build": "20261205-1725",
+  "notes": "Pollen Perfection (v2.48.0): Notifications dimming & unsaved-state tracking, strict Overview 'onlySelected' filtering, DEM-altitude & rain physics on Pollen Map + directional Wind-Drift arrows, and dedicated Sports/GPX Pollen Badge."
 }

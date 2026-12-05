@@ -15,7 +15,7 @@ import {
   recordExternalNetworkCall
 } from '../../httpClient.js';
 import { lonToNormX, latToNormY } from './mapMercator.js';
-import { POLLEN_SPECIES, ALL_POLLEN_KEYS, classifySpeciesLevel, pollenRatioForSpecies } from '../../core/pollenEngine.js';
+import { POLLEN_SPECIES, ALL_POLLEN_KEYS, classifySpeciesLevel, pollenRatioForSpecies, applyAltitudeAndRainPhysics } from '../../core/pollenEngine.js';
 
 let _storeRenderHook = null;
 export function setMapStoresRenderHook(fn) {
@@ -1341,10 +1341,10 @@ export const PollenGridStore = {
     }
   },
 
-  sampleAtLatLon(lat, lon, speciesMode = 'personal', profile = null, timestampMs = Date.now()) {
+  sampleAtLatLon(lat, lon, speciesMode = 'personal', profile = null, timestampMs = Date.now(), opts = {}) {
     const g = this.activeGrid;
     if (!g || !g.points || g.points.length === 0) {
-      return { hasData: false, maxVal: 0, ratio: 0, level: 0, label: 'Keine', color: '#30d158', topName: '' };
+      return { hasData: false, maxVal: 0, ratio: 0, level: 0, label: 'Keine', color: '#30d158', topName: '', breakdown: [], altitudeReliefPct: 0, rainWashout: false };
     }
     let tIdx = 0;
     let bestDiff = Infinity;
@@ -1383,12 +1383,22 @@ export const PollenGridStore = {
     let topName = '';
     let topLabel = 'Keine';
     let topColor = '#30d158';
+    let maxReliefPct = 0;
+    let anyRainWashout = false;
     const breakdown = [];
+    const elev = Number.isFinite(opts?.elevation)
+      ? opts.elevation
+      : (ViewportDemStore.getElevation(lat, lon) ?? 500);
+    const precipMm = Math.max(0, Number(opts?.precipMm) || 0);
 
     for (const k of keysToCheck) {
       const spec = POLLEN_SPECIES.find(s => s.key === k);
       if (!spec) continue;
-      const val = sumW > 0 ? Math.round(weightedSums[k] / sumW) : 0;
+      const rawVal = sumW > 0 ? Math.round(weightedSums[k] / sumW) : 0;
+      const phys = applyAltitudeAndRainPhysics(rawVal, { elevation: elev, precipMm });
+      const val = phys.effective;
+      if (phys.altitudeReliefPct > maxReliefPct) maxReliefPct = phys.altitudeReliefPct;
+      if (phys.rainWashout) anyRainWashout = true;
       const ratio = pollenRatioForSpecies(k, val, sensitivity);
       const cls = classifySpeciesLevel(k, val, sensitivity);
       if (val >= 1) breakdown.push({ key: k, name: spec.name, icon: spec.icon, value: val, ...cls });
@@ -1410,6 +1420,8 @@ export const PollenGridStore = {
       label: topLabel,
       color: topColor,
       topName,
+      altitudeReliefPct: maxReliefPct,
+      rainWashout: anyRainWashout,
       breakdown: breakdown.sort((a, b) => b.level - a.level || b.value - a.value)
     };
   }

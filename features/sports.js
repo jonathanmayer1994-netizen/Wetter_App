@@ -13,6 +13,7 @@ import { MicroEngine } from '../microEngine.js';
 import { updateNavigationWarningBadges } from './search.js';
 import { detectRouteRadarCollision } from '../core/nowcastEngine.js';
 import { RainViewerRadarStore } from './map/mapStores.js';
+import { applyAltitudeAndRainPhysics, classifySpeciesLevel } from '../core/pollenEngine.js';
 
 export function convertTemp(celsius) {
   if (state.unit === 'fahrenheit') {
@@ -2482,6 +2483,7 @@ export function renderSportsProPlanner(timeline) {
   const surfTitle = document.getElementById('sp-surface-title');
   const surfDesc = document.getElementById('sp-surface-desc');
   const capeBadge = document.getElementById('sp-cape-badge');
+  const pollenBadge = document.getElementById('sp-pollen-badge');
   const batNote = document.getElementById('sp-battery-note');
   const surf = timeline.surfaceAnalysis;
   if (surfBox && surf) {
@@ -2505,6 +2507,19 @@ export function renderSportsProPlanner(timeline) {
       capeBadge.innerText = `⛈️ Gewitterpotenzial CAPE ${cape} J/kg`;
     } else {
       capeBadge.style.display = 'none';
+    }
+  }
+  if (pollenBadge) {
+    if (pol && pol.personalMaxLevel >= 2 && polTop) {
+      const routePeakElev = timeline.maxElev || state.gpxRoute?.maxElevation || state.currentLocation?.elevation || 500;
+      const phys = applyAltitudeAndRainPhysics(polTop.value, { elevation: routePeakElev });
+      const effCls = classifySpeciesLevel(polTop.key, phys.effective, state.pollenProfile?.sensitivity || 'normal');
+      pollenBadge.style.display = 'inline-flex';
+      pollenBadge.className = `spsb-badge ${effCls.level >= 3 ? 'badge-red' : 'badge-warn'}`;
+      const reliefTxt = phys.altitudeReliefPct >= 20 ? ` · 🏔️ -${phys.altitudeReliefPct}% am Gipfel` : '';
+      pollenBadge.innerText = `🌿 ${polTop.name}: ${effCls.label}${reliefTxt}`;
+    } else {
+      pollenBadge.style.display = 'none';
     }
   }
 

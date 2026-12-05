@@ -737,10 +737,21 @@ export function updatePointWeatherCard(frame) {
     } else {
       const ts = (frame && frame.timestampMs) || Date.now();
       const mode = state.map?.pollenFilter || 'personal';
-      const pSample = PollenGridStore.sampleAtLatLon(loc.lat ?? 47.72, loc.lon ?? 10.31, mode, state.pollenProfile, ts);
+      const pSample = PollenGridStore.sampleAtLatLon(
+        loc.lat ?? 47.72,
+        loc.lon ?? 10.31,
+        mode,
+        state.pollenProfile,
+        ts,
+        { elevation: inspected?.elevation, precipMm: inspected?.precip ?? 0 }
+      );
       if (pSample.hasData && pSample.breakdown && pSample.breakdown.length > 0) {
         mpwPollenRow.style.display = 'flex';
-        mpwPollenVal.innerText = pSample.breakdown.slice(0, 3).map(b => `${b.name}: ${b.label} (${b.value})`).join(' · ');
+        const extras = [];
+        if (pSample.altitudeReliefPct >= 20) extras.push(`🏔️ -${pSample.altitudeReliefPct}%`);
+        if (pSample.rainWashout) extras.push('🌧️ Auswaschung');
+        const mainStr = pSample.breakdown.slice(0, 3).map(b => `${b.name}: ${b.label} (${b.value})`).join(' · ');
+        mpwPollenVal.innerText = extras.length > 0 ? `${mainStr} · ${extras.join(' ')}` : mainStr;
       } else if (!inspected && state.airQuality?.pollen?.items?.length > 0) {
         mpwPollenRow.style.display = 'flex';
         mpwPollenVal.innerText = state.airQuality.pollen.items.slice(0, 3).map(b => `${b.name}: ${b.label}`).join(' · ');
