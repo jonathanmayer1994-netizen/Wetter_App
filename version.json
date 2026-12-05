@@ -1,5 +1,5 @@
 {
-  "version": "2.66.4",
-  "build": "20261205-2125",
-  "notes": "Remove 'Zentral gesteuert' badge from Pollen & Allergie-Zentrale settings header."
+  "version": "2.66.5",
+  "build": "20261205-2127",
+  "notes": "Remove shadow-clipping overflow-x:hidden from #tab-settings and content-visibility:auto from cards so no black frame edges appear."
 }
