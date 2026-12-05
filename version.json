@@ -1,5 +1,5 @@
 {
-  "version": "2.59.0",
-  "build": "20261205-1938",
-  "notes": "Alpine Horizon Background & Color Customizer: multi-ridge alpine mountain silhouette, softer horizon glow (no hard arc), and 6 selectable color worlds in Settings."
+  "version": "2.60.0",
+  "build": "20261205-1943",
+  "notes": "Fix instant live background color updates (inline CSS var + body gradient update + style.css cache-bust v3.3.0) with vivid distinct color worlds."
 }

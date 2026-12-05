@@ -658,16 +658,41 @@ function startApp() {
     });
   }
 
-  // Hintergrund-Farbwelt (Auto oder Custom Alpin-Farbthemes)
+  // Hintergrund-Farbwelt (Auto oder Custom Alpin-Farbthemes — sofortiges Live-Update via CSS-Vars & Attr)
+  const BG_THEMES = {
+    'alpine-navy': { top: '#0a224a', mid: '#164682', bot: '#081733', glow: 'rgba(56, 189, 248, 0.34)' },
+    'aurora':      { top: '#052e2b', mid: '#0d5c52', bot: '#041c24', glow: 'rgba(45, 212, 191, 0.36)' },
+    'alpenglow':   { top: '#2e123b', mid: '#63254f', bot: '#190b24', glow: 'rgba(244, 114, 182, 0.34)' },
+    'glacier':     { top: '#164268', mid: '#2973a6', bot: '#0d2842', glow: 'rgba(125, 211, 252, 0.36)' },
+    'obsidian':    { top: '#000000', mid: '#05070c', bot: '#000000', glow: 'rgba(148, 163, 184, 0.14)' }
+  };
   const applyBgTheme = (themeKey) => {
-    const valid = new Set(['auto', 'alpine-navy', 'aurora', 'alpenglow', 'glacier', 'obsidian']);
-    const chosen = valid.has(themeKey) ? themeKey : 'auto';
+    const chosen = (themeKey && BG_THEMES[themeKey]) ? themeKey : 'auto';
+    const rootStyle = document.documentElement.style;
+    const bodyStyle = document.body.style;
     if (chosen === 'auto') {
       document.documentElement.removeAttribute('data-bg-theme');
       document.body.removeAttribute('data-bg-theme');
+      ['--bg-gradient-top', '--bg-gradient-mid', '--bg-gradient-bottom', '--accent-glow'].forEach(p => {
+        rootStyle.removeProperty(p);
+        bodyStyle.removeProperty(p);
+      });
+      bodyStyle.removeProperty('backgroundImage');
+      bodyStyle.removeProperty('backgroundColor');
     } else {
+      const t = BG_THEMES[chosen];
       document.documentElement.setAttribute('data-bg-theme', chosen);
       document.body.setAttribute('data-bg-theme', chosen);
+      [rootStyle, bodyStyle].forEach(s => {
+        s.setProperty('--bg-gradient-top', t.top);
+        s.setProperty('--bg-gradient-mid', t.mid);
+        s.setProperty('--bg-gradient-bottom', t.bot);
+        s.setProperty('--accent-glow', t.glow);
+      });
+      bodyStyle.backgroundColor = t.bot;
+      bodyStyle.backgroundImage = `linear-gradient(180deg, ${t.top} 0%, ${t.mid} 50%, ${t.bot} 100%)`;
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', t.top);
     }
     try { localStorage.setItem('best_weather_bg_theme', chosen); } catch (_) {}
     document.querySelectorAll('#bg-theme-chips .bg-theme-chip').forEach(btn => {

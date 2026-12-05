@@ -223,42 +223,42 @@ body {
 /* Custom Background Color Worlds (überschreibt Wetter-Auto-Farben wenn gewählt) */
 :root[data-bg-theme="alpine-navy"],
 body[data-bg-theme="alpine-navy"] {
-  --bg-gradient-top: #07142b !important;
-  --bg-gradient-mid: #0d264d !important;
-  --bg-gradient-bottom: #061022 !important;
-  --accent-glow: rgba(56, 189, 248, 0.28) !important;
+  --bg-gradient-top: #0a224a !important;
+  --bg-gradient-mid: #164682 !important;
+  --bg-gradient-bottom: #081733 !important;
+  --accent-glow: rgba(56, 189, 248, 0.34) !important;
 }
 
 :root[data-bg-theme="aurora"],
 body[data-bg-theme="aurora"] {
-  --bg-gradient-top: #041b24 !important;
-  --bg-gradient-mid: #0a343b !important;
-  --bg-gradient-bottom: #05131c !important;
-  --accent-glow: rgba(45, 212, 191, 0.30) !important;
+  --bg-gradient-top: #052e2b !important;
+  --bg-gradient-mid: #0d5c52 !important;
+  --bg-gradient-bottom: #041c24 !important;
+  --accent-glow: rgba(45, 212, 191, 0.36) !important;
 }
 
 :root[data-bg-theme="alpenglow"],
 body[data-bg-theme="alpenglow"] {
-  --bg-gradient-top: #1c102d !important;
-  --bg-gradient-mid: #3a1c3f !important;
-  --bg-gradient-bottom: #120b1f !important;
-  --accent-glow: rgba(244, 114, 182, 0.28) !important;
+  --bg-gradient-top: #2e123b !important;
+  --bg-gradient-mid: #63254f !important;
+  --bg-gradient-bottom: #190b24 !important;
+  --accent-glow: rgba(244, 114, 182, 0.34) !important;
 }
 
 :root[data-bg-theme="glacier"],
 body[data-bg-theme="glacier"] {
-  --bg-gradient-top: #0f2942 !important;
-  --bg-gradient-mid: #1d4e73 !important;
-  --bg-gradient-bottom: #0b1d30 !important;
-  --accent-glow: rgba(125, 211, 252, 0.32) !important;
+  --bg-gradient-top: #164268 !important;
+  --bg-gradient-mid: #2973a6 !important;
+  --bg-gradient-bottom: #0d2842 !important;
+  --accent-glow: rgba(125, 211, 252, 0.36) !important;
 }
 
 :root[data-bg-theme="obsidian"],
 body[data-bg-theme="obsidian"] {
-  --bg-gradient-top: #080c14 !important;
-  --bg-gradient-mid: #0f1624 !important;
-  --bg-gradient-bottom: #020408 !important;
-  --accent-glow: rgba(148, 163, 184, 0.16) !important;
+  --bg-gradient-top: #000000 !important;
+  --bg-gradient-mid: #05070c !important;
+  --bg-gradient-bottom: #000000 !important;
+  --accent-glow: rgba(148, 163, 184, 0.14) !important;
 }
 
 /* ==========================================================================
