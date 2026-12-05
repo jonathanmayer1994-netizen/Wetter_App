@@ -1,5 +1,5 @@
 {
-  "version": "2.56.0",
-  "build": "20261205-1926",
-  "notes": "Settings Reorg & Mac 2-Column Control Center: logical 5-card grouping (Display & Assistants, Pollen & Allergy Hub, Favorites, Push & Schedule, System & Telemetry) mirroring Desktop Overview grid while keeping mobile 1-column + quick-nav."
+  "version": "2.57.0",
+  "build": "20261205-1927",
+  "notes": "Remove redundant recenter/alps/GPX action chips from Map Layer Drawer, leaving only Tag/Nacht-Licht."
 }
