@@ -18467,8 +18467,12 @@ body.glass-eco .beacon-wave {
   order: 5;
 }
 
-.expert-accordion-shell {
+#air-quality-card {
   order: 6;
+}
+
+.expert-accordion-shell {
+  order: 7;
 }
 
 #verification-dashboard-section {
@@ -18629,6 +18633,11 @@ body.glass-eco .beacon-wave {
     flex-direction: column;
     gap: 18px;
     min-width: 0;
+  }
+
+  .overview-col-right > *,
+  .overview-col-left > * {
+    order: 0;
   }
 
   /* Bento grid on left column: 2 columns */

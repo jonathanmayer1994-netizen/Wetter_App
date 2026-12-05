@@ -1,5 +1,5 @@
 {
-  "version": "2.65.0",
-  "build": "20261205-2108",
-  "notes": "Fix ugly clipped dark box behind Bento widgets by removing content-visibility:auto / contain:paint from .bento-grid, .forecast-10d-card, .alpine-tier-card, and .glass-card."
+  "version": "2.66.0",
+  "build": "20261205-2110",
+  "notes": "Fix CSS order of #air-quality-card so 10-day forecast stays right after 24h hourly on mobile and at the top of the right column on Mac."
 }
