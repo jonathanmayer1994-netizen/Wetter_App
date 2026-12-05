@@ -1,5 +1,5 @@
 {
-  "version": "2.64.0",
-  "build": "20261205-2104",
-  "notes": "Fix glass-eco reduced transparency fallback for .mobile-bottom-nav so the bottom bar becomes matte dark instead of transparent when Liquid Glass is reduced."
+  "version": "2.65.0",
+  "build": "20261205-2108",
+  "notes": "Fix ugly clipped dark box behind Bento widgets by removing content-visibility:auto / contain:paint from .bento-grid, .forecast-10d-card, .alpine-tier-card, and .glass-card."
 }

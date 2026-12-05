@@ -1131,7 +1131,7 @@ body[data-bg-theme="obsidian"] {
   position: relative;
   overflow: hidden;
   transition: background 0.25s ease, border-color 0.25s ease;
-  contain: layout paint style;
+  contain: layout style;
   transform: translateZ(0);
 }
 
@@ -18277,12 +18277,11 @@ body.glass-eco .beacon-wave {
   }
 }
 
-/* Scroll- & Layout-Performance für lange Karten unterhalb des Viewports */
+/* Scroll- & Layout-Performance ohne Schatten-Clipping (kein contain: paint / content-visibility: auto) */
 .forecast-10d-card,
 .bento-grid,
 .alpine-tier-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+  contain: layout style;
 }
 
 .modal-content,
