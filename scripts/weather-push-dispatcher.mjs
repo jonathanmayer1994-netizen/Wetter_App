@@ -255,6 +255,7 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       severeAlert: Boolean(rules.severeAlert ?? true),
       nowcastRainAlert: Boolean(rules.nowcastRainAlert ?? true),
       hailAlert: Boolean(rules.hailAlert ?? true),
+      hailThreshold: Math.max(50, Number(rules.hailThreshold) || 50),
       stormBoostAlert: Boolean(rules.stormBoostAlert ?? false),
       quietHoursStart: rules.quietHoursStart !== undefined ? Number(rules.quietHoursStart) : 22,
       quietHoursEnd: rules.quietHoursEnd !== undefined ? Number(rules.quietHoursEnd) : 6,
@@ -530,12 +531,20 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   // 2. REGEL: Multi-Parameter Hagel- & Blitz-Score (bevorzugt vor generischem Unwetter-Alert -> keine Doppel-Pushs)
   let hasHailAlert = false;
   if (rules.hailAlert) {
+    const m15Slots = buildMinutely15Slots(weather.minutely_15, nowMs, 120);
+    const m15MaxRain = m15Slots.length ? Math.max(0, ...m15Slots.map(s => s.mmH)) : 0;
+    const m15Codes = m15Slots.map(s => s.weatherCode || 0);
+    const firstConvSlot = m15Slots.find(s => s.weatherCode >= 95 || s.mmH >= 8);
+    const etaStr = firstConvSlot
+      ? (firstConvSlot.minuteOffset <= 5 ? ' (ab sofort)' : ` (in ca. ${firstConvSlot.minuteOffset} Min.)`)
+      : '';
+
     const nextCapes = (hourly.cape || []).slice(currentHour, currentHour + 3);
     const maxCape = Math.max(0, ...nextCapes.map(v => Number(v) || 0));
     const curFreeze = Number(hourly.freezing_level_height?.[currentHour]) || 2800;
     const nextGust = Math.max(Number(current.wind_gusts_10m) || 0, ...((hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
-    const nextRain = Math.max(Number(current.precipitation) || 0, ...((hourly.precipitation || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
-    const nextCodes = [current.weather_code, ...(hourly.weather_code || []).slice(currentHour, currentHour + 2)];
+    const nextRain = Math.max(Number(current.precipitation) || 0, m15MaxRain, ...((hourly.precipitation || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
+    const nextCodes = [current.weather_code, ...m15Codes, ...(hourly.weather_code || []).slice(currentHour, currentHour + 2)];
     const worstCode = nextCodes.some(c => c === 99) ? 99 : nextCodes.some(c => c === 96) ? 96 : nextCodes.some(c => c === 95) ? 95 : (current.weather_code || 0);
 
     const hailRisk = computeHailRiskScore({
@@ -546,18 +555,19 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
       rainRateMmH: nextRain
     });
 
+    const hailThreshold = Math.max(50, Number(rules.hailThreshold) || 50);
     const hailCooldown = 90 * 60 * 1000;
     const isHailCooldown = (nowMs - (deviceState.lastHailAlertAt || 0)) < hailCooldown;
     const escalated = hailRisk.score >= ((deviceState.lastHailScore || 0) + 20);
-    if (hailRisk.score >= 50 && (!timeInfo.isQuietHours || hailRisk.score >= 75) && (!isHailCooldown || escalated)) {
+    if (hailRisk.score >= hailThreshold && (!timeInfo.isQuietHours || hailRisk.score >= 75) && (!isHailCooldown || escalated)) {
       alerts.push({
         type: 'hail',
         isEmergency: hailRisk.score >= 75,
         title: `${hailRisk.emoji} ${hailRisk.label} (${hailRisk.score}/100)`,
-        body: `${locName}: ${hailRisk.factors.slice(0, 3).join(' • ')}. Bitte Fahrzeuge & Tour rechtzeitig schützen.`,
+        body: `${locName}${etaStr}: ${hailRisk.factors.slice(0, 3).join(' • ')}. Bitte Fahrzeuge & Tour rechtzeitig schützen.`,
         tag: `hail-${timeInfo.dateString}-${currentHour}`,
         requireInteraction: hailRisk.score >= 75,
-        data: { url: './', tab: 'tab-map', type: 'hail' }
+        data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'hail' }
       });
       deviceState.lastHailAlertAt = nowMs;
       deviceState.lastHailScore = hailRisk.score;
@@ -654,7 +664,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         title: `🌧️ Regen-Nowcast für ${locName}`,
         body: `${rainAnalysis.summary} — rechtzeitig Regenschutz mitnehmen.`,
         tag: `nowcast-rain-${timeInfo.dateString}-${currentHour}`,
-        data: { url: './', tab: 'tab-map', type: 'nowcast_rain' }
+        data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'nowcast_rain' }
       });
       deviceState.lastRainNowcastAt = nowMs;
     }
@@ -678,7 +688,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
           title: `🌿 Pollen-Hinweis für ${locName}`,
           body: `${top.name}: ${top.label} (${top.value} gr/m³)${pk}${pollenAn.cleanWindow ? ` • Ruhiger ${pollenAn.cleanWindow}` : ''}`,
           tag: `pollen-${timeInfo.dateString}`,
-          data: { url: './', tab: 'tab-map', type: 'pollen' }
+          data: { url: './', tab: 'tab-map', overlay: 'pollen', type: 'pollen' }
         });
         deviceState.lastPollenAlertAt = nowMs;
       }

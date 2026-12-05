@@ -2985,7 +2985,13 @@
                 <div class="notif-rule-icon">🧊</div>
                 <div class="notif-rule-info">
                   <div class="notif-rule-title">Hagel- &amp; Blitz-Score-Alarm</div>
-                  <div class="notif-rule-desc">Warnt bei kritischer Kombination aus CAPE, 0°C-Grenze &amp; Starkniederschlag (Score ≥ 50)</div>
+                  <div class="notif-rule-desc">
+                    Warnt bei kritischer Kombination aus CAPE, 0°C-Grenze &amp; 15-Min.-Starkniederschlag
+                    <select id="notif-rule-hail-val" class="notif-inline-select" aria-label="Hagel-Score-Schwellwert">
+                      <option value="50" selected>Ab 50/100 (Verdacht)</option>
+                      <option value="75">Ab 75/100 (Akut)</option>
+                    </select>
+                  </div>
                 </div>
                 <label class="ios-switch">
                   <input type="checkbox" id="notif-rule-hail" checked>

@@ -84,6 +84,7 @@ const DEFAULT_CONFIG = {
   severeAlert: true,
   nowcastRainAlert: true,
   hailAlert: true,
+  hailThreshold: 50,
   stormBoostAlert: false,
   pollenAlert: false,
   pollenThreshold: 2,
@@ -798,6 +799,7 @@ export function buildDeviceSyncPayload() {
       severeAlert: Boolean(currentConfig.severeAlert),
       nowcastRainAlert: Boolean(currentConfig.nowcastRainAlert ?? true),
       hailAlert: Boolean(currentConfig.hailAlert ?? true),
+      hailThreshold: Number(currentConfig.hailThreshold) || 50,
       stormBoostAlert: Boolean(currentConfig.stormBoostAlert ?? false),
       pollenAlert: Boolean(currentConfig.pollenAlert ?? false),
       pollenThreshold: Number(currentConfig.pollenThreshold) || 2,
@@ -1321,11 +1323,13 @@ function populateNotificationFormFromState() {
   if (elSevere) elSevere.checked = Boolean(currentConfig.severeAlert);
   const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
   const elHail = document.getElementById('notif-rule-hail');
+  const elHailVal = document.getElementById('notif-rule-hail-val');
   const elStormBoost = document.getElementById('notif-rule-storm-boost');
   const elPollen = document.getElementById('notif-rule-pollen');
   const elPollenVal = document.getElementById('notif-rule-pollen-val');
   if (elNowcastRain) elNowcastRain.checked = Boolean(currentConfig.nowcastRainAlert ?? true);
   if (elHail) elHail.checked = Boolean(currentConfig.hailAlert ?? true);
+  if (elHailVal) elHailVal.value = String(currentConfig.hailThreshold || 50);
   if (elStormBoost) elStormBoost.checked = Boolean(currentConfig.stormBoostAlert ?? false);
   if (elPollen) elPollen.checked = Boolean(currentConfig.pollenAlert ?? false);
   if (elPollenVal) elPollenVal.value = String(currentConfig.pollenThreshold || 2);
@@ -1366,6 +1370,7 @@ function getFormSnapshot() {
     severeAlert: elSevere ? Boolean(elSevere.checked) : Boolean(currentConfig.severeAlert),
     nowcastRainAlert: document.getElementById('notif-rule-nowcast-rain') ? Boolean(document.getElementById('notif-rule-nowcast-rain').checked) : Boolean(currentConfig.nowcastRainAlert ?? true),
     hailAlert: document.getElementById('notif-rule-hail') ? Boolean(document.getElementById('notif-rule-hail').checked) : Boolean(currentConfig.hailAlert ?? true),
+    hailThreshold: document.getElementById('notif-rule-hail-val') ? (parseInt(document.getElementById('notif-rule-hail-val').value, 10) || 50) : (currentConfig.hailThreshold || 50),
     stormBoostAlert: document.getElementById('notif-rule-storm-boost') ? Boolean(document.getElementById('notif-rule-storm-boost').checked) : Boolean(currentConfig.stormBoostAlert ?? false),
     pollenAlert: document.getElementById('notif-rule-pollen') ? Boolean(document.getElementById('notif-rule-pollen').checked) : Boolean(currentConfig.pollenAlert ?? false),
     pollenThreshold: document.getElementById('notif-rule-pollen-val') ? (parseInt(document.getElementById('notif-rule-pollen-val').value, 10) || 2) : (currentConfig.pollenThreshold || 2),
@@ -1606,11 +1611,13 @@ function readFormValues() {
   if (elSevere) currentConfig.severeAlert = elSevere.checked;
   const elNowcastRain = document.getElementById('notif-rule-nowcast-rain');
   const elHail = document.getElementById('notif-rule-hail');
+  const elHailVal = document.getElementById('notif-rule-hail-val');
   const elStormBoost = document.getElementById('notif-rule-storm-boost');
   const elPollen = document.getElementById('notif-rule-pollen');
   const elPollenVal = document.getElementById('notif-rule-pollen-val');
   if (elNowcastRain) currentConfig.nowcastRainAlert = elNowcastRain.checked;
   if (elHail) currentConfig.hailAlert = elHail.checked;
+  if (elHailVal) currentConfig.hailThreshold = parseInt(elHailVal.value, 10) || 50;
   if (elStormBoost) currentConfig.stormBoostAlert = elStormBoost.checked;
   if (elPollen) currentConfig.pollenAlert = elPollen.checked;
   if (elPollenVal) currentConfig.pollenThreshold = parseInt(elPollenVal.value, 10) || 2;
@@ -1972,7 +1979,7 @@ export function initNotifications() {
   const formFieldIds = [
     'notif-rule-wind', 'notif-rule-wind-val',
     'notif-rule-frost', 'notif-rule-briefing', 'notif-rule-briefing-time',
-    'notif-rule-severe', 'notif-rule-nowcast-rain', 'notif-rule-hail', 'notif-rule-storm-boost',
+    'notif-rule-severe', 'notif-rule-nowcast-rain', 'notif-rule-hail', 'notif-rule-hail-val', 'notif-rule-storm-boost',
     'notif-rule-pollen', 'notif-rule-pollen-val',
     'notif-gitlab-host', 'notif-gitlab-client-id', 'notif-gitlab-project', 'notif-gitlab-token'
   ];
@@ -2019,23 +2026,40 @@ export function initNotifications() {
     });
   }
 
+  const applyNotificationDeepLink = (tab, overlay, notifId) => {
+    if (tab === 'tab-map' && typeof window.switchTab === 'function') {
+      window.switchTab('tab-map');
+      if (overlay && (overlay !== 'pollen' || state.pollenEnabled !== false)) {
+        setTimeout(() => {
+          const ovBtn = document.querySelector(`.map-overlay-btn[data-overlay="${overlay}"]`);
+          if (ovBtn && ovBtn.style.display !== 'none') ovBtn.click();
+        }, 250);
+      }
+    } else {
+      openNotificationModal('feed');
+    }
+    if (notifId) {
+      _activeHighlightNotifId = notifId;
+      markNotificationAsRead(notifId).then(() => renderNotificationFeed(notifId)).catch(() => {});
+    }
+  };
+
   // Deep-Link Prüfung auf ?openNotif=1 (z. B. nach Klick auf ein iOS Push-Banner)
   try {
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.has('openNotif')) {
       const targetNotifId = urlParams.get('notifId');
+      const targetTab = urlParams.get('tab') || '';
+      const targetOverlay = urlParams.get('overlay') || '';
       urlParams.delete('openNotif');
       urlParams.delete('notifId');
+      urlParams.delete('tab');
+      urlParams.delete('overlay');
       const newQuery = urlParams.toString();
       const newUrl = window.location.pathname + (newQuery ? '?' + newQuery : '') + window.location.hash;
       window.history.replaceState({}, '', newUrl);
-      setTimeout(async () => {
-        openNotificationModal('feed');
-        if (targetNotifId) {
-          _activeHighlightNotifId = targetNotifId;
-          await markNotificationAsRead(targetNotifId);
-          await renderNotificationFeed(targetNotifId);
-        }
+      setTimeout(() => {
+        applyNotificationDeepLink(targetTab, targetOverlay, targetNotifId);
       }, 350);
     }
   } catch (_) {}
@@ -2044,12 +2068,9 @@ export function initNotifications() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', async (event) => {
       if (event.data?.type === 'NOTIFICATION_OPENED') {
-        openNotificationModal('feed');
-        if (event.data.notifId) {
-          _activeHighlightNotifId = event.data.notifId;
-          await markNotificationAsRead(event.data.notifId);
-          await renderNotificationFeed(event.data.notifId);
-        }
+        const targetTab = event.data.tab || event.data.data?.tab || '';
+        const targetOverlay = event.data.data?.overlay || '';
+        applyNotificationDeepLink(targetTab, targetOverlay, event.data.notifId);
       }
     });
   }

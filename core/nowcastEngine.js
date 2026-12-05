@@ -174,7 +174,8 @@ export function buildMinutely15Slots(minutely15, nowMs = Date.now(), maxMin = 90
     if (diffMin >= -10 && diffMin <= maxMin) {
       slots.push({
         minuteOffset: Math.max(0, diffMin),
-        mmH: (Number(minutely15.precipitation[i]) || 0) * 4
+        mmH: (Number(minutely15.precipitation[i]) || 0) * 4,
+        weatherCode: Number(minutely15.weather_code?.[i]) || 0
       });
     }
   }

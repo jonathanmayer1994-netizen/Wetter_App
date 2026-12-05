@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.48.0';
-const CACHE_NAME = `best-weather-v2.48.0-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.49.0';
+const CACHE_NAME = `best-weather-v2.49.0-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const MAX_STATIC_TILES = 800;
@@ -872,7 +872,8 @@ self.addEventListener('notificationclick', (event) => {
       }
       // Wenn noch kein Fenster offen ist, Standalone-PWA mit Deep-Link Query Param öffnen
       if (clients.openWindow) {
-        const fullUrl = `${targetUrl}?openNotif=1${notifId ? `&notifId=${encodeURIComponent(notifId)}` : ''}`;
+        const overlayParam = notifData.overlay ? `&overlay=${encodeURIComponent(notifData.overlay)}` : '';
+        const fullUrl = `${targetUrl}?openNotif=1&tab=${encodeURIComponent(targetTab)}${overlayParam}${notifId ? `&notifId=${encodeURIComponent(notifId)}` : ''}`;
         return clients.openWindow(fullUrl);
       }
     })
