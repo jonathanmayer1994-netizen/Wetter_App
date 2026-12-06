@@ -12,6 +12,75 @@ let updaterInitialized = false;
 let activeCheckPromise = null;
 let lastCheckAt = 0;
 let reloadScheduled = false;
+let userRequestedReload = false;
+
+function isDeepLinkOpen() {
+  try {
+    return typeof window !== 'undefined' && window.location.search.includes('openNotif=1');
+  } catch (_) {
+    return false;
+  }
+}
+
+function showUpdateAvailableBanner(token = '') {
+  if (typeof document === 'undefined' || !document.body) return;
+  let toast = document.getElementById('app-update-toast');
+  if (toast) return;
+
+  toast = document.createElement('div');
+  toast.id = 'app-update-toast';
+  toast.setAttribute('role', 'status');
+  toast.style.cssText = [
+    'position:fixed',
+    'left:50%',
+    'bottom:calc(86px + env(safe-area-inset-bottom, 0px))',
+    'transform:translate3d(-50%, 0, 0)',
+    'z-index:9990',
+    'display:inline-flex',
+    'align-items:center',
+    'gap:10px',
+    'padding:8px 14px',
+    'border-radius:999px',
+    'background:rgba(15, 23, 42, 0.92)',
+    'border:1px solid rgba(56, 189, 248, 0.45)',
+    'box-shadow:0 8px 24px rgba(0,0,0,0.4)',
+    'color:#f8fafc',
+    'font-size:12px',
+    'font-weight:700',
+    'cursor:pointer',
+    'white-space:nowrap'
+  ].join(';');
+
+  const label = document.createElement('span');
+  label.textContent = '🔄 Neue Version · Tippen zum Aktualisieren';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '✕';
+  closeBtn.setAttribute('aria-label', 'Hinweis schließen');
+  closeBtn.style.cssText = 'background:none;border:none;color:rgba(255,255,255,0.65);font-size:13px;cursor:pointer;padding:0 2px;';
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toast.remove();
+  });
+
+  toast.appendChild(label);
+  toast.appendChild(closeBtn);
+  toast.addEventListener('click', async () => {
+    userRequestedReload = true;
+    label.textContent = '⏳ Aktualisiere...';
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('./').catch(() => null);
+      if (reg?.waiting) {
+        try { reg.waiting.postMessage({ type: 'SKIP_WAITING', token }); } catch (_) {}
+        setTimeout(() => triggerHardReload('user-banner-fallback'), 400);
+        return;
+      }
+    }
+    triggerHardReload('user-banner');
+  });
+
+  document.body.appendChild(toast);
+}
 
 function hashShort(str) {
   let h = 2166136261;
@@ -56,7 +125,7 @@ async function clearNonTileCaches() {
   } catch (_) {}
 }
 
-async function registerAndActivateSw(token) {
+async function registerAndActivateSw(token, { activateImmediately = false } = {}) {
   if (!('serviceWorker' in navigator)) return null;
   const swUrl = token ? `./sw.js?v=${encodeURIComponent(token)}` : './sw.js';
   try {
@@ -65,17 +134,13 @@ async function registerAndActivateSw(token) {
       updateViaCache: 'none'
     });
 
-    if (reg.waiting) {
+    if (activateImmediately && reg.waiting) {
       try { reg.waiting.postMessage({ type: 'SKIP_WAITING', token }); } catch (_) {}
-    }
-
-    if (navigator.serviceWorker.controller && token) {
-      try { navigator.serviceWorker.controller.postMessage({ type: 'FORCE_REVALIDATE', token }); } catch (_) {}
     }
 
     await reg.update().catch(() => {});
 
-    if (reg.installing) {
+    if (activateImmediately && reg.installing) {
       await new Promise((resolve) => {
         const sw = reg.installing;
         const done = setTimeout(resolve, 1800);
@@ -166,22 +231,26 @@ export async function checkForAppUpdate({ reason = 'auto' } = {}) {
 
       if (originInfo.sig !== prevSig) {
         try { localStorage.setItem(STORAGE_SIG_KEY, originInfo.sig); } catch (_) {}
-        // Nur Caches bereinigen, wenn version.json sauber vom Server gelesen werden konnte (Offline-Schutz)
-        if (originInfo.hasVersionFile) {
+        const isExplicitPtr = reason === 'ptr' && !isDeepLinkOpen();
+        if (originInfo.hasVersionFile && isExplicitPtr) {
           await clearNonTileCaches();
         }
-        await registerAndActivateSw(originInfo.token);
-        const reloaded = triggerHardReload(reason);
-        return { updated: true, reloaded, token: originInfo.token };
+        await registerAndActivateSw(originInfo.token, { activateImmediately: isExplicitPtr });
+        if (isExplicitPtr) {
+          userRequestedReload = true;
+          const reloaded = triggerHardReload(reason);
+          return { updated: true, reloaded, token: originInfo.token };
+        }
+        if (!isDeepLinkOpen()) {
+          showUpdateAvailableBanner(originInfo.token);
+        }
+        return { updated: true, reloaded: false, deferred: true, token: originInfo.token };
       }
 
-      // Signatur unverändert -> normalen SW trotzdem im Hintergrund aktuell halten
+      // Signatur unverändert -> normalen SW trotzdem im Hintergrund aktuell halten (ohne aktiven Tab zu kapern)
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration('./').catch(() => null);
         if (reg) {
-          if (reg.waiting) {
-            try { reg.waiting.postMessage({ type: 'SKIP_WAITING', token: originInfo.token }); } catch (_) {}
-          }
           reg.update().catch(() => {});
         }
       }
@@ -201,7 +270,7 @@ export function initAppUpdater() {
   if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController) return;
+      if (!hadController || !userRequestedReload) return;
       triggerHardReload('sw-controllerchange');
     });
 

@@ -326,20 +326,17 @@ export function renderOverviewTab() {
   const code = WMO_CODES[cur.weather_code] || WMO_CODES[0];
   const theme = isDay ? code.theme : code.themeNight;
 
-  const isMapFullscreen = document.body.classList.contains('mobile-map-fullscreen-active');
-  const isModalOpen = document.body.classList.contains('modal-open');
-  const rootClasses = Array.from(document.documentElement.classList).filter(c => c.startsWith('weather-'));
-  rootClasses.forEach(c => document.documentElement.classList.remove(c));
-  document.documentElement.classList.add(`weather-${theme}`);
-
-  const weatherClasses = Array.from(document.body.classList).filter(c => c.startsWith('weather-'));
-  weatherClasses.forEach(c => document.body.classList.remove(c));
-  document.body.classList.add(`weather-${theme}`);
-  if (isMapFullscreen) {
-    document.body.classList.add('mobile-map-fullscreen-active');
+  const targetThemeClass = `weather-${theme}`;
+  if (!document.documentElement.classList.contains(targetThemeClass)) {
+    const rootClasses = Array.from(document.documentElement.classList).filter(c => c.startsWith('weather-'));
+    rootClasses.forEach(c => document.documentElement.classList.remove(c));
+    document.documentElement.classList.add(targetThemeClass);
   }
-  if (isModalOpen) {
-    document.body.classList.add('modal-open');
+
+  if (!document.body.classList.contains(targetThemeClass)) {
+    const weatherClasses = Array.from(document.body.classList).filter(c => c.startsWith('weather-'));
+    weatherClasses.forEach(c => document.body.classList.remove(c));
+    document.body.classList.add(targetThemeClass);
   }
   if (state.canvasEngine) state.canvasEngine.setMode(theme, isDay);
 

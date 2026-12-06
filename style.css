@@ -10338,29 +10338,29 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 /* PULL-DOWN-TO-REFRESH COMPONENT (IN-FLOW APPLE LIQUID GLASS PILL) */
 .ptr-indicator {
-  position: relative;
-  width: 100%;
-  height: 0;
-  max-height: 92px;
-  margin: 0 0 calc(-1 * var(--app-layout-gap, 20px)) 0;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  width: auto;
+  max-width: calc(100vw - 32px);
+  margin: 0;
   padding: 0;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  z-index: 90;
+  z-index: 9998;
   background: transparent;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  transition: height 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  transform: translate3d(-50%, -64px, 0);
+  will-change: transform, opacity;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .ptr-indicator.ptr-active {
-  padding-bottom: 6px;
+  padding-bottom: 0;
 }
 
 .ptr-indicator.ptr-ready .ptr-arrow {
@@ -10377,12 +10377,9 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   gap: 9px;
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(12px) saturate(115%);
-  -webkit-backdrop-filter: blur(12px) saturate(115%);
+  background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transform-origin: center bottom;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .ptr-arrow {

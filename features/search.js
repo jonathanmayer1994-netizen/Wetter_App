@@ -440,8 +440,8 @@ export async function triggerExactGps(options = {}) {
 
       const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
       const canReuseCachedGps = isStartup && cachedGps &&
-        Math.abs((cachedGps.lat || 0) - lat) < 0.005 &&
-        Math.abs((cachedGps.lon || 0) - lon) < 0.005 &&
+        Math.abs((cachedGps.lat || 0) - lat) < 0.015 &&
+        Math.abs((cachedGps.lon || 0) - lon) < 0.015 &&
         Number.isFinite(cachedGps.elevation);
 
       let gpsElev = canReuseCachedGps ? cachedGps.elevation : await fetchElevationPoint(lat, lon);
@@ -477,8 +477,8 @@ export async function triggerExactGps(options = {}) {
       // Falls beim Start bereits fast identische Koordinaten geladen sind, nur Objekt aktualisieren
       const isAlreadyLoaded = isStartup && state.weatherData &&
         state.currentLocation &&
-        Math.abs(state.currentLocation.lat - lat) < 0.005 &&
-        Math.abs(state.currentLocation.lon - lon) < 0.005;
+        Math.abs(state.currentLocation.lat - lat) < 0.015 &&
+        Math.abs(state.currentLocation.lon - lon) < 0.015;
 
       if (!isAlreadyLoaded) {
         selectExactLocation(locObj, { addToRecents: false });

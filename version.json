@@ -1,5 +1,5 @@
 {
-  "version": "2.66.7",
-  "build": "20261205-2135",
-  "notes": "Hide header bell button (#notif-settings-btn) and feed shortcut when push notifications are disabled."
+  "version": "2.67.0",
+  "build": "20261206-1148",
+  "notes": "Fix iPhone pull-to-refresh Dynamic Island clipping & reflow stutter (GPU overlay), stop auto-reloads on boot/notification open, and defer secondary tab init."
 }

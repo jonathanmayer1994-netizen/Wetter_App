@@ -26,6 +26,7 @@ let lastNonTopScrollAt = 0;
 let isRefreshing = false;
 let activePaneEl = null;
 let initialized = false;
+let lastPullPhase = 'idle';
 
 const THRESHOLD = 48;
 const MAX_PULL_PX = 80;
@@ -158,26 +159,33 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       clearTimeout(collapseTimer);
       collapseTimer = null;
     }
+    lastPullPhase = 'idle';
+    document.body.classList.add('is-scrolling');
     indicator.classList.add('ptr-active');
     indicator.style.transition = 'none';
   }
 
   function updatePullUI(rawDeltaY) {
     const pullDist = Math.min(Math.pow(Math.max(rawDeltaY, 1), 0.78) * 1.38, MAX_PULL_PX);
-    indicator.style.height = `${Math.round(pullDist)}px`;
-    indicator.style.opacity = `${Math.min(pullDist / 20, 1)}`;
+    const yOffset = Math.round(-44 + (pullDist / MAX_PULL_PX) * 52);
+    indicator.style.transform = `translate3d(-50%, ${yOffset}px, 0)`;
+    indicator.style.opacity = `${Math.min(pullDist / 22, 1)}`;
     indicator.dataset.pullDist = String(Math.round(pullDist));
 
-    const pane = activePaneEl || getActiveTabPane();
-    const contextLabel = getContextLabel(pane);
-    if (pullDist >= THRESHOLD) {
-      indicator.classList.add('ptr-ready');
-      if (arrow) arrow.style.transform = 'rotate(180deg)';
-      if (text) text.innerText = `Loslassen zum Aktualisieren (${contextLabel})`;
-    } else {
-      indicator.classList.remove('ptr-ready');
-      if (arrow) arrow.style.transform = 'rotate(0deg)';
-      if (text) text.innerText = `Nach unten ziehen (${contextLabel})...`;
+    const nextPhase = pullDist >= THRESHOLD ? 'ready' : 'pull';
+    if (nextPhase !== lastPullPhase) {
+      lastPullPhase = nextPhase;
+      const pane = activePaneEl || getActiveTabPane();
+      const contextLabel = getContextLabel(pane);
+      if (nextPhase === 'ready') {
+        indicator.classList.add('ptr-ready');
+        if (arrow) arrow.style.transform = 'rotate(180deg)';
+        if (text) text.innerText = `Loslassen zum Aktualisieren (${contextLabel})`;
+      } else {
+        indicator.classList.remove('ptr-ready');
+        if (arrow) arrow.style.transform = 'rotate(0deg)';
+        if (text) text.innerText = `Nach unten ziehen (${contextLabel})...`;
+      }
     }
     return pullDist;
   }
@@ -186,9 +194,11 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     activePaneEl = null;
     wheelPulling = false;
     wheelAccum = 0;
+    lastPullPhase = 'idle';
+    document.body.classList.remove('is-scrolling');
     if (collapseTimer) clearTimeout(collapseTimer);
-    indicator.style.transition = 'height 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
-    indicator.style.height = '0px';
+    indicator.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
+    indicator.style.transform = 'translate3d(-50%, -64px, 0)';
     indicator.style.opacity = '0';
     collapseTimer = setTimeout(() => {
       collapseTimer = null;
@@ -200,10 +210,12 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
 
   async function executeRefresh() {
     isRefreshing = true;
+    lastPullPhase = 'refreshing';
+    document.body.classList.remove('is-scrolling');
     const contextLabel = getContextLabel(activePaneEl || getActiveTabPane());
-    indicator.style.transition = 'height 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
+    indicator.style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
     indicator.classList.add('ptr-active', 'is-refreshing');
-    indicator.style.height = '54px';
+    indicator.style.transform = 'translate3d(-50%, 6px, 0)';
     indicator.style.opacity = '1';
     if (text) text.innerText = `Aktualisiere ${contextLabel}...`;
 
@@ -352,7 +364,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       if (diffY > 0) {
         updatePullUI(diffY);
       } else {
-        indicator.style.height = '0px';
+        indicator.style.transform = 'translate3d(-50%, -64px, 0)';
         indicator.style.opacity = '0';
         indicator.dataset.pullDist = '0';
       }

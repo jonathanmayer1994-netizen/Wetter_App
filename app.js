@@ -865,8 +865,15 @@ function startApp() {
   setupMeteogramControls();
   setupGPXInspector();
   setupWebcamModal();
-  try { setupSportsTab(); } catch (e) { console.warn('Sports Tab Setup skipped:', e); }
-  try { initLeafletMap(); } catch (e) { console.warn('Leaflet Map Init skipped (offline):', e); }
+  const deferSecondaryInit = () => {
+    try { setupSportsTab(); } catch (e) { console.warn('Sports Tab Setup skipped:', e); }
+    try { initLeafletMap(); } catch (e) { console.warn('Leaflet Map Init skipped (offline):', e); }
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(deferSecondaryInit, { timeout: 300 });
+  } else {
+    setTimeout(deferSecondaryInit, 60);
+  }
   setupSourcesQuickNav();
   setupExpertModeToggle();
   initBentoSheets();

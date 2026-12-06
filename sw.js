@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.66.7';
-const CACHE_NAME = `best-weather-v2.66.7-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.67.0';
+const CACHE_NAME = `best-weather-v2.67.0-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const MAX_STATIC_TILES = 800;
@@ -327,11 +327,9 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// 1. Install Event: Precache All Essential Assets bypassing CDN max-age=600
+// 1. Install Event: Precache All Essential Assets silently without hijacking active clients
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    precacheFreshAssets().then(() => self.skipWaiting())
-  );
+  event.waitUntil(precacheFreshAssets());
 });
 
 // 2. Activate Event: Clean Out Deprecated Caches, Claim Clients & Warm Remaining Cache
