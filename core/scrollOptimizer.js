@@ -43,5 +43,22 @@ export function initScrollOptimizer() {
     appLayout.addEventListener('scroll', onScrollStart, { passive: true });
     appLayout.addEventListener('touchmove', onScrollStart, { passive: true });
   }
+
+  // App-natives Touch-Verhalten auf iOS/macOS: keine Textmarkierung beim Halten/Scrubben (außer Inputs & Kopierfelder)
+  document.addEventListener('selectstart', (e) => {
+    const t = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (t && t.closest('input, textarea, select, [contenteditable="true"], .allow-text-select, .nrr-code')) {
+      return;
+    }
+    e.preventDefault();
+  });
+
+  // Unterdrückt langes Halten -> Kontextmenü auf interaktiven Diagrammen beim Detail-Scrubbing
+  document.addEventListener('contextmenu', (e) => {
+    const t = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (t && t.closest('.day-chart-svg-wrap, #ensemble-meteogram-svg, #ensemble-meteogram-canvas, #altitude-chart-container, #sports-elevation-chart')) {
+      e.preventDefault();
+    }
+  });
 }
 

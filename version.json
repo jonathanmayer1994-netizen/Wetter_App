@@ -1,5 +1,5 @@
 {
-  "version": "2.67.0",
-  "build": "20261206-1148",
-  "notes": "Fix iPhone pull-to-refresh Dynamic Island clipping & reflow stutter (GPU overlay), stop auto-reloads on boot/notification open, and defer secondary tab init."
+  "version": "2.67.1",
+  "build": "20261206-1152",
+  "notes": "Disable app-wide iOS text selection and touch callout (while preserving inputs/copyable codes) and block selectstart/contextmenu during chart scrubbing."
 }
