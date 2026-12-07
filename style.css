@@ -5940,6 +5940,9 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
@@ -6026,9 +6029,10 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .vcc-header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   border-bottom: 1px solid rgba(48, 209, 88, 0.22);
   padding-bottom: 6px;
 }
@@ -6069,6 +6073,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .vcc-body {
@@ -6261,15 +6267,31 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 @media (max-width: 480px) {
   .vcb-buttons-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .vcb-btn {
-    padding: 8px 3px;
-    font-size: 10px;
-    gap: 3px;
+    flex: 1 1 auto;
+    padding: 7px 9px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .vcb-btn.is-selected {
+    transform: none;
+  }
+
+  .vcc-body {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .vcc-icon-pill {
+    font-size: 18px;
+    padding: 6px 8px;
+    border-radius: 8px;
   }
 
   .vcc-footer-row {

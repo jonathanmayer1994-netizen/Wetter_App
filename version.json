@@ -1,5 +1,5 @@
 {
-  "version": "2.67.1",
-  "build": "20261206-1152",
-  "notes": "Disable app-wide iOS text selection and touch callout (while preserving inputs/copyable codes) and block selectstart/contextmenu during chart scrubbing."
+  "version": "2.67.2",
+  "build": "20261207-1940",
+  "notes": "Fix 1-Tap Weather Feedback chips & confirmation card wrapping/overflow on iPhone (<= 480px)."
 }
