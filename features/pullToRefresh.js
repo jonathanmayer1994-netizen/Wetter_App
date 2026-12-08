@@ -134,6 +134,8 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     if (hasOpenModalOrOverlay()) return false;
 
     if (target && target.nodeType === 1 && target.closest(
+      '#search-results-dropdown, .search-dropdown, .spotlight-results, ' +
+      '.modal-card, .bento-sheet-card, .mld-body, ' +
       '#map-container, .leaflet-container, .leaflet-control, #sports-map, ' +
       '.range-slider, .track-slider, #route-scrubber, ' +
       '.interactive-chart, .day-chart-svg-wrap, #ensemble-meteogram-svg, #ensemble-meteogram-canvas, ' +

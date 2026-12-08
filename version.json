@@ -1,5 +1,5 @@
 {
-  "version": "2.67.2",
-  "build": "20261207-1940",
-  "notes": "Fix 1-Tap Weather Feedback chips & confirmation card wrapping/overflow on iPhone (<= 480px)."
+  "version": "2.67.3",
+  "build": "20261208-1808",
+  "notes": "Show subtle postal codes (PLZ) in search, Spotlight, recents, and favorites; isolate search & overlay scrolling on iPhone."
 }

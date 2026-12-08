@@ -15,6 +15,68 @@ let onLoadLocationCallback = null;
 let onRenderOverviewCallback = null;
 let onRenderAdaptiveTab2Callback = null;
 
+export async function resolvePostcodeForLocation(lat, lon) {
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return '';
+  try {
+    const data = await resilientFetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${Number(lat).toFixed(3)}&longitude=${Number(lon).toFixed(3)}&localityLanguage=de`,
+      { ttlMs: 30 * 24 * 60 * 60 * 1000, persist: true }
+    );
+    return data && data.postcode ? String(data.postcode).trim() : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function isSameLocation(a, b) {
+  if (!a || !b) return false;
+  const aLat = Number(a.lat ?? a.latitude);
+  const aLon = Number(a.lon ?? a.longitude);
+  const bLat = Number(b.lat ?? b.latitude);
+  const bLon = Number(b.lon ?? b.longitude);
+  if (Number.isFinite(aLat) && Number.isFinite(aLon) && Number.isFinite(bLat) && Number.isFinite(bLon)) {
+    return Math.abs(aLat - bLat) < 0.02 && Math.abs(aLon - bLon) < 0.02;
+  }
+  return Boolean(a.name && b.name && a.name.toLowerCase() === b.name.toLowerCase());
+}
+
+function buildSearchRegionSubtitle(item) {
+  const nameLower = String(item?.name || '').toLowerCase();
+  const localArea = [item.admin4, item.admin3, item.admin2].find(
+    v => v && String(v).trim().toLowerCase() !== nameLower
+  );
+  const adminPart = [item.admin1, item.country].filter(Boolean).join(', ');
+  if (localArea && adminPart) return `${localArea} · ${adminPart}`;
+  return adminPart || localArea || '';
+}
+
+function syncSearchDropdownMaxHeight(dropdown) {
+  if (!dropdown) return;
+  if (typeof window === 'undefined' || window.innerWidth > 768) {
+    dropdown.style.maxHeight = '';
+    return;
+  }
+  const vvHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const rect = dropdown.getBoundingClientRect();
+  if (rect.top > 0) {
+    const avail = Math.max(180, Math.floor(vvHeight - rect.top - 14));
+    dropdown.style.maxHeight = `${avail}px`;
+  }
+}
+
+function setSearchDropdownOpen(dropdown, isOpen) {
+  if (!dropdown) return;
+  dropdown.style.display = isOpen ? 'block' : 'none';
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('search-dropdown-open', Boolean(isOpen));
+  }
+  if (isOpen) {
+    requestAnimationFrame(() => syncSearchDropdownMaxHeight(dropdown));
+  } else {
+    dropdown.style.maxHeight = '';
+  }
+}
+
 async function fetchElevationPoint(lat, lon) {
   try {
     const elData = await resilientFetch(
@@ -72,14 +134,16 @@ export function addSpotlightRecent(loc) {
   try {
     let list = getSpotlightRecents();
     if (!Array.isArray(list)) list = [];
-    list = list.filter(item => item.name.toLowerCase() !== loc.name.toLowerCase());
+    list = list.filter(item => !isSameLocation(item, loc));
     list.unshift({
       name: loc.name,
       lat: loc.lat,
       lon: loc.lon,
       elevation: loc.elevation,
       isMountain: !!loc.isMountain,
-      country: loc.country || ''
+      country: loc.country || '',
+      postcode: loc.postcode || '',
+      regionLabel: loc.regionLabel || ''
     });
     AlpineStorage.safeSetItem('alpine_recent_searches', list.slice(0, 5));
   } catch (e) {}
@@ -98,6 +162,7 @@ export function renderSpotlightRecentsUI() {
     <button type="button" class="recent-chip" data-recent="${escapeHtml(r.name)}">
       <span>${r.isMountain ? '🏔️' : '🏙️'}</span>
       <span>${escapeHtml(r.name)}</span>
+      ${r.postcode ? `<span class="dd-postcode">${escapeHtml(r.postcode)}</span>` : ''}
       <span style="opacity:0.65; font-size:10px;">${r.elevation.toLocaleString('de-DE')}m</span>
     </button>
   `).join('');
@@ -141,9 +206,10 @@ export function renderSearchRecentsAndPresetsDropdown() {
     `;
     favs.forEach((f, idx) => {
       const eleTxt = Number.isFinite(Number(f.elevation)) ? `${Math.round(Number(f.elevation))}m` : '';
+      const plzTxt = f.postcode ? ` · ${escapeHtml(f.postcode)}` : '';
       html += `
         <button type="button" class="recent-preset-chip search-fav-chip" data-fav-idx="${idx}">
-          ${f.isMountain ? '🏔️' : '🏙️'} ${escapeHtml(f.name)} ${eleTxt ? `<span style="opacity:0.65; font-size:10px;">${eleTxt}</span>` : ''}
+          ${f.isMountain ? '🏔️' : '🏙️'} ${escapeHtml(f.name)}${plzTxt} ${eleTxt ? `<span style="opacity:0.65; font-size:10px;">${eleTxt}</span>` : ''}
         </button>
       `;
     });
@@ -160,13 +226,14 @@ export function renderSearchRecentsAndPresetsDropdown() {
     `;
     recents.forEach((item, idx) => {
       const icon = item.isMountain ? '🏔️' : '🏙️';
+      const subText = item.regionLabel || item.country || (item.isMountain ? 'Berg / Gipfel' : 'Ort');
       html += `
         <div class="dropdown-item recent-search-item" data-idx="${idx}">
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
             <span style="font-size:16px;">${icon}</span>
-            <div>
-              <div class="dropdown-city">${escapeHtml(item.name)}</div>
-              <div class="dropdown-region">${escapeHtml(item.country || (item.isMountain ? 'Berg / Gipfel' : 'Ort'))}</div>
+            <div style="min-width:0;">
+              <div class="dropdown-city">${escapeHtml(item.name)} ${item.postcode ? `<span class="dd-postcode">${escapeHtml(item.postcode)}</span>` : ''}</div>
+              <div class="dropdown-region">${escapeHtml(subText)}</div>
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
@@ -197,7 +264,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
   html += `</div></div>`;
 
   dropdown.innerHTML = html;
-  dropdown.style.display = 'block';
+  setSearchDropdownOpen(dropdown, true);
 
   // Event handlers for saved favorites inside search dropdown
   dropdown.querySelectorAll('.search-fav-chip[data-fav-idx]').forEach(btn => {
@@ -205,7 +272,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
       const idx = parseInt(btn.dataset.favIdx, 10);
       if (favs[idx]) {
         selectExactLocation(favs[idx]);
-        dropdown.style.display = 'none';
+        setSearchDropdownOpen(dropdown, false);
       }
     });
   });
@@ -229,7 +296,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
         const item = recents[idx];
         if (item) {
           selectExactLocation(item);
-          dropdown.style.display = 'none';
+          setSearchDropdownOpen(dropdown, false);
           if (input) input.value = '';
         }
       });
@@ -256,7 +323,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
       const p = presets[idx];
       if (p) {
         selectExactLocation(p);
-        dropdown.style.display = 'none';
+        setSearchDropdownOpen(dropdown, false);
         if (input) input.value = '';
       }
     });
@@ -592,12 +659,28 @@ export function setupSearch(options = {}) {
             }
 
             const icon = isMtn ? '🏔️' : '🏙️';
-            const admin = [item.admin1, item.country].filter(Boolean).join(', ');
-            const isFav = state.favorites.some(f => f.name.toLowerCase() === item.name.toLowerCase());
+            const admin = buildSearchRegionSubtitle(item);
+            const initialPostcode = (!isMtn && Array.isArray(item.postcodes) && item.postcodes[0])
+              ? String(item.postcodes[0]).trim()
+              : '';
+            const locPayload = {
+              name: item.name,
+              lat: item.latitude,
+              lon: item.longitude,
+              elevation: officialElev,
+              country: item.country || '',
+              regionLabel: admin,
+              postcode: initialPostcode,
+              isMountain: isMtn
+            };
+            const isFav = state.favorites.some(f => isSameLocation(f, locPayload));
 
             row.innerHTML = `
               <div class="dd-info">
-                <div class="dropdown-city">${icon} ${escapeHtml(item.name)}</div>
+                <div class="dropdown-city">
+                  <span>${icon} ${escapeHtml(item.name)}</span>
+                  <span class="dd-postcode" data-postcode-slot style="${initialPostcode ? '' : 'display:none;'}">${escapeHtml(initialPostcode)}</span>
+                </div>
                 <div class="dropdown-region">${escapeHtml(admin)}</div>
               </div>
               <div class="dd-right">
@@ -608,18 +691,23 @@ export function setupSearch(options = {}) {
               </div>
             `;
 
+            if (!isMtn && !initialPostcode) {
+              const slot = row.querySelector('[data-postcode-slot]');
+              resolvePostcodeForLocation(item.latitude, item.longitude).then((plz) => {
+                if (!plz || !row.isConnected) return;
+                locPayload.postcode = plz;
+                if (slot) {
+                  slot.textContent = plz;
+                  slot.style.display = '';
+                }
+              });
+            }
+
             const starBtn = row.querySelector('.search-item-star-btn');
             if (starBtn) {
               starBtn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
-                const nowFav = toggleFavoriteLocation({
-                  name: item.name,
-                  lat: item.latitude,
-                  lon: item.longitude,
-                  elevation: officialElev,
-                  country: item.country || '',
-                  isMountain: isMtn
-                });
+                const nowFav = toggleFavoriteLocation({ ...locPayload });
                 starBtn.innerText = nowFav ? '★' : '☆';
                 starBtn.classList.toggle('favorited', nowFav);
                 starBtn.title = nowFav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen';
@@ -627,25 +715,18 @@ export function setupSearch(options = {}) {
             }
 
             row.addEventListener('click', () => {
-              selectExactLocation({
-                name: item.name,
-                lat: item.latitude,
-                lon: item.longitude,
-                elevation: officialElev,
-                country: item.country || '',
-                isMountain: isMtn
-              });
-              dropdown.style.display = 'none';
+              selectExactLocation({ ...locPayload });
+              setSearchDropdownOpen(dropdown, false);
               input.value = '';
               if (clearBtn) clearBtn.style.display = 'none';
             });
 
             dropdown.appendChild(row);
           });
-          dropdown.style.display = 'block';
+          setSearchDropdownOpen(dropdown, true);
         } else {
           dropdown.innerHTML = '<div style="padding:14px; text-align:center; color:rgba(255,255,255,0.6); font-size:13px;">Kein Ort gefunden</div>';
-          dropdown.style.display = 'block';
+          setSearchDropdownOpen(dropdown, true);
         }
       } catch (err) {
         console.error('Suche fehlgeschlagen:', err);
@@ -677,7 +758,7 @@ export function setupSearch(options = {}) {
             elevation: elev,
             isMountain: elev >= 1000
           });
-          dropdown.style.display = 'none';
+          setSearchDropdownOpen(dropdown, false);
           input.value = '';
           if (clearBtn) clearBtn.style.display = 'none';
           return;
@@ -696,15 +777,20 @@ export function setupSearch(options = {}) {
             officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
             isMtn = OFFICIAL_KNOWN_ELEVATIONS[nLower].isMountain;
           }
+          const initialPostcode = (!isMtn && Array.isArray(item.postcodes) && item.postcodes[0])
+            ? String(item.postcodes[0]).trim()
+            : '';
           selectExactLocation({
             name: item.name,
             lat: item.latitude,
             lon: item.longitude,
             elevation: officialElev,
             country: item.country || '',
+            regionLabel: buildSearchRegionSubtitle(item),
+            postcode: initialPostcode,
             isMountain: isMtn
           });
-          dropdown.style.display = 'none';
+          setSearchDropdownOpen(dropdown, false);
           input.value = '';
           if (clearBtn) clearBtn.style.display = 'none';
         }
@@ -721,9 +807,35 @@ export function setupSearch(options = {}) {
     });
   }
 
+  // Touch-Scroll-Isolation für iPhone/iOS: Scroll-Geste bleibt strikt in der Suchliste
+  let ddTouchY = 0;
+  dropdown.addEventListener('touchstart', (e) => {
+    e.stopPropagation();
+    if (e.touches && e.touches[0]) ddTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  dropdown.addEventListener('touchmove', (e) => {
+    e.stopPropagation();
+    if (!e.touches || !e.touches[0]) return;
+    const curY = e.touches[0].clientY;
+    const deltaY = curY - ddTouchY;
+    ddTouchY = curY;
+    const noOverflow = dropdown.scrollHeight <= dropdown.clientHeight + 1;
+    const atTopPull = dropdown.scrollTop <= 0 && deltaY > 0;
+    const atBottomPull = (dropdown.scrollTop + dropdown.clientHeight >= dropdown.scrollHeight - 1) && deltaY < 0;
+    if ((noOverflow || atTopPull || atBottomPull) && e.cancelable) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      if (dropdown.style.display === 'block') syncSearchDropdownMaxHeight(dropdown);
+    });
+  }
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-container') && !e.target.closest('.search-dropdown')) {
-      dropdown.style.display = 'none';
+      setSearchDropdownOpen(dropdown, false);
     }
   });
 
@@ -950,9 +1062,22 @@ export function setupSpotlightAndQuickGps() {
               isMtn = OFFICIAL_KNOWN_ELEVATIONS[nLower].isMountain;
             }
             const icon = isMtn ? '🏔️' : '🏙️';
-            const admin = [item.admin1, item.country].filter(Boolean).join(', ');
+            const admin = buildSearchRegionSubtitle(item);
+            const initialPostcode = (!isMtn && Array.isArray(item.postcodes) && item.postcodes[0])
+              ? String(item.postcodes[0]).trim()
+              : '';
+            const locPayload = {
+              name: item.name,
+              lat: item.latitude,
+              lon: item.longitude,
+              elevation: officialElev,
+              country: item.country || '',
+              regionLabel: admin,
+              postcode: initialPostcode,
+              isMountain: isMtn
+            };
 
-            const isFav = state.favorites.some(f => f.name.toLowerCase() === item.name.toLowerCase());
+            const isFav = state.favorites.some(f => isSameLocation(f, locPayload));
 
             const row = document.createElement('div');
             row.className = `spotlight-item ${idx === 0 ? 'selected' : ''}`;
@@ -960,7 +1085,7 @@ export function setupSpotlightAndQuickGps() {
               <div class="si-left">
                 <span class="si-icon">${icon}</span>
                 <div>
-                  <span class="si-name">${escapeHtml(item.name)}</span>
+                  <span class="si-name">${escapeHtml(item.name)} <span class="dd-postcode" data-postcode-slot style="${initialPostcode ? '' : 'display:none;'}">${escapeHtml(initialPostcode)}</span></span>
                   <span class="si-sub">${escapeHtml(admin)}</span>
                 </div>
               </div>
@@ -972,18 +1097,23 @@ export function setupSpotlightAndQuickGps() {
               </div>
             `;
 
+            if (!isMtn && !initialPostcode) {
+              const slot = row.querySelector('[data-postcode-slot]');
+              resolvePostcodeForLocation(item.latitude, item.longitude).then((plz) => {
+                if (!plz || !row.isConnected) return;
+                locPayload.postcode = plz;
+                if (slot) {
+                  slot.textContent = plz;
+                  slot.style.display = '';
+                }
+              });
+            }
+
             const starBtn = row.querySelector('.spotlight-fav-star-btn');
             if (starBtn) {
               starBtn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
-                const nowFav = toggleFavoriteLocation({
-                  name: item.name,
-                  lat: item.latitude,
-                  lon: item.longitude,
-                  elevation: officialElev,
-                  country: item.country || '',
-                  isMountain: isMtn
-                });
+                const nowFav = toggleFavoriteLocation({ ...locPayload });
                 starBtn.innerText = nowFav ? '★' : '☆';
                 starBtn.classList.toggle('favorited', nowFav);
                 starBtn.title = nowFav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen';
@@ -991,14 +1121,7 @@ export function setupSpotlightAndQuickGps() {
             }
 
             row.addEventListener('click', () => {
-              selectExactLocation({
-                name: item.name,
-                lat: item.latitude,
-                lon: item.longitude,
-                elevation: officialElev,
-                country: item.country || '',
-                isMountain: isMtn
-              });
+              selectExactLocation({ ...locPayload });
               closeSpotlight();
             });
 

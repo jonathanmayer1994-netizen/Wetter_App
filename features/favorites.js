@@ -6,7 +6,38 @@
 
 import { state } from '../core/state.js';
 import { AlpineStorage } from '../storage.js';
-import { escapeHtml } from '../httpClient.js';
+import { escapeHtml, resilientFetch } from '../httpClient.js';
+
+function isSameFavorite(a, b) {
+  if (!a || !b) return false;
+  const aLat = Number(a.lat ?? a.latitude);
+  const aLon = Number(a.lon ?? a.longitude);
+  const bLat = Number(b.lat ?? b.latitude);
+  const bLon = Number(b.lon ?? b.longitude);
+  if (Number.isFinite(aLat) && Number.isFinite(aLon) && Number.isFinite(bLat) && Number.isFinite(bLon)) {
+    return Math.abs(aLat - bLat) < 0.02 && Math.abs(aLon - bLon) < 0.02;
+  }
+  return Boolean(a.name && b.name && a.name.toLowerCase() === b.name.toLowerCase());
+}
+
+async function enrichFavoritePostcodeIfMissing(fav) {
+  if (!fav || fav.isMountain || fav.postcode) return;
+  const lat = Number(fav.lat ?? fav.latitude);
+  const lon = Number(fav.lon ?? fav.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  try {
+    const data = await resilientFetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=de`,
+      { ttlMs: 30 * 24 * 60 * 60 * 1000, persist: true }
+    );
+    const plz = data && data.postcode ? String(data.postcode).trim() : '';
+    if (plz) {
+      fav.postcode = plz;
+      persistFavorites(state.favorites);
+      renderFavoritesTab();
+    }
+  } catch (_) {}
+}
 
 const STORAGE_KEY = 'best_weather_favorites_v4';
 
@@ -89,7 +120,7 @@ export function setupFavorites(options = {}) {
 
 export function toggleFavoriteLocation(loc) {
   if (!loc || !loc.name) return false;
-  const idx = state.favorites.findIndex(f => f.name.toLowerCase() === loc.name.toLowerCase());
+  const idx = state.favorites.findIndex(f => isSameFavorite(f, loc));
   let changedFav = null;
   let isRemoved = false;
 
@@ -104,9 +135,12 @@ export function toggleFavoriteLocation(loc) {
       lon: loc.lon || loc.longitude,
       elevation: loc.elevation || 500,
       country: loc.country || '',
+      regionLabel: loc.regionLabel || '',
+      postcode: loc.postcode || '',
       isMountain: !!loc.isMountain
     };
     state.favorites.push(changedFav);
+    enrichFavoritePostcodeIfMissing(changedFav);
   }
 
   persistFavorites(state.favorites);
@@ -123,7 +157,7 @@ export function toggleFavoriteCurrent() {
 export function updateFavStarUI() {
   const btn = document.getElementById('fav-toggle-btn');
   if (!btn || !state.currentLocation) return;
-  const isFav = state.favorites.some(f => f.name.toLowerCase() === state.currentLocation.name.toLowerCase());
+  const isFav = state.favorites.some(f => isSameFavorite(f, state.currentLocation));
   btn.innerText = isFav ? '★' : '☆';
   btn.classList.toggle('favorited', isFav);
 }
@@ -149,13 +183,14 @@ export function renderOverviewFavoritesStrip() {
   strip.appendChild(gpsPill);
 
   favs.forEach(fav => {
-    const isActive = !isCurrentGps && cur && cur.name && cur.name.toLowerCase() === fav.name.toLowerCase();
+    const isActive = !isCurrentGps && cur && isSameFavorite(cur, fav);
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = `ofs-pill ${isActive ? 'is-active' : ''}`;
     const icon = fav.isMountain ? '🏔️' : '🏙️';
+    const plzStr = fav.postcode ? ` · ${escapeHtml(fav.postcode)}` : '';
     const eleStr = Number.isFinite(Number(fav.elevation)) ? ` · ${Math.round(Number(fav.elevation)).toLocaleString('de-DE')}m` : '';
-    pill.innerHTML = `<span class="ofs-icon">${icon}</span><span>${escapeHtml(fav.name)}</span><span class="ofs-ele">${eleStr}</span>`;
+    pill.innerHTML = `<span class="ofs-icon">${icon}</span><span>${escapeHtml(fav.name)}${plzStr}</span><span class="ofs-ele">${eleStr}</span>`;
     pill.addEventListener('click', () => {
       if (onSelectLocationCallback) onSelectLocationCallback(fav);
       else if (window.selectExactLocation) window.selectExactLocation(fav);
@@ -163,7 +198,7 @@ export function renderOverviewFavoritesStrip() {
     strip.appendChild(pill);
   });
 
-  if (cur && cur.name && !isCurrentGps && !favs.some(f => f.name.toLowerCase() === cur.name.toLowerCase())) {
+  if (cur && cur.name && !isCurrentGps && !favs.some(f => isSameFavorite(f, cur))) {
     const addPill = document.createElement('button');
     addPill.type = 'button';
     addPill.className = 'ofs-pill ofs-add-pill';
@@ -223,10 +258,12 @@ export function renderFavoritesTab() {
     const typeIcon = fav.isMountain ? '🏔️' : '🏙️';
     const eleNum = Number(fav.elevation);
     const eleStr = Number.isFinite(eleNum) ? `${Math.round(eleNum).toLocaleString('de-DE')} m` : '—';
+    const plzBadge = fav.postcode ? ` <span class="dd-postcode">${escapeHtml(fav.postcode)}</span>` : '';
+    const metaParts = [`Höhe: ${eleStr}`, fav.postcode || '', fav.regionLabel || fav.country || ''].filter(Boolean);
     card.innerHTML = `
       <div class="fav-info">
-        <div class="fav-name">${typeIcon} ${escapeHtml(fav.name)}</div>
-        <div class="fav-meta">Höhe: ${eleStr} • ${escapeHtml(fav.country || '')}</div>
+        <div class="fav-name">${typeIcon} ${escapeHtml(fav.name)}${plzBadge}</div>
+        <div class="fav-meta">${escapeHtml(metaParts.join(' • '))}</div>
       </div>
       <div class="fav-actions">
         <button class="fav-del-btn" title="Löschen" aria-label="Favorit löschen">✕</button>
