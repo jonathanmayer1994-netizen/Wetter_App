@@ -6,7 +6,8 @@
 
 import { state } from '../core/state.js';
 import { AlpineStorage } from '../storage.js';
-import { escapeHtml, resilientFetch } from '../httpClient.js';
+import { escapeHtml } from '../httpClient.js';
+import { resolvePostcodeForLocation } from './search.js';
 
 function isSameFavorite(a, b) {
   if (!a || !b) return false;
@@ -25,18 +26,12 @@ async function enrichFavoritePostcodeIfMissing(fav) {
   const lat = Number(fav.lat ?? fav.latitude);
   const lon = Number(fav.lon ?? fav.longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-  try {
-    const data = await resilientFetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=de`,
-      { ttlMs: 30 * 24 * 60 * 60 * 1000, persist: true }
-    );
-    const plz = data && data.postcode ? String(data.postcode).trim() : '';
-    if (plz) {
-      fav.postcode = plz;
-      persistFavorites(state.favorites);
-      renderFavoritesTab();
-    }
-  } catch (_) {}
+  const plz = await resolvePostcodeForLocation(lat, lon);
+  if (plz) {
+    fav.postcode = plz;
+    persistFavorites(state.favorites);
+    renderFavoritesTab();
+  }
 }
 
 const STORAGE_KEY = 'best_weather_favorites_v4';

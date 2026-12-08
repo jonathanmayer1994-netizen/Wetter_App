@@ -912,7 +912,8 @@ body[data-bg-theme="obsidian"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 12px 14px;
   border-radius: 12px;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -920,6 +921,11 @@ body[data-bg-theme="obsidian"] {
 
 .dropdown-item:hover {
   background: rgba(255, 255, 255, 0.12);
+}
+
+.dd-info {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .dropdown-city {
@@ -931,6 +937,9 @@ body[data-bg-theme="obsidian"] {
 .dropdown-region {
   font-size: 12px;
   color: var(--text-secondary);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
 }
 
 .dropdown-elevation {
@@ -940,12 +949,16 @@ body[data-bg-theme="obsidian"] {
   background: rgba(100, 210, 255, 0.14);
   padding: 3px 8px;
   border-radius: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .dd-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .search-item-star-btn,
@@ -17530,25 +17543,44 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.si-left > div {
+  min-width: 0;
 }
 
 .si-icon {
   font-size: 18px;
+  flex-shrink: 0;
 }
 
 .si-name {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 15px;
   font-weight: 700;
   color: #fff;
 }
 
 .si-sub {
+  display: block;
   font-size: 12px;
   color: var(--text-secondary);
-  margin-left: 6px;
+  margin-left: 0;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 .si-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 12px;
   font-family: var(--font-mono);
   color: var(--ios-cyan);

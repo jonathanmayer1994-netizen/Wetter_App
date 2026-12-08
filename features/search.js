@@ -16,13 +16,26 @@ let onRenderOverviewCallback = null;
 let onRenderAdaptiveTab2Callback = null;
 
 export async function resolvePostcodeForLocation(lat, lon) {
-  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return '';
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) return '';
   try {
     const data = await resilientFetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${Number(lat).toFixed(3)}&longitude=${Number(lon).toFixed(3)}&localityLanguage=de`,
-      { ttlMs: 30 * 24 * 60 * 60 * 1000, persist: true }
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${numLat.toFixed(3)}&longitude=${numLon.toFixed(3)}&localityLanguage=de`,
+      {
+        cacheKey: `plz_v2_${numLat.toFixed(3)}_${numLon.toFixed(3)}`,
+        ttlMs: 30 * 24 * 60 * 60 * 1000,
+        persist: true
+      }
     );
-    return data && data.postcode ? String(data.postcode).trim() : '';
+    if (!data || !data.postcode) return '';
+    if (String(data.lookupSource || '').toLowerCase().includes('ip')) return '';
+    if (Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) {
+      if (Math.abs(data.latitude - numLat) > 0.5 || Math.abs(data.longitude - numLon) > 0.5) {
+        return '';
+      }
+    }
+    return String(data.postcode).trim();
   } catch (_) {
     return '';
   }

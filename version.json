@@ -1,5 +1,5 @@
 {
-  "version": "2.67.3",
-  "build": "20261208-1808",
-  "notes": "Show subtle postal codes (PLZ) in search, Spotlight, recents, and favorites; isolate search & overlay scrolling on iPhone."
+  "version": "2.67.4",
+  "build": "20261208-1834",
+  "notes": "Fix SW ignoreSearch:true poisoning BigDataCloud PLZ responses, validate coords/IP-fallback, and prevent elevation pill line-wrapping in search & Spotlight."
 }
