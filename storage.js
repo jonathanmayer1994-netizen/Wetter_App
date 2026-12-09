@@ -52,6 +52,24 @@ function getDB() {
   return dbPromise;
 }
 
+const OFFLINE_TTL_KEY = 'best_weather_offline_ttl_hours';
+const ALLOWED_OFFLINE_TTL_HOURS = [24, 48, 168];
+
+function getOfflineRetentionHours() {
+  try {
+    const raw = Number(localStorage.getItem(OFFLINE_TTL_KEY));
+    if (ALLOWED_OFFLINE_TTL_HOURS.includes(raw)) return raw;
+  } catch (_) {}
+  return 24;
+}
+
+function setOfflineRetentionHours(hours) {
+  const num = Number(hours);
+  const valid = ALLOWED_OFFLINE_TTL_HOURS.includes(num) ? num : 24;
+  try { localStorage.setItem(OFFLINE_TTL_KEY, String(valid)); } catch (_) {}
+  return valid;
+}
+
 function getTodayLocalDateKey() {
   const d = new Date();
   const y = d.getFullYear();
@@ -60,10 +78,13 @@ function getTodayLocalDateKey() {
   return `${y}-${m}-${day}`;
 }
 
-function isWeatherCacheValidForToday(entry, maxAgeMs = 7 * 24 * 60 * 60 * 1000) {
+function isWeatherCacheValidForToday(entry, maxAgeMs = null, allowStaleOffline = false) {
   if (!entry || !entry.weatherData) return false;
+  const effectiveMaxMs = Number.isFinite(maxAgeMs)
+    ? maxAgeMs
+    : (allowStaleOffline ? 7 * 24 * 60 * 60 * 1000 : getOfflineRetentionHours() * 60 * 60 * 1000);
   const ts = Number(entry.timestamp) || 0;
-  if (ts > 0 && (Date.now() - ts) > maxAgeMs) return false;
+  if (ts > 0 && (Date.now() - ts) > effectiveMaxMs) return false;
   const times = entry.weatherData?.daily?.time;
   if (Array.isArray(times) && times.length > 0) {
     const todayKey = getTodayLocalDateKey();
@@ -273,7 +294,8 @@ export const AlpineStorage = {
           const req = store.get(locKey);
           req.onsuccess = () => {
             if (req.result) {
-              if (isWeatherCacheValidForToday(req.result)) {
+              const allowStale = typeof navigator !== 'undefined' && navigator.onLine === false;
+              if (isWeatherCacheValidForToday(req.result, null, allowStale)) {
                 resolve(req.result);
                 return;
               }
@@ -290,7 +312,8 @@ export const AlpineStorage = {
               const cursor = ev.target.result;
               if (cursor) {
                 const val = cursor.value;
-                if (!isWeatherCacheValidForToday(val)) {
+                const allowStale = typeof navigator !== 'undefined' && navigator.onLine === false;
+                if (!isWeatherCacheValidForToday(val, null, allowStale)) {
                   try { cursor.delete(); } catch (_) {}
                 } else if (!newest || (val?.timestamp || 0) > (newest?.timestamp || 0)) {
                   newest = val;
@@ -353,7 +376,8 @@ export const AlpineStorage = {
           const cursor = e.target.result;
           if (cursor) {
             const val = cursor.value;
-            if (isWeatherCacheValidForToday(val) && val.loc) {
+            const allowStale = typeof navigator !== 'undefined' && navigator.onLine === false;
+            if (isWeatherCacheValidForToday(val, null, allowStale) && val.loc) {
               const vLat = Number(val.loc.lat ?? val.loc.latitude);
               const vLon = Number(val.loc.lon ?? val.loc.longitude);
               if (Number.isFinite(vLat) && Number.isFinite(vLon)) {
@@ -376,10 +400,12 @@ export const AlpineStorage = {
   },
 
   /**
-   * Liefert Inventar aller aktuell gültigen Offline-Wetterpakete
+   * Liefert Inventar aller Offline-Wetterpakete inkl. Restlaufzeit & Stale-Status
    */
   async getOfflineCacheInventory() {
     const todayKey = getTodayLocalDateKey();
+    const ttlMs = getOfflineRetentionHours() * 60 * 60 * 1000;
+    const now = Date.now();
     try {
       const db = await getDB();
       return await new Promise((resolve) => {
@@ -390,15 +416,21 @@ export const AlpineStorage = {
           const cursor = e.target.result;
           if (cursor) {
             const val = cursor.value;
-            if (isWeatherCacheValidForToday(val)) {
+            if (isWeatherCacheValidForToday(val, null, true)) {
               const dailyTimes = Array.isArray(val.weatherData?.daily?.time) ? val.weatherData.daily.time : [];
               const remainingDays = dailyTimes.filter(t => String(t).slice(0, 10) >= todayKey).length;
+              const ts = Number(val.timestamp) || 0;
+              const ageMs = ts > 0 ? Math.max(0, now - ts) : 0;
+              const remainingMs = Math.max(0, ttlMs - ageMs);
               items.push({
                 id: val.id,
                 name: val.locName || val.loc?.name || val.id,
                 loc: val.loc || null,
-                timestamp: val.timestamp || 0,
-                remainingDays
+                timestamp: ts,
+                remainingDays,
+                isStale: ts > 0 && ageMs > ttlMs,
+                remainingHours: Math.ceil(remainingMs / (60 * 60 * 1000)),
+                expiresAt: ts > 0 ? ts + ttlMs : 0
               });
             }
             cursor.continue();
@@ -411,6 +443,25 @@ export const AlpineStorage = {
       });
     } catch (_) {
       return [];
+    }
+  },
+
+  getOfflineRetentionHours,
+  setOfflineRetentionHours,
+
+  async clearOfflineWeatherCache() {
+    try { localStorage.removeItem('alpine_offline_weather'); } catch (_) {}
+    try { localStorage.removeItem('alpine_offline_weather_data'); } catch (_) {}
+    try {
+      const db = await getDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('weather', 'readwrite');
+        tx.objectStore('weather').clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (_) {
+      return false;
     }
   },
 

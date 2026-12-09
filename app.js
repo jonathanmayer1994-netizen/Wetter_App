@@ -8,7 +8,7 @@ import { dispatcher, ACTIONS } from './core/dispatcher.js';
 import { MicroEngine } from './microEngine.js';
 import { BackgroundCanvasEngine } from './core/backgroundCanvas.js';
 import { WeatherTourCache } from './core/weatherTourCache.js';
-import { downloadOfflineTourPack, getOfflinePackSummary } from './core/offlinePackManager.js';
+import { downloadOfflineTourPack, getOfflinePackSummary, clearAllOfflinePacks } from './core/offlinePackManager.js';
 
 import { validateLocation } from './core/contracts.js';
 import { getLocalDateKey } from './httpClient.js';
@@ -1052,22 +1052,115 @@ function startApp() {
     settingsNetBtn.addEventListener('click', () => switchTab('tab-networks'));
   }
 
-  // Offline-Paket-Steuerung in Einstellungen (#settings-sec-system)
+  // Offline-Paket-Steuerung & Vorhalte-Dauer in Einstellungen (#settings-sec-system)
   const offlinePackBtn = document.getElementById('offline-pack-download-btn');
+  const offlinePackClearBtn = document.getElementById('offline-pack-clear-btn');
   const offlinePackStatus = document.getElementById('offline-pack-status');
+  const offlinePackDetails = document.getElementById('offline-pack-details');
+  const offlineTtlPills = document.querySelectorAll('#offline-ttl-group .offline-ttl-pill');
+
+  const formatBytes = (bytes) => {
+    if (!bytes || bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+  };
+
+  const syncOfflineTtlPills = () => {
+    const activeHours = String(AlpineStorage.getOfflineRetentionHours());
+    offlineTtlPills.forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.ttlHours === activeHours);
+    });
+  };
+
   const refreshOfflinePackSummary = async () => {
     if (!offlinePackStatus) return;
     try {
       const sum = await getOfflinePackSummary();
+      syncOfflineTtlPills();
+      if (offlinePackClearBtn) {
+        offlinePackClearBtn.style.display = (sum.count > 0 || sum.tileCount > 0) ? 'inline-flex' : 'none';
+      }
       if (sum.count === 0) {
         offlinePackStatus.innerText = 'Noch keine Orte offline gesichert';
       } else {
-        const tsStr = sum.newestTs ? new Date(sum.newestTs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+        const d = sum.newestTs ? new Date(sum.newestTs) : null;
+        const tsStr = d ? `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : '';
         offlinePackStatus.innerText = `✓ ${sum.count} ${sum.count === 1 ? 'Ort' : 'Orte'} offline bereit${tsStr ? ` · Stand ${tsStr}` : ''}`;
+      }
+
+      if (offlinePackDetails) {
+        offlinePackDetails.innerHTML = '';
+        if (sum.items && sum.items.length > 0) {
+          const list = document.createElement('div');
+          list.className = 'offline-loc-list';
+          sum.items.slice(0, 6).forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'offline-loc-item';
+
+            const nameSpan = document.createElement('span');
+            const icon = item.loc?.isMountain ? '🏔️' : '🏙️';
+            nameSpan.textContent = `${icon} ${item.name}`;
+
+            const metaSpan = document.createElement('span');
+            metaSpan.className = `offline-loc-meta${item.isStale ? ' is-stale' : ''}`;
+            const itemDate = item.timestamp ? new Date(item.timestamp) : null;
+            const dateLabel = itemDate
+              ? `${itemDate.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${itemDate.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
+              : '—';
+            const ttlLabel = item.isStale
+              ? 'Veraltet (Notfall)'
+              : (item.remainingHours >= 48
+                ? `noch ${Math.ceil(item.remainingHours / 24)} Tage`
+                : `noch ${Math.max(1, item.remainingHours)} Std.`);
+            metaSpan.textContent = `${dateLabel} · ${ttlLabel}`;
+
+            row.appendChild(nameSpan);
+            row.appendChild(metaSpan);
+            list.appendChild(row);
+          });
+          offlinePackDetails.appendChild(list);
+        }
+
+        const metrics = document.createElement('div');
+        metrics.className = 'offline-metrics-row';
+        const addChip = (txt) => {
+          const chip = document.createElement('span');
+          chip.className = 'offline-metric-chip';
+          chip.textContent = txt;
+          metrics.appendChild(chip);
+        };
+        addChip(`🗺️ ${sum.tileCount} Kartenkacheln`);
+        if (sum.hasTour) addChip('🚴 GPX-Tour gesichert');
+        if (sum.storageUsedBytes > 0) addChip(`💾 ${formatBytes(sum.storageUsedBytes)} belegt`);
+        offlinePackDetails.appendChild(metrics);
       }
     } catch (_) {}
   };
+
+  syncOfflineTtlPills();
+  offlineTtlPills.forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const hours = Number(btn.dataset.ttlHours);
+      AlpineStorage.setOfflineRetentionHours(hours);
+      syncOfflineTtlPills();
+      updateHeaderOfflineIndicator();
+      await refreshOfflinePackSummary();
+    });
+  });
   refreshOfflinePackSummary();
+
+  if (offlinePackClearBtn) {
+    offlinePackClearBtn.addEventListener('click', async () => {
+      offlinePackClearBtn.disabled = true;
+      try {
+        await clearAllOfflinePacks();
+        await refreshOfflinePackSummary();
+      } finally {
+        offlinePackClearBtn.disabled = false;
+      }
+    });
+  }
+
   if (offlinePackBtn) {
     offlinePackBtn.addEventListener('click', async () => {
       offlinePackBtn.disabled = true;
@@ -1080,6 +1173,7 @@ function startApp() {
           }
         });
         offlinePackBtn.innerText = '✓ Gesichert!';
+        await refreshOfflinePackSummary();
         if (offlinePackStatus) {
           offlinePackStatus.innerText = `✓ ${res.locationsCached} Orte & ${res.tilesCached} Kartenkacheln offline bereit`;
         }

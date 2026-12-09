@@ -147,10 +147,47 @@ export async function downloadOfflineTourPack({ includeTiles = true, onProgress 
 export async function getOfflinePackSummary() {
   const items = await WeatherTourCache.getOfflineCacheInventory();
   const timestamps = items.map(i => i.timestamp).filter(Boolean);
+  const retentionHours = WeatherTourCache.getOfflineRetentionHours();
+
+  let tileCount = 0;
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(TILE_CACHE_NAME);
+      const keys = await cache.keys();
+      tileCount = keys.length;
+    } catch (_) {}
+  }
+
+  let hasTour = false;
+  try {
+    const tour = await WeatherTourCache.getCachedTour?.();
+    hasTour = Boolean(tour);
+  } catch (_) {}
+
+  let storageUsedBytes = 0;
+  if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.estimate === 'function') {
+    try {
+      const est = await navigator.storage.estimate();
+      storageUsedBytes = Number(est?.usage) || 0;
+    } catch (_) {}
+  }
+
   return {
     count: items.length,
     oldestTs: timestamps.length ? Math.min(...timestamps) : 0,
     newestTs: timestamps.length ? Math.max(...timestamps) : 0,
+    retentionHours,
+    tileCount,
+    hasTour,
+    storageUsedBytes,
     items
   };
+}
+
+export async function clearAllOfflinePacks() {
+  await WeatherTourCache.clearOfflineWeatherCache();
+  if (typeof caches !== 'undefined') {
+    try { await caches.delete(TILE_CACHE_NAME); } catch (_) {}
+  }
+  return true;
 }

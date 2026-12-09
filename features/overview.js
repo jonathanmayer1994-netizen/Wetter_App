@@ -220,8 +220,14 @@ export function updateHeaderOfflineIndicator() {
     const d = new Date(ts);
     const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     const dateStr = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-    textEl.textContent = `Offline · ${dateStr} ${timeStr}`;
+    const ttlMs = (AlpineStorage.getOfflineRetentionHours?.() || 24) * 60 * 60 * 1000;
+    const isStale = (Date.now() - Number(ts)) > ttlMs;
+    pill.classList.toggle('is-stale', isStale);
+    textEl.textContent = isStale
+      ? `Offline (Veraltet) · ${dateStr} ${timeStr}`
+      : `Offline · ${dateStr} ${timeStr}`;
   } else {
+    pill.classList.remove('is-stale');
     textEl.textContent = 'Offline · Cache';
   }
 

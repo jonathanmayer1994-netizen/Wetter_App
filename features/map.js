@@ -956,13 +956,16 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
           else if (gust >= 40) { color = '#b45309'; bftClass = 'Starker Wind'; }
           else if (spd >= 25) { color = '#0d47a1'; bftClass = 'Frische Brise'; }
         }
-        const chipBg = isDarkMap ? 'background: rgba(15, 23, 42, 0.88);' : 'background: rgba(255, 255, 255, 0.94); box-shadow: 0 4px 12px rgba(0, 40, 85, 0.28);';
         const nameCol = isDarkMap ? '#ffffff' : '#0f172a';
+        const textShadow = isDarkMap
+          ? '0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85)'
+          : '0 1px 3px rgba(255, 255, 255, 0.95), 0 0 6px rgba(255, 255, 255, 0.9)';
         const m = L.marker([st.lat, st.lon], {
           icon: L.divIcon({
             className: 'custom-weather-icon',
-            html: `<div class="station-mini-chip wind-chip" style="border-color:${color}; ${chipBg}"><span style="display:inline-block; transform:rotate(${dir}deg); font-weight:900; color:${color}; font-size:14px; line-height:1;">↑</span><span class="smc-name" style="color:${nameCol};">${st.name}</span><span class="smc-val" style="color:${color}; font-weight:800;">${spd} <small style="opacity:0.8;">(${gust})</small></span></div>`,
-            iconAnchor: [48, 12]
+            html: `<div class="station-mini-chip wind-chip" style="background:transparent; border:none; box-shadow:none; text-shadow:${textShadow};"><span class="smc-name" style="color:${nameCol};">${st.name}</span><span class="smc-val" style="color:${color}; font-weight:800;">${spd} <small style="opacity:0.85;">(${gust})</small></span></div>`,
+            iconSize: null,
+            iconAnchor: [24, 10]
           })
         }).addTo(state.map.weatherLayerGroup);
         m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;"><strong>${st.name} (${st.elevation} m)</strong><br>Wind: <b>${spd} km/h</b> · Böen: <b>${gust} km/h</b> (${dir}°, ${bftClass})</div>`, { direction: 'top', offset: [0, -10] });

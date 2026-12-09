@@ -10220,6 +10220,23 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   border-color: var(--ios-cyan);
 }
 
+.custom-weather-icon {
+  width: auto !important;
+  height: auto !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+.station-mini-chip.wind-chip {
+  width: max-content;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 2px 4px;
+}
+
 /* ==========================================================================
    TAB 4: FAVORITEN & SUCHE
    ========================================================================== */
@@ -21758,3 +21775,159 @@ body.glass-eco .beacon-wave {
 .btc-alpenglow { background: linear-gradient(135deg, #3a1c3f 0%, #f472b6 100%); }
 .btc-glacier { background: linear-gradient(135deg, #1d4e73 0%, #7dd3fc 100%); }
 .btc-obsidian { background: linear-gradient(135deg, #0f1624 0%, #020408 100%); }
+
+/* Offline Settings Card, Retention Selector & Details */
+.settings-offline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-offline-card .offline-header-row {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.offline-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.offline-clear-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+}
+
+.offline-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+.offline-ttl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.offline-ttl-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.offline-ttl-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.offline-ttl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.offline-ttl-pill {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.offline-ttl-pill.is-active {
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.offline-pack-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.offline-loc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.offline-loc-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.offline-loc-meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.58);
+  white-space: nowrap;
+}
+
+.offline-loc-meta.is-stale {
+  color: #fca5a5;
+}
+
+.offline-metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.offline-metric-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.offline-scope-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.header-offline-pill.is-stale {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #fecaca;
+}
+
+.header-offline-pill.is-stale .hop-dot {
+  background: #f87171;
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.9);
+}

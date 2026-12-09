@@ -33,6 +33,18 @@ export const WeatherTourCache = {
     return await AlpineStorage.getOfflineCacheInventory();
   },
 
+  getOfflineRetentionHours() {
+    return AlpineStorage.getOfflineRetentionHours();
+  },
+
+  setOfflineRetentionHours(hours) {
+    return AlpineStorage.setOfflineRetentionHours(hours);
+  },
+
+  async clearOfflineWeatherCache() {
+    return await AlpineStorage.clearOfflineWeatherCache();
+  },
+
   async saveTour(tourName, gpxXml, parsedGPX, timeline, stats) {
     const payload = {
       id: 'current_tour',
