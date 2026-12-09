@@ -218,7 +218,7 @@ export const MicroEngine = {
    * Intelligenz-Routing für die Priorisierung regionaler Hochauflösungs-Modelle
    * 7 feinabgestimmte Sub-Regionen im gesamten Alpenraum + Europa/Global:
    * - Westalpen (FR): AROME France (1.3 km) + ICON-CH1 (1.0 km) + ICON-2I
-   * - Schweiz & Liechtenstein: MeteoSwiss ICON-CH1 (1.0 km) + ICON-CH2 (2.2 km / 133h)
+   * - Schweiz & Liechtenstein: ICON-CH1 (1.0 km) + ICON-CH2 (2.2 km / 133h)
    * - Bayerische Alpen & Allgäu: ICON-D2 (2.2 km) + ICON-CH1 (1.0 km) + GeoSphere AROME (1.0 km)
    * - West-/Zentralösterreich: GeoSphere AROME-AT (1.0 km) + ICON-CH1 (1.0 km) + ICON-D2
    * - Südtirol, Dolomiten & Norditalien: ARPAE ICON-2I (2.2 km / 85h) + ICON-CH1 (1.0 km)
@@ -248,7 +248,7 @@ export const MicroEngine = {
           primaryModel: 'meteofrance_arome_france',
           secondaryModel: 'meteoswiss_icon_ch1',
           displayName: 'AROME-FR (1.3 km) + ICON-CH1 (1.0 km)',
-          origin: 'Météo-France / MeteoSwiss / ECMWF',
+          origin: 'Météo-France / ICON-CH / ECMWF',
           resolution: '1.0–1.3 km',
           modelsToQuery: ['meteofrance_arome_france', 'meteoswiss_icon_ch1', 'meteoswiss_icon_ch2', 'italia_meteo_arpae_icon_2i', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
           shortTermWeights: { meteofrance_arome_france: 0.35, meteoswiss_icon_ch1: 0.25, italia_meteo_arpae_icon_2i: 0.15, ecmwf_ifs025: 0.15, gfs_seamless: 0.10 },
@@ -269,7 +269,7 @@ export const MicroEngine = {
           primaryModel: 'icon_d2',
           secondaryModel: 'meteoswiss_icon_ch1',
           displayName: 'ICON-D2 (2.2 km) + ICON-CH1 (1.0 km) + AROME',
-          origin: 'DWD / MeteoSwiss / GeoSphere',
+          origin: 'DWD / ICON-CH / GeoSphere',
           resolution: '1.0–2.2 km',
           modelsToQuery: ['icon_d2', 'meteoswiss_icon_ch1', 'meteoswiss_icon_ch2', 'icon_eu', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
           shortTermWeights: { icon_d2: 0.35, meteoswiss_icon_ch1: 0.25, geosphere_arome_1km: 0.20, ecmwf_ifs025: 0.15, gfs_seamless: 0.05 },
@@ -291,7 +291,7 @@ export const MicroEngine = {
           primaryModel: 'meteoswiss_icon_ch1',
           secondaryModel: 'meteoswiss_icon_ch2',
           displayName: 'ICON-CH1 (1.0 km) + ICON-CH2 (2.2 km)',
-          origin: 'MeteoSwiss / DWD / ECMWF',
+          origin: 'ICON-CH / DWD / ECMWF',
           resolution: '1.0 km',
           modelsToQuery: ['meteoswiss_icon_ch1', 'meteoswiss_icon_ch2', borderModel, 'italia_meteo_arpae_icon_2i', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
           shortTermWeights: { meteoswiss_icon_ch1: 0.45, meteoswiss_icon_ch2: 0.20, [borderModel]: 0.15, ecmwf_ifs025: 0.15, gfs_seamless: 0.05 },
@@ -334,7 +334,7 @@ export const MicroEngine = {
           primaryModel: 'italia_meteo_arpae_icon_2i',
           secondaryModel: 'meteoswiss_icon_ch1',
           displayName: 'ARPAE ICON-2I (2.2 km) + ICON-CH1 (1.0 km)',
-          origin: 'ItaliaMeteo ARPAE / MeteoSwiss / ECMWF',
+          origin: 'ItaliaMeteo ARPAE / ICON-CH / ECMWF',
           resolution: '1.0–2.2 km',
           modelsToQuery: ['italia_meteo_arpae_icon_2i', 'meteoswiss_icon_ch1', 'meteoswiss_icon_ch2', auxModel, 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
           shortTermWeights: { italia_meteo_arpae_icon_2i: 0.35, meteoswiss_icon_ch1: 0.25, geosphere_arome_1km: (lonN >= 9.5 ? 0.15 : 0), [auxModel]: (lonN < 9.5 ? 0.15 : 0), ecmwf_ifs025: 0.20, gfs_seamless: 0.05 },
@@ -355,7 +355,7 @@ export const MicroEngine = {
           primaryModel: 'icon_d2',
           secondaryModel: 'meteoswiss_icon_ch2',
           displayName: 'AROME-AT (1.0 km) + ICON-D2 (2.2 km)',
-          origin: 'GeoSphere Austria / DWD / MeteoSwiss',
+          origin: 'GeoSphere Austria / DWD / ICON-CH',
           resolution: '1.0–2.2 km',
           modelsToQuery: ['icon_d2', 'meteoswiss_icon_ch2', 'italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
           shortTermWeights: { geosphere_arome_1km: 0.35, icon_d2: 0.25, meteoswiss_icon_ch2: 0.15, ecmwf_ifs025: 0.20, gfs_seamless: 0.05 },
@@ -375,7 +375,7 @@ export const MicroEngine = {
         primaryModel: 'meteoswiss_icon_ch1',
         secondaryModel: 'icon_d2',
         displayName: 'AROME-AT (1.0 km) + ICON-CH1 (1.0 km) + ICON-D2',
-        origin: 'GeoSphere Austria / MeteoSwiss / DWD',
+        origin: 'GeoSphere Austria / ICON-CH / DWD',
         resolution: '1.0 km',
         modelsToQuery: ['meteoswiss_icon_ch1', 'icon_d2', 'meteoswiss_icon_ch2', 'italia_meteo_arpae_icon_2i', 'ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless'],
         shortTermWeights: { geosphere_arome_1km: 0.30, meteoswiss_icon_ch1: 0.25, icon_d2: 0.20, italia_meteo_arpae_icon_2i: 0.10, ecmwf_ifs025: 0.15 },
@@ -4182,7 +4182,7 @@ export const MicroEngine = {
    * Ruft echte physische Schneepegel- & Wetterstationen über 5 verifizierte Alpen-Netze (CORS-kompatibel) ab:
    * 1. Albina stations.geojson (357 Stationen AT/IT/Grenze: HS, HSD24/72, OFT, LT, WG_BOE)
    * 2. GeoSphere Austria TAWES (288 Stationen AT: SCHNEE, TL, FFX)
-   * 3. MeteoSwiss OGD data.geo.admin.ch (255 CH-Schneestationen, 24h/72h Neuschnee, 39 Föhn-Index)
+   * 3. Schweizer OGD data.geo.admin.ch (255 CH-Schneestationen, 24h/72h Neuschnee, 39 Föhn-Index)
    * 4. Südtirol OpenDataHub (81 Stationen: SnowHeight, newSnowHeight)
    * 5. DWD Bright Sky (Deutsche Alpen: Live-Temp/Wind/Sicht)
    */
@@ -4290,7 +4290,7 @@ export const MicroEngine = {
       })());
     }
 
-    // Netz 3: MeteoSwiss OGD über data.geo.admin.ch (255 Schneestationen + Neuschnee 1d/3d + Föhn-Index, CORS *)
+    // Netz 3: Schweizer OGD über data.geo.admin.ch (255 Schneestationen + Neuschnee 1d/3d + Föhn-Index, CORS *)
     if (lat >= 45.75 && lat <= 47.85 && lon >= 5.9 && lon <= 10.55) {
       tasks.push((async () => {
         try {
@@ -4335,7 +4335,7 @@ export const MicroEngine = {
             measured.push({
               id: sym,
               name: p.station_name || sym,
-              network: 'MeteoSwiss OGD',
+              network: 'CH OGD (SLF/Admin)',
               ele: Math.round(parseFloat(p.altitude) || 0),
               dKm: Math.round(dKm),
               snowCm: Math.round(snowVal),
@@ -4345,7 +4345,7 @@ export const MicroEngine = {
               gustKmH: null
             });
           });
-          if (chHits > 0) activeSources.push('MeteoSwiss OGD');
+          if (chHits > 0) activeSources.push('CH OGD (SLF/Admin)');
 
           // Nächstgelegene Föhn-Station auslesen
           let nearestFoehn = null;
@@ -4383,7 +4383,7 @@ export const MicroEngine = {
     }
 
     await Promise.all(tasks);
-    if (measured.length === 0) return foehnIndex ? { source: 'MeteoSwiss OGD (Föhn-Index)', valleyStation: null, peakStation: null, foehnIndex } : null;
+    if (measured.length === 0) return foehnIndex ? { source: 'CH OGD (Föhn-Index)', valleyStation: null, peakStation: null, foehnIndex } : null;
 
     // Intelligenter Station-Matcher: kombiniert Horizontaldistanz + Höhendifferenz
     const scoreStation = (m, targetEle) => m.dKm * 1.4 + Math.abs(m.ele - targetEle) * 0.04;

@@ -30,7 +30,7 @@ import {
 import {
   formatCleanLocationName,
   createUserLocationBeaconIcon,
-  syncMeteoSwissHudControls,
+  syncMapHudControls,
   getWindCardinalName,
   getLocationWeatherForFrame,
   updateWindCompassWidget,
@@ -59,8 +59,8 @@ import {
   interpolateStationLists,
   getInterpolatedRadarSpec,
   getActiveInterpolatedRadarSpec,
-  updateMeteoSwissTimelineUI,
-  positionMeteoSwissAxisTicks,
+  updateMapTimelineUI,
+  positionMapAxisTicks,
   showUnifiedRadarFrame,
   getFrameWeatherSummary,
   updateScrubberHud,
@@ -110,7 +110,7 @@ let _mobileFullscreenUiBound = false;
 function closeMapLegend() {
   if (state.map && state.map.legendVisible) {
     state.map.legendVisible = false;
-    syncMeteoSwissHudControls();
+    syncMapHudControls();
   }
   const btn = document.getElementById('map-legend-toggle-btn');
   if (btn && typeof btn.blur === 'function') btn.blur();
@@ -401,7 +401,7 @@ export function initLeafletMap() {
       const willBeVisible = !state.map.legendVisible;
       if (willBeVisible) closeMapLayerDrawer();
       state.map.legendVisible = willBeVisible;
-      syncMeteoSwissHudControls();
+      syncMapHudControls();
       if (!willBeVisible && typeof legendToggleBtn.blur === 'function') legendToggleBtn.blur();
     });
   }
@@ -418,7 +418,7 @@ export function initLeafletMap() {
         setMapOverlay('precip');
       } else if (state.map.activeOverlay === 'precip') {
         state.map.showLightningOverlay = !state.map.showLightningOverlay;
-        syncMeteoSwissHudControls();
+        syncMapHudControls();
         const frames = state.map.unifiedRadarFrames;
         if (frames && frames.length) showUnifiedRadarFrame(state.map.radarIndex);
       } else {
@@ -433,7 +433,7 @@ export function initLeafletMap() {
     fabStratus.addEventListener('click', (e) => {
       e.stopPropagation();
       state.map.showStratusOverlay = state.map.showStratusOverlay === false;
-      syncMeteoSwissHudControls();
+      syncMapHudControls();
       const frames = state.map.unifiedRadarFrames;
       if (frames && frames.length) showUnifiedRadarFrame(state.map.radarIndex);
     });
@@ -444,7 +444,7 @@ export function initLeafletMap() {
     fabPrecipType.addEventListener('click', (e) => {
       e.stopPropagation();
       state.map.precipPhaseEnabled = state.map.precipPhaseEnabled === false;
-      syncMeteoSwissHudControls();
+      syncMapHudControls();
       if (state.map.activeOverlay !== 'precip') setMapOverlay('precip');
       else {
         const frames = state.map.unifiedRadarFrames;
@@ -545,7 +545,7 @@ export function initLeafletMap() {
       } else if (e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         state.map.legendVisible = !state.map.legendVisible;
-        syncMeteoSwissHudControls();
+        syncMapHudControls();
       } else if (e.key >= '1' && e.key <= '7') {
         const order = state.pollenEnabled !== false
           ? ['precip', 'wind', 'lightning', 'clouds', 'temp', 'pressure', 'pollen']
@@ -568,7 +568,7 @@ export function initLeafletMap() {
   }
 
   setupMobileMapFullscreen();
-  syncMeteoSwissHudControls();
+  syncMapHudControls();
 }
 
 export function enterMobileMapFullscreen() {
@@ -763,7 +763,7 @@ export function setMapBaseLayer(baseKey) {
   }
 
   updateMapLayerPill();
-  syncMeteoSwissHudControls();
+  syncMapHudControls();
   updateMapSolarTransition();
 }
 
@@ -773,7 +773,7 @@ export function setMapOverlay(overlayKey) {
   updateWindCompassWidget();
   updateWeatherOverlay();
   updateMapLayerPill();
-  syncMeteoSwissHudControls();
+  syncMapHudControls();
   updateMapSolarTransition();
 }
 
@@ -1155,7 +1155,7 @@ export function updateMapLocation() {
 export {
   formatCleanLocationName,
   createUserLocationBeaconIcon,
-  syncMeteoSwissHudControls,
+  syncMapHudControls,
   getWindCardinalName,
   getLocationWeatherForFrame,
   updateWindCompassWidget,
@@ -1180,8 +1180,8 @@ export {
   interpolateStationLists,
   getInterpolatedRadarSpec,
   getActiveInterpolatedRadarSpec,
-  updateMeteoSwissTimelineUI,
-  positionMeteoSwissAxisTicks,
+  updateMapTimelineUI,
+  positionMapAxisTicks,
   showUnifiedRadarFrame,
   getFrameWeatherSummary,
   updateScrubberHud,

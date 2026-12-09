@@ -37,7 +37,7 @@ export function updateGeoRoutingNetworks() {
     if (routingBadge) routingBadge.innerText = `Geo-Routing: Open Data Hub Südtirol (${activeStation || 'Dolomiten'}) ${modeLabel}`;
   } else if (activeNet === 'MeteoSwiss') {
     if (netSlf) netSlf.style.borderColor = 'var(--ios-cyan)';
-    if (routingBadge) routingBadge.innerText = `Geo-Routing: MeteoSwiss / SLF (${activeStation || 'Schweiz'}) ${modeLabel}`;
+    if (routingBadge) routingBadge.innerText = `Geo-Routing: ICON-CH / SLF (${activeStation || 'Schweiz'}) ${modeLabel}`;
   } else if (activeNet === 'Météo-France') {
     if (netSlf) netSlf.style.borderColor = 'var(--ios-cyan)';
     if (routingBadge) routingBadge.innerText = `Geo-Routing: Météo-France (${activeStation || 'Frankreich'}) ${modeLabel}`;

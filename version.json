@@ -1,5 +1,5 @@
 {
-  "version": "2.67.4",
-  "build": "20261208-1834",
-  "notes": "Fix SW ignoreSearch:true poisoning BigDataCloud PLZ responses, validate coords/IP-fallback, and prevent elevation pill line-wrapping in search & Spotlight."
+  "version": "2.67.5",
+  "build": "20261209-0835",
+  "notes": "Remove all non-essential third-party weather app references (MeteoSwiss, Windy, Apple Weather, Ventusky, Outdooractive) while keeping functional API keys & komoot/strava/garmin/bergfex, and polish radar legend UI."
 }

@@ -653,7 +653,7 @@ export function getActiveInterpolatedRadarSpec() {
   return getInterpolatedRadarSpec(floatIdx);
 }
 
-export function updateMeteoSwissTimelineUI(frame, idx, total, renderOpts = {}) {
+export function updateMapTimelineUI(frame, idx, total, renderOpts = {}) {
   const frames = state.map && state.map.unifiedRadarFrames ? state.map.unifiedRadarFrames : [];
   const count = total || frames.length || 1;
   const maxIdx = Math.max(1, count - 1);
@@ -711,11 +711,11 @@ export function updateMeteoSwissTimelineUI(frame, idx, total, renderOpts = {}) {
       barForecast.style.left = `${livePct.toFixed(2)}%`;
       barForecast.style.width = `${Math.max(0, 100 - livePct).toFixed(2)}%`;
     }
-    positionMeteoSwissAxisTicks(frames, liveIdx);
+    positionMapAxisTicks(frames, liveIdx);
   }
 }
 
-export function positionMeteoSwissAxisTicks(frames, liveIdx) {
+export function positionMapAxisTicks(frames, liveIdx) {
   if (!frames || frames.length === 0) return;
   const maxIdx = Math.max(1, frames.length - 1);
   const liveIndex = (liveIdx !== undefined)
@@ -765,7 +765,7 @@ export function showUnifiedRadarFrame(idx, renderOpts = {}) {
   }
 
   updateJumpButtonsActive(spec.nearestIdx);
-  updateMeteoSwissTimelineUI(spec.frame, spec.floatIdx, frames.length, renderOpts);
+  updateMapTimelineUI(spec.frame, spec.floatIdx, frames.length, renderOpts);
   updateMapSolarTransition(spec.frame.timestampMs);
 
   const activeOverlay = state.map.activeOverlay || 'precip';
@@ -1010,7 +1010,7 @@ export function setupUnifiedRadarControls() {
       window._msAxisResizeBound = true;
       window.addEventListener('resize', () => {
         if (state.map && state.map.unifiedRadarFrames) {
-          positionMeteoSwissAxisTicks(state.map.unifiedRadarFrames);
+          positionMapAxisTicks(state.map.unifiedRadarFrames);
         }
       }, { passive: true });
     }
@@ -1239,7 +1239,7 @@ export function startRadarAnimation() {
         }
 
         updateJumpButtonsActive(spec.nearestIdx);
-        updateMeteoSwissTimelineUI(spec.frame, spec.floatIdx, frames.length);
+        updateMapTimelineUI(spec.frame, spec.floatIdx, frames.length);
         updateMapSolarTransition(spec.frame.timestampMs);
 
         const activeOverlay = state.map.activeOverlay || 'precip';

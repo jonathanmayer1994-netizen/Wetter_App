@@ -162,7 +162,7 @@ export const BASE_LAYERS = {
     isDark: false
   },
   'osm-dark': {
-    name: 'Alpin-Dunkel (MeteoSwiss Relief)',
+    name: 'Alpin-Dunkel (3D Relief)',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     fallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}',
     hillshadeUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}',

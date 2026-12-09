@@ -150,7 +150,7 @@ export const ActualEngine = {
       return {
         timestamp: stationData.current.timestamp || new Date().toISOString(),
         source: isSyn ? 'NWP-Referenzstation (Modell)' : 'Offizielle Messstation',
-        network: stationData.network || src.network || 'DWD/MeteoSwiss/ZAMG',
+        network: stationData.network || src.network || 'DWD/CH-OGD/ZAMG',
         stationName: src.station_name || stationData.station_name || 'Bodenstation',
         stationElevation: src.height || stationData.elevation || Math.round(elevation),
         distanceKm: distKm,

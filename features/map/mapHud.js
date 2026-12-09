@@ -83,7 +83,7 @@ export function updateMapAttribution() {
   attrEl.innerText = `${baseAttr} | ${overlayAttr}`;
 }
 
-export function syncMeteoSwissHudControls() {
+export function syncMapHudControls() {
   const activeOverlay = (state.map && state.map.activeOverlay) || 'precip';
 
   const subMap = {
@@ -944,9 +944,8 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
 
   if (overlay === 'precip' || overlay === 'rainviewer-radar') {
     legendTitle.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
-        <span>📡 48h Radar (mm/h)</span>
-        <span style="font-size:9px; color:#94a3b8; font-weight:600;">MeteoSwiss Skala</span>
+      <div class="legend-title-row">
+        <span>📡 48h Radar · mm/h</span>
       </div>
     `;
     legendBar.innerHTML = `
@@ -982,9 +981,8 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
     legendBar.style.background = 'transparent';
     legendBar.style.height = 'auto';
     legendLabels.innerHTML = `
-      <div style="display:flex; justify-content:space-between; width:100%; font-size:8.5px; color:#94a3b8;">
+      <div style="display:flex; justify-content:space-between; width:100%; font-size:9px; color:#94a3b8;">
         <span>Ohne Farbe = <strong style="color:#cbd5e1;">Trocken</strong></span>
-        <span>Intensität in mm/h</span>
       </div>
     `;
   } else {

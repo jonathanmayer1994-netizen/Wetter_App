@@ -46,7 +46,7 @@ export function renderVerificationDashboard() {
         </div>
         <div class="vfy-loading-box">
           <span class="vfy-spinner">⏳</span>
-          <p>Vergleiche Modell-Vorhersagen mit den Messstationen von DWD, MeteoSwiss &amp; GeoSphere...</p>
+          <p>Vergleiche Modell-Vorhersagen mit den Messstationen von DWD, ICON-CH &amp; GeoSphere...</p>
         </div>
       </section>
     `;

@@ -2269,7 +2269,7 @@ body[data-bg-theme="obsidian"] {
   border-radius: 10px;
 }
 
-/* 24h Inline Day Overview Chart Card (Apple Weather & Windy High-Precision Vector Design) */
+/* 24h Inline Day Overview Chart Card (High-Precision Vector Design) */
 .inline-day-chart-card {
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2736,7 +2736,7 @@ body[data-bg-theme="obsidian"] {
 
 /* ==========================================================================
    DESKTOP 2-COLUMN ACCORDION GRID (min-width: 900px)
-   Apple Weather / Windy Desktop High-Density Layout
+   Alpin Desktop High-Density Layout
    ========================================================================== */
 @media (min-width: 900px) {
   .inline-accordion-inner {
@@ -6790,7 +6790,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* ==========================================================================
-   3D BERG-WETTERMODELL & HÖHENSCHNITT (APPLE / VENTUSKY STYLE)
+   3D BERG-WETTERMODELL & HÖHENSCHNITT (ALPIN STYLE)
    ========================================================================== */
 .city-mountain-switch-card {
   margin-bottom: 14px;
@@ -7533,7 +7533,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   box-shadow: 0 4px 14px rgba(10, 132, 255, 0.45);
 }
 
-/* MeteoSwiss 3D Relief Tiles (Esri Dark Base + Native Dark 3D Relief + Crisp White Labels Above Canvas) */
+/* Alpin 3D Relief Tiles (Esri Dark Base + Native Dark 3D Relief + Crisp White Labels Above Canvas) */
 .osm-dark-tiles .leaflet-tile {
   image-rendering: -webkit-optimize-contrast;
 }
@@ -7553,7 +7553,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   opacity: 0.64 !important;
 }
 
-/* MeteoSwiss 3D Top-Relief Shading über Radar & Wetter-Canvas (z-index 420 mit multiply-Blend) */
+/* Alpin 3D Top-Relief Shading über Radar & Wetter-Canvas (z-index 420 mit multiply-Blend) */
 .leaflet-pane.leaflet-topReliefPane-pane {
   z-index: 420 !important;
   pointer-events: none !important;
@@ -7565,7 +7565,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   filter: contrast(1.22) brightness(1.04);
 }
 
-/* MeteoSwiss Ortsnamen & Bergbeschriftungen (z-index 450, strikt über Radar & Relief) */
+/* Alpin Ortsnamen & Bergbeschriftungen (z-index 450, strikt über Radar & Relief) */
 .leaflet-pane.leaflet-labelsOverlayPane-pane {
   z-index: 450 !important;
   pointer-events: none !important;
@@ -7836,7 +7836,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* =============================================================================
- * METEOSWISS ANIMATIONEN HEADER BAR & RIGHT FAB STACK
+ * ALPEN RADAR ANIMATIONEN HEADER BAR & RIGHT FAB STACK
  * ============================================================================= */
 .ms-map-header-bar {
   position: absolute;
@@ -8069,7 +8069,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* =============================================================================
- * FLOATING TOP DOCK: APPLE WEATHER / WINDY STYLE LAYER PILL & DRAWER
+ * FLOATING TOP DOCK: LAYER PILL & DRAWER
  * ============================================================================= */
 .map-floating-topbar {
   position: absolute;
@@ -8532,22 +8532,34 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 12px;
-  padding: 8px 12px;
+  border-radius: 14px;
+  padding: 10px 12px;
   z-index: 455;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  min-width: 276px;
-  max-width: 368px;
+  min-width: 280px;
+  max-width: min(376px, calc(100vw - 24px));
+  box-sizing: border-box;
 }
 
 .legend-title {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--text-secondary);
-  padding-right: 22px;
+  width: calc(100% - 34px);
+  padding-right: 0;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.legend-title-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
 }
 
 .map-legend-close-btn {
@@ -8604,14 +8616,16 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .legend-precip-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
 }
 
 .legend-phase-tag {
   font-size: 9px;
   font-weight: 800;
   white-space: nowrap;
-  min-width: 48px;
+  min-width: 44px;
   letter-spacing: 0.2px;
 }
 
@@ -8621,17 +8635,18 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .legend-phase-tag.mix {
   color: #34d399;
-  min-width: 42px;
+  min-width: 40px;
 }
 
 .legend-phase-tag.snow {
   color: #bae6fd;
-  min-width: 50px;
+  min-width: 48px;
 }
 
 .legend-swatch-strip {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 1.5px;
   border-radius: 5px;
   overflow: hidden;
@@ -8639,8 +8654,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .legend-strip-half {
-  flex: 1;
-  min-width: 68px;
+  flex: 1 1 80px;
+  min-width: 0;
 }
 
 .legend-swatch-item {
@@ -9268,7 +9283,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* =============================================================================
- * USER LOCATION BEACON PIN (METEOSWISS PULSING RED HALO + CRISP DOT)
+ * USER LOCATION BEACON PIN (PULSING RED HALO + CRISP DOT)
  * ============================================================================= */
 .custom-location-beacon-container {
   background: transparent !important;
@@ -9412,7 +9427,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* =============================================================================
- * METEOSWISS 48H TIMELINE PLAYER DOCK (MAC, IPAD & IPHONE)
+ * ALPEN 48H TIMELINE PLAYER DOCK (MAC, IPAD & IPHONE)
  * ============================================================================= */
 .modern-radar-player,
 #radar-floating-controls,
@@ -9439,7 +9454,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   -webkit-user-select: none;
 }
 
-/* TOPLINE: Mode Chip, Time Display, MeteoSwiss Callout Badge & Collapse Button */
+/* TOPLINE: Mode Chip, Time Display, Callout Badge & Collapse Button */
 .radar-player-topline,
 .ms-timeline-topline {
   display: flex;
@@ -12261,7 +12276,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     height: 100% !important;
   }
 
-  /* MeteoSwiss Animationen Header Bar on Mobile Fullscreen */
+  /* Alpen Radar Header Bar on Mobile Fullscreen */
   .ms-map-header-bar {
     position: absolute !important;
     top: 0 !important;
@@ -12731,7 +12746,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     font-size: 13px !important;
   }
 
-  /* 5. MeteoSwiss 48h Timeline Dock (Unten verankert — Schlank & Zero-Kollision) */
+  /* 5. 48h Timeline Dock (Unten verankert — Schlank & Zero-Kollision) */
   .modern-radar-player,
   #radar-floating-controls,
   .ms-timeline-dock {
@@ -16058,7 +16073,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 /* =============================================================================
- * SPORTS MAP: OUTDOOR ALPIN-LOOK & VOLLBILDMODUS (MATCHING KOMOOT / OUTDOORACTIVE)
+ * SPORTS MAP: OUTDOOR ALPIN-LOOK & VOLLBILDMODUS
  * ============================================================================= */
 
 /* 1. Fullscreen Body & Ancestor Blockers - Removes containing block traps */

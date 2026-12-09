@@ -959,7 +959,7 @@ export const WeatherCanvasEngine = {
   },
 
   // ===========================================================================
-  // 5. METEOSWISS-KALIBRIERTES 48H PHASEN- & ISO-BÄNDER-RADAR
+  // 5. KALIBRIERTES 48H PHASEN- & ISO-BÄNDER-RADAR
   // ===========================================================================
   _precipThresholds: [0.20, 0.50, 1.00, 2.50, 5.00, 7.50, 10.0, 20.0, 35.0],
   _traceRateMin: 0.04,

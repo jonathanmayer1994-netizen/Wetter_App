@@ -2191,13 +2191,13 @@
         <!-- 2D LEAFLET MULTI-LAYER & 48H MODELL-RADAR KARTE                     -->
         <!-- =================================================================== -->
         <section class="glass-card map-view-card">
-          <!-- Fullscreen-capable MeteoSwiss-Style Map View with Floating Controls Dock -->
+          <!-- Fullscreen-capable Alpine Map View with Floating Controls Dock -->
           <div class="fullscreen-map-wrapper ms-map-theme" id="fullscreen-map-wrapper">
             <div id="interactive-map"></div>
             <canvas id="wind-flow-canvas" class="wind-flow-canvas" role="img"
-              aria-label="Animiertes MeteoSwiss-Wetterfeld auf der Karte" style="display:none;"></canvas>
+              aria-label="Animiertes Wetterfeld auf der Karte" style="display:none;"></canvas>
 
-            <!-- 1. METEOSWISS ANIMATIONEN HEADER BAR -->
+            <!-- 1. ALPEN RADAR ANIMATIONEN HEADER BAR -->
             <div class="ms-map-header-bar" id="ms-map-header-bar">
               <div class="ms-header-top-row">
                 <!-- Left trigger pill (remains compact & left of close btn) -->
@@ -2211,7 +2211,7 @@
                   </button>
                 </div>
 
-                <!-- Centered MeteoSwiss Title -->
+                <!-- Centered Map Title -->
                 <div class="ms-title-stack">
                   <div class="ms-title-main">Animationen</div>
                   <div class="ms-title-sub" id="map-overlay-subtitle">Niederschlag &amp; Niederschlagstyp</div>
@@ -2241,7 +2241,7 @@
             <div class="ms-map-attribution" id="ms-map-attribution">© Esri, © OpenStreetMap · Radar: RainViewer · NWP: Open-Meteo / DWD</div>
             <div class="ms-radar-watermark" id="ms-radar-watermark">--.--.-- | --:--</div>
 
-            <!-- Right-Edge MeteoSwiss Quick Layer FAB Stack -->
+            <!-- Right-Edge Quick Layer FAB Stack -->
             <div class="ms-right-fab-stack" id="ms-right-fab-stack" role="toolbar"
               aria-label="Karten-Schnellfunktionen">
               <button class="ms-fab-btn" id="ms-fab-lightning" type="button"
@@ -2385,7 +2385,7 @@
                       <span class="mbb-icon">🏔️</span>
                       <div class="mbb-text">
                         <span class="mbb-name">Alpin-Dunkel</span>
-                        <span class="mbb-desc">MeteoSwiss 3D Relief</span>
+                        <span class="mbb-desc">Alpen 3D Relief</span>
                       </div>
                       <span class="mbb-check">✓</span>
                     </button>
@@ -2575,7 +2575,7 @@
             </div>
 
             <!-- =================================================================== -->
-            <!-- METEOSWISS-GRADE 48H TIMELINE PLAYER DOCK                           -->
+            <!-- 48H TIMELINE PLAYER DOCK                                           -->
             <!-- =================================================================== -->
             <div class="map-pollen-filter-bar" id="map-pollen-filter-bar" role="group" aria-label="Pollenart auf Karte wählen">
               <button type="button" class="mpf-pill is-active" data-pollen-filter="personal">⭐ Meine Allergene</button>
@@ -2603,7 +2603,7 @@
                 </div>
               </div>
 
-              <!-- MeteoSwiss Timeline Track: Left Play Button + Speed Capsule + Measurement/Forecast Axis -->
+              <!-- Timeline Track: Left Play Button + Speed Capsule + Measurement/Forecast Axis -->
               <div class="ms-timeline-main-row">
                 <div class="ms-player-pill-group" id="ms-player-pill-group">
                   <button id="radar-play-btn" class="ms-play-btn" type="button" title="Animation abspielen / pausieren"
