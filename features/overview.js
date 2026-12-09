@@ -202,10 +202,41 @@ export function setupLocationTypeToggle() {
 }
 
 
+export function updateHeaderOfflineIndicator() {
+  const pill = document.getElementById('header-offline-pill');
+  const textEl = document.getElementById('header-offline-text');
+  const brandText = document.getElementById('brand-text');
+  if (!pill || !textEl) return;
+
+  const isOffline = Boolean(state.isOfflineMode || (typeof navigator !== 'undefined' && navigator.onLine === false));
+  if (!isOffline) {
+    pill.style.display = 'none';
+    if (brandText) brandText.classList.remove('has-offline');
+    return;
+  }
+
+  const ts = state.offlineMeta?.fetchedAt || state.lastWeatherLoadedAt || null;
+  if (ts) {
+    const d = new Date(ts);
+    const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const isToday = d.toDateString() === new Date().toDateString();
+    const dateStr = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+    textEl.textContent = isToday
+      ? `Offline · Stand ${timeStr}`
+      : `Offline · Stand ${dateStr} ${timeStr}`;
+  } else {
+    textEl.textContent = 'Offline · Cache aktiv';
+  }
+
+  pill.style.display = 'inline-flex';
+  if (brandText) brandText.classList.add('has-offline');
+}
+
 export function updateLocationHeaderUI() {
   const loc = state.currentLocation;
   document.getElementById('hero-location-name').innerText = loc.name;
   document.getElementById('hero-elevation-pill').innerText = `${loc.isMountain ? '🏔️' : '🏙️'} ${loc.elevation.toLocaleString('de-DE')} m`;
+  updateHeaderOfflineIndicator();
   const heroTimeEl = document.getElementById('hero-update-time');
   if (heroTimeEl) {
     if (state.isOfflineMode && state.offlineMeta) {

@@ -14,7 +14,7 @@ import { validateLocation } from './core/contracts.js';
 import { getLocalDateKey } from './httpClient.js';
 
 // Domain Feature Modules (Task 1a)
-import { setupLocationTypeToggle, updateLocationHeaderUI, updateAlpineSkyIllumination, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
+import { setupLocationTypeToggle, updateLocationHeaderUI, updateHeaderOfflineIndicator, updateAlpineSkyIllumination, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
 import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupMountain3DControls, setupWebcamModal, renderAdaptiveTab2 } from './features/mountain.js';
 import { initLeafletMap, stopRadarAnimation, stopWindCanvas, resumeWindCanvasIfActive, updateMapLocation, updatePointWeatherCard, updateWeatherOverlay, enterMobileMapFullscreen, exitMobileMapFullscreen, ensureFreshMapRadar } from './features/map.js';
 import { setupGPXInspector, setupSportsTab, initSportsTour } from './features/sports.js';
@@ -494,6 +494,7 @@ export async function loadLocation(loc, options = {}) {
     });
     state.isOfflineMode = false;
     state.offlineMeta = null;
+    updateHeaderOfflineIndicator();
 
     const heroTime = document.getElementById('hero-update-time');
     if (heroTime) {
@@ -688,12 +689,15 @@ function setupConnectionErrorOverlay() {
     });
   }
   window.addEventListener('online', () => {
+    state.isOfflineMode = false;
+    updateHeaderOfflineIndicator();
     if ((ov && ov.style.display !== 'none') || state.isOfflineMode) {
       loadLocation(state.currentLocation, { forceRefresh: true });
     }
   });
   window.addEventListener('offline', () => {
     state.isOfflineMode = true;
+    updateHeaderOfflineIndicator();
     TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
   });
 }

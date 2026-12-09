@@ -192,9 +192,13 @@
         <div class="nav-brand">
           <img src="./logo.png" srcset="./logo.png 1x, ./apple-touch-icon.png 2x" alt="Best Weather Logo"
             class="brand-logo" width="38" height="38" onerror="this.onerror=null; this.src='./favicon.png';">
-          <div class="brand-text">
+          <div class="brand-text" id="brand-text">
             <span class="brand-title">Best Weather</span>
             <span class="brand-badge" id="location-type-badge" style="display:none;" aria-hidden="true">📍 Ort</span>
+            <div class="header-offline-pill" id="header-offline-pill" style="display:none;" role="status" aria-live="polite">
+              <span class="hop-dot" aria-hidden="true"></span>
+              <span class="hop-text" id="header-offline-text">Offline</span>
+            </div>
           </div>
         </div>
 

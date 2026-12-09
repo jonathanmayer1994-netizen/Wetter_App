@@ -365,6 +365,54 @@ body[data-bg-theme="obsidian"] {
   display: none !important;
 }
 
+/* Minimalistischer Offline-Hinweis direkt unter "Best Weather" (nur sichtbar im Offline-Modus) */
+.brand-text.has-offline {
+  gap: 2px;
+}
+
+.brand-text.has-offline .brand-title {
+  font-size: 16.5px;
+  line-height: 1.05;
+}
+
+.header-offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(252, 211, 77, 0.94);
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.header-offline-pill .hop-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.85);
+  flex-shrink: 0;
+}
+
+.header-offline-pill .hop-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .brand-text.has-offline .brand-title {
+    font-size: 17px;
+  }
+
+  .header-offline-pill {
+    font-size: 10px;
+    max-width: calc(100vw - 170px);
+  }
+}
+
 /* Unscheinbare System- & Netzwerk-Telemetrie im Einstellungs-Footer */
 .notif-telemetry-section {
   margin-top: 18px;
