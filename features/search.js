@@ -519,15 +519,18 @@ export async function triggerExactGps(options = {}) {
       if (gpsBtn) gpsBtn.style.opacity = '1';
 
       const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
-      const canReuseCachedGps = isStartup && cachedGps &&
+      const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const canReuseCachedGps = (isStartup || isOfflineNow) && cachedGps &&
         Math.abs((cachedGps.lat || 0) - lat) < 0.015 &&
         Math.abs((cachedGps.lon || 0) - lon) < 0.015 &&
         Number.isFinite(cachedGps.elevation);
 
-      let gpsElev = canReuseCachedGps ? cachedGps.elevation : await fetchElevationPoint(lat, lon);
+      let gpsElev = canReuseCachedGps
+        ? cachedGps.elevation
+        : (isOfflineNow ? (cachedGps?.elevation || 500) : await fetchElevationPoint(lat, lon));
       let locationName = canReuseCachedGps && cachedGps.name ? cachedGps.name : 'Mein Standort';
 
-      if (!canReuseCachedGps) {
+      if (!canReuseCachedGps && !isOfflineNow) {
         try {
           const revData = await resilientFetch(
             `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=de`,

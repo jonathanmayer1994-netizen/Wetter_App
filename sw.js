@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.67.5';
-const CACHE_NAME = `best-weather-v2.67.5-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.0';
+const CACHE_NAME = `best-weather-v2.68.0-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const MAX_STATIC_TILES = 800;
@@ -33,6 +33,9 @@ const STATIC_ASSETS = [
   './background.worker.js',
   './physics.worker.js',
   './core/telemetryEngine.js',
+  './core/logger.js',
+  './core/dailyReportEngine.js',
+  './core/offlinePackManager.js',
   './core/domUtils.js',
   './core/appUpdater.js',
   './core/dispatcher.js',
@@ -76,6 +79,9 @@ const STATIC_ASSETS = [
   './icon-512.png',
   './vendor/leaflet/leaflet.css',
   './vendor/leaflet/leaflet.js',
+  './vendor/leaflet/images/marker-icon.png',
+  './vendor/leaflet/images/marker-icon-2x.png',
+  './vendor/leaflet/images/marker-shadow.png',
   'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap'
 ];
 
@@ -86,6 +92,9 @@ const CORE_PRECACHE_ASSETS = [
   './style.css',
   './vendor/leaflet/leaflet.css',
   './vendor/leaflet/leaflet.js',
+  './vendor/leaflet/images/marker-icon.png',
+  './vendor/leaflet/images/marker-icon-2x.png',
+  './vendor/leaflet/images/marker-shadow.png',
   './app.js',
   './core/domUtils.js',
   './core/appUpdater.js',
@@ -372,9 +381,12 @@ self.addEventListener('fetch', (event) => {
 
   const isStaticMapTile =
     url.hostname.includes('tile.openstreetmap.org') ||
+    url.hostname.includes('tile.openstreetmap.fr') ||
     url.hostname.includes('opentopomap.org') ||
     url.hostname.includes('arcgisonline.com') ||
-    url.hostname.includes('elevation-tiles-prod.s3.amazonaws.com');
+    url.hostname.includes('elevation-tiles-prod.s3.amazonaws.com') ||
+    url.hostname.includes('fonts.googleapis.com') ||
+    url.hostname.includes('fonts.gstatic.com');
 
   const isRadarTile =
     url.hostname.includes('rainviewer.com') && !url.pathname.endsWith('.json');

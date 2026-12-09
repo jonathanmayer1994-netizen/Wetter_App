@@ -20369,6 +20369,19 @@ body.glass-eco .beacon-wave {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+.webcam-offline-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 110px;
+  padding: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(15, 23, 42, 0.55);
+  text-align: center;
+}
+
 .spms-chip.chip-ok {
   color: #86efac;
   background: rgba(34, 197, 94, 0.12);

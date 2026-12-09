@@ -1,5 +1,5 @@
 {
-  "version": "2.67.5",
-  "build": "20261209-0835",
-  "notes": "Remove all non-essential third-party weather app references (MeteoSwiss, Windy, Apple Weather, Ventusky, Outdooractive) while keeping functional API keys & komoot/strava/garmin/bergfex, and polish radar legend UI."
+  "version": "2.68.0",
+  "build": "20261209-1602",
+  "notes": "Comprehensive Offline Mode: 7-day cache, Haversine nearest-location fallback, Time-Shift hourly derivation, 0ms offline short-circuit, tile cache preservation, and Offline Tour-Pack downloader."
 }

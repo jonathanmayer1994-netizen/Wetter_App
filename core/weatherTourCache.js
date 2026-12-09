@@ -25,6 +25,14 @@ export const WeatherTourCache = {
     return await AlpineStorage.getCachedWeather(locKey, options);
   },
 
+  async findNearestCachedWeather(lat, lon, maxKm = 25) {
+    return await AlpineStorage.findNearestCachedWeather(lat, lon, maxKm);
+  },
+
+  async getOfflineCacheInventory() {
+    return await AlpineStorage.getOfflineCacheInventory();
+  },
+
   async saveTour(tourName, gpxXml, parsedGPX, timeline, stats) {
     const payload = {
       id: 'current_tour',

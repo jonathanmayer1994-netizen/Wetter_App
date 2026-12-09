@@ -60,7 +60,7 @@ function getTodayLocalDateKey() {
   return `${y}-${m}-${day}`;
 }
 
-function isWeatherCacheValidForToday(entry, maxAgeMs = 48 * 60 * 60 * 1000) {
+function isWeatherCacheValidForToday(entry, maxAgeMs = 7 * 24 * 60 * 60 * 1000) {
   if (!entry || !entry.weatherData) return false;
   const ts = Number(entry.timestamp) || 0;
   if (ts > 0 && (Date.now() - ts) > maxAgeMs) return false;
@@ -212,8 +212,13 @@ export const AlpineStorage = {
       microData,
       ...(extras && extras.multiModel ? { multiModel: extras.multiModel } : {}),
       ...(extras && extras.airQuality ? { airQuality: extras.airQuality } : {}),
+      ...(extras && extras.actualVerification ? { actualVerification: extras.actualVerification } : {}),
       timestamp: Date.now()
     };
+
+    if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persisted?.().then(p => (!p ? navigator.storage.persist() : true)).catch(() => {});
+    }
 
     try {
       const db = await getDB();
@@ -320,6 +325,92 @@ export const AlpineStorage = {
       });
     } catch (e) {
       return fallbackLocal();
+    }
+  },
+
+  /**
+   * Findet im Offline-Fall den räumlich nächsten gültigen Wetter-Snapshot (z. B. bei GPS-Wanderung am Berg)
+   */
+  async findNearestCachedWeather(lat, lon, maxKm = 25) {
+    const targetLat = Number(lat);
+    const targetLon = Number(lon);
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return null;
+    const haversineKm = (la1, lo1, la2, lo2) => {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(la2 - la1);
+      const dLon = toRad(lo2 - lo1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(la1)) * Math.cos(toRad(la2)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+    try {
+      const db = await getDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('weather', 'readonly');
+        const store = tx.objectStore('weather');
+        const req = store.openCursor();
+        let best = null;
+        req.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (cursor) {
+            const val = cursor.value;
+            if (isWeatherCacheValidForToday(val) && val.loc) {
+              const vLat = Number(val.loc.lat ?? val.loc.latitude);
+              const vLon = Number(val.loc.lon ?? val.loc.longitude);
+              if (Number.isFinite(vLat) && Number.isFinite(vLon)) {
+                const distKm = haversineKm(targetLat, targetLon, vLat, vLon);
+                if (distKm <= maxKm && (!best || distKm < best.distanceKm)) {
+                  best = { entry: val, distanceKm: distKm };
+                }
+              }
+            }
+            cursor.continue();
+          } else {
+            resolve(best);
+          }
+        };
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
+    }
+  },
+
+  /**
+   * Liefert Inventar aller aktuell gültigen Offline-Wetterpakete
+   */
+  async getOfflineCacheInventory() {
+    const todayKey = getTodayLocalDateKey();
+    try {
+      const db = await getDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('weather', 'readonly');
+        const req = tx.objectStore('weather').openCursor();
+        const items = [];
+        req.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (cursor) {
+            const val = cursor.value;
+            if (isWeatherCacheValidForToday(val)) {
+              const dailyTimes = Array.isArray(val.weatherData?.daily?.time) ? val.weatherData.daily.time : [];
+              const remainingDays = dailyTimes.filter(t => String(t).slice(0, 10) >= todayKey).length;
+              items.push({
+                id: val.id,
+                name: val.locName || val.loc?.name || val.id,
+                loc: val.loc || null,
+                timestamp: val.timestamp || 0,
+                remainingDays
+              });
+            }
+            cursor.continue();
+          } else {
+            items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            resolve(items);
+          }
+        };
+        req.onerror = () => resolve([]);
+      });
+    } catch (_) {
+      return [];
     }
   },
 

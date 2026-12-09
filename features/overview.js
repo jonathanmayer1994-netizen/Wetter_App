@@ -206,7 +206,21 @@ export function updateLocationHeaderUI() {
   const loc = state.currentLocation;
   document.getElementById('hero-location-name').innerText = loc.name;
   document.getElementById('hero-elevation-pill').innerText = `${loc.isMountain ? '🏔️' : '🏙️'} ${loc.elevation.toLocaleString('de-DE')} m`;
-  document.getElementById('hero-update-time').innerText = `Aktualisiert: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+  const heroTimeEl = document.getElementById('hero-update-time');
+  if (heroTimeEl) {
+    if (state.isOfflineMode && state.offlineMeta) {
+      const ts = state.offlineMeta.fetchedAt || state.lastWeatherLoadedAt || Date.now();
+      const tsStr = new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      heroTimeEl.innerText = state.offlineMeta.isSpatialFallback && state.offlineMeta.distanceKm !== null
+        ? `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${state.offlineMeta.distanceKm.toFixed(1)} km) · Stand ${tsStr}`
+        : `✈️ Offline · Stand ${tsStr} · Prognose für ${nowStr}`;
+    } else if (state.isOfflineMode) {
+      heroTimeEl.innerText = '✈️ Offline · Lokaler Cache aktiv';
+    } else {
+      heroTimeEl.innerText = `Aktualisiert: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    }
+  }
 
   // Feature 2A: Suchleiste & Spotlight Text aktualisieren
   const spotlightText = document.getElementById('spotlight-trigger-text');
@@ -309,16 +323,28 @@ export function renderOverviewTab() {
   const todayInfo = getTodayDailyIndex(daily);
   const todayIdx = todayInfo.idx;
 
-  const cur = w.current || (w.hourly ? {
-    temperature_2m: w.hourly.temperature_2m[curHourIdx],
-    apparent_temperature: w.hourly.apparent_temperature ? w.hourly.apparent_temperature[curHourIdx] : w.hourly.temperature_2m[curHourIdx],
-    is_day: w.hourly.is_day ? w.hourly.is_day[curHourIdx] : 1,
-    weather_code: w.hourly.weather_code ? w.hourly.weather_code[curHourIdx] : 0,
-    wind_speed_10m: w.hourly.wind_speed_10m ? w.hourly.wind_speed_10m[curHourIdx] : 10,
-    wind_direction_10m: w.hourly.wind_direction_10m ? w.hourly.wind_direction_10m[curHourIdx] : 180,
-    relative_humidity_2m: w.hourly.relative_humidity_2m ? w.hourly.relative_humidity_2m[curHourIdx] : 60,
-    pressure_msl: w.hourly.pressure_msl ? w.hourly.pressure_msl[curHourIdx] : 1013
-  } : null);
+  const snapshotAgeMs = state.lastWeatherLoadedAt ? (Date.now() - state.lastWeatherLoadedAt) : 0;
+  const shouldTimeShift = Boolean(
+    state.isOfflineMode ||
+    snapshotAgeMs > 45 * 60 * 1000 ||
+    (state.offlineMeta && state.offlineMeta.deltaElevM)
+  );
+  const shiftedSnap = shouldTimeShift && typeof MicroEngine?.deriveLiveSnapshotFromHourly === 'function'
+    ? MicroEngine.deriveLiveSnapshotFromHourly(w, m, state.currentLocation, Date.now(), state.offlineMeta?.deltaElevM || 0)
+    : null;
+
+  const cur = (shiftedSnap && shiftedSnap.current && Number.isFinite(shiftedSnap.current.temperature_2m))
+    ? shiftedSnap.current
+    : (w.current || (w.hourly ? {
+        temperature_2m: w.hourly.temperature_2m[curHourIdx],
+        apparent_temperature: w.hourly.apparent_temperature ? w.hourly.apparent_temperature[curHourIdx] : w.hourly.temperature_2m[curHourIdx],
+        is_day: w.hourly.is_day ? w.hourly.is_day[curHourIdx] : 1,
+        weather_code: w.hourly.weather_code ? w.hourly.weather_code[curHourIdx] : 0,
+        wind_speed_10m: w.hourly.wind_speed_10m ? w.hourly.wind_speed_10m[curHourIdx] : 10,
+        wind_direction_10m: w.hourly.wind_direction_10m ? w.hourly.wind_direction_10m[curHourIdx] : 180,
+        relative_humidity_2m: w.hourly.relative_humidity_2m ? w.hourly.relative_humidity_2m[curHourIdx] : 60,
+        pressure_msl: w.hourly.pressure_msl ? w.hourly.pressure_msl[curHourIdx] : 1013
+      } : null));
 
   if (!cur) return;
 
@@ -345,9 +371,11 @@ export function renderOverviewTab() {
 
   // Exact Temperature (harmonisiert & dynamisch bias-korrigiert inkl. adiabatischer Höhenanpassung)
   const isMtnLoc = Boolean(state.currentLocation?.isMountain);
-  const finalTemp = (m && isMtnLoc && m.microWeather && typeof m.microWeather.temperature10m === 'number')
-    ? m.microWeather.temperature10m
-    : cur.temperature_2m;
+  const finalTemp = shiftedSnap?.current?.temperature_2m ?? (
+    (m && isMtnLoc && m.microWeather && typeof m.microWeather.temperature10m === 'number')
+      ? m.microWeather.temperature10m
+      : cur.temperature_2m
+  );
   const heroTempEl = document.getElementById('hero-current-temp');
   if (heroTempEl) {
     heroTempEl.innerText = Math.round(convertTemp(finalTemp));
@@ -371,18 +399,22 @@ export function renderOverviewTab() {
     }
   }
   // Präzise Bestimmung von Niederschlagstyp (Schnee/Schneeregen/Regen) und Schneefallgrenze / 0°C-Niveau
-  const curPrecip = (m && m.microWeather && m.microWeather.precipitationMm !== undefined)
-    ? m.microWeather.precipitationMm
-    : (cur.precipitation || (w.hourly && w.hourly.precipitation ? w.hourly.precipitation[curHourIdx] : 0));
+  const curPrecip = shiftedSnap
+    ? (shiftedSnap.current.precipitation || 0)
+    : ((m && m.microWeather && m.microWeather.precipitationMm !== undefined)
+        ? m.microWeather.precipitationMm
+        : (cur.precipitation || (w.hourly && w.hourly.precipitation ? w.hourly.precipitation[curHourIdx] : 0)));
   const isPrecipWmo = (cur.weather_code >= 51 && cur.weather_code <= 99);
   const isPrecip = curPrecip >= 0.05 || isPrecipWmo;
 
   // Schneefallgrenze (Wet-Bulb) und 0°C-Niveau aus MicroEngine oder Modell
-  const snowLevel = (m && m.atmosphere && m.atmosphere.snowLevelMeters) ||
-    (m && m.microWeather && m.microWeather.snowLevelMeters) ||
+  const snowLevel = shiftedSnap?.snowLevelMeters ??
+    (m && m.atmosphere && m.atmosphere.snowLevelMeters) ??
+    (m && m.microWeather && m.microWeather.snowLevelMeters) ??
     (w.hourly && w.hourly.freezing_level_height ? w.hourly.freezing_level_height[curHourIdx] : null);
-  const freezingLevel = (m && m.atmosphere && m.atmosphere.freezingLevelMeters) ||
-    (m && m.microWeather && m.microWeather.freezingLevelMeters) ||
+  const freezingLevel = shiftedSnap?.freezingLevelMeters ??
+    (m && m.atmosphere && m.atmosphere.freezingLevelMeters) ??
+    (m && m.microWeather && m.microWeather.freezingLevelMeters) ??
     (w.hourly && w.hourly.freezing_level_height ? w.hourly.freezing_level_height[curHourIdx] : null);
 
   let conditionLabel = code.label;

@@ -8,6 +8,7 @@ import { dispatcher, ACTIONS } from './core/dispatcher.js';
 import { MicroEngine } from './microEngine.js';
 import { BackgroundCanvasEngine } from './core/backgroundCanvas.js';
 import { WeatherTourCache } from './core/weatherTourCache.js';
+import { downloadOfflineTourPack, getOfflinePackSummary } from './core/offlinePackManager.js';
 
 import { validateLocation } from './core/contracts.js';
 import { getLocalDateKey } from './httpClient.js';
@@ -265,6 +266,8 @@ export async function loadLocation(loc, options = {}) {
   const forceRefresh = Boolean(options?.forceRefresh);
   const prevLocation = state.currentLocation;
   state.currentLocation = validLoc;
+  state.isOfflineMode = typeof navigator !== 'undefined' && navigator.onLine === false;
+  state.offlineMeta = null;
   updateLocationHeaderUI();
   updateGeoRoutingNetworks();
   renderAdaptiveTab2();
@@ -292,14 +295,43 @@ export async function loadLocation(loc, options = {}) {
 
   if (!hasLiveWeatherAlready) {
     try {
-      const cached = await WeatherTourCache.getCachedWeather(locKey, { strictMatch: true });
+      let cached = await WeatherTourCache.getCachedWeather(locKey, { strictMatch: true });
+      let nearestInfo = null;
+      if (!cached?.weatherData && state.isOfflineMode) {
+        nearestInfo = await WeatherTourCache.findNearestCachedWeather(validLoc.lat, validLoc.lon, 25);
+        if (nearestInfo?.entry?.weatherData) {
+          cached = nearestInfo.entry;
+        }
+      }
       if (cached?.weatherData) {
         state.weatherData = cached.weatherData;
         if (cached.microData) state.microData = { ...cached.microData, weatherRaw: cached.weatherData };
         if (cached.multiModel) state.multiModel = cached.multiModel;
         if (cached.airQuality) state.airQuality = cached.airQuality;
+        if (cached.actualVerification) state.actualVerification = cached.actualVerification;
         state.lastWeatherLoadedAt = cached.timestamp || Date.now();
         state.lastWeatherDayKey = getLocalDateKey(state.lastWeatherLoadedAt);
+
+        if (nearestInfo) {
+          const baseElev = Number(cached.loc?.elevation) || 500;
+          const targetElev = Number(validLoc.elevation) || baseElev;
+          state.offlineMeta = {
+            fetchedAt: state.lastWeatherLoadedAt,
+            isSpatialFallback: true,
+            sourceName: cached.locName || cached.loc?.name || 'Nachbarort',
+            distanceKm: nearestInfo.distanceKm,
+            deltaElevM: Math.round(targetElev - baseElev)
+          };
+        } else if (state.isOfflineMode) {
+          state.offlineMeta = {
+            fetchedAt: state.lastWeatherLoadedAt,
+            isSpatialFallback: false,
+            sourceName: validLoc.name,
+            distanceKm: 0,
+            deltaElevM: 0
+          };
+        }
+        updateLocationHeaderUI();
 
         // 0ms First Paint: Dashboard steht sofort komplett mit echten Daten!
         renderOverviewTab();
@@ -311,13 +343,40 @@ export async function loadLocation(loc, options = {}) {
         updateNavigationWarningBadges();
 
         const heroTime = document.getElementById('hero-update-time');
+        const cachedDate = new Date(cached.timestamp).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+        const tsStr = new Date(cached.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         if (heroTime) {
-          const cachedDate = new Date(cached.timestamp).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-          const tsStr = new Date(cached.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-          heroTime.innerText = `🔄 Aktualisiere live... • Stand: ${cachedDate} ${tsStr}`;
+          if (state.isOfflineMode) {
+            const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+            heroTime.innerText = state.offlineMeta?.isSpatialFallback
+              ? `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${state.offlineMeta.distanceKm.toFixed(1)} km) · Stand ${tsStr}`
+              : `✈️ Offline · Stand ${cachedDate} ${tsStr} · Prognose für ${nowStr}`;
+          } else {
+            heroTime.innerText = `🔄 Aktualisiere live... • Stand: ${cachedDate} ${tsStr}`;
+          }
         }
       }
     } catch (_) {}
+  }
+
+  // Offline-Short-Circuit: bei fehlendem Netz sofort ohne 6,5s-Timeout beenden
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && state.weatherData) {
+    state.isOfflineMode = true;
+    if (!state.offlineMeta) {
+      state.offlineMeta = {
+        fetchedAt: state.lastWeatherLoadedAt || Date.now(),
+        isSpatialFallback: false,
+        sourceName: validLoc.name,
+        distanceKm: 0,
+        deltaElevM: 0
+      };
+      updateLocationHeaderUI();
+      renderOverviewTab();
+    }
+    TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
+    TelemetryEngine.finishProgress(true);
+    hideConnectionErrorOverlay();
+    return { ok: true, usedCache: true, offline: true, refreshedAt: state.lastWeatherLoadedAt };
   }
 
   TelemetryEngine.startProgress('Wetterdaten');
@@ -430,8 +489,11 @@ export async function loadLocation(loc, options = {}) {
 
     await WeatherTourCache.saveLocationAndWeather(validLoc, state.weatherData, state.microData, {
       multiModel: state.multiModel,
-      airQuality: state.airQuality
+      airQuality: state.airQuality,
+      actualVerification: state.actualVerification
     });
+    state.isOfflineMode = false;
+    state.offlineMeta = null;
 
     const heroTime = document.getElementById('hero-update-time');
     if (heroTime) {
@@ -475,13 +537,44 @@ export async function loadLocation(loc, options = {}) {
       ? (err.retryAfterMs >= 60000 ? `${Math.ceil(err.retryAfterMs / 60000)} Min.` : `${Math.ceil(err.retryAfterMs / 1000)} Sek.`)
       : '';
     const locKey = `${validLoc.lat.toFixed(3)}_${validLoc.lon.toFixed(3)}`;
-    const cached = await WeatherTourCache.getCachedWeather(locKey, { strictMatch: true });
+    let cached = await WeatherTourCache.getCachedWeather(locKey, { strictMatch: true });
+    let nearestInfo = null;
+    if (!cached?.weatherData) {
+      nearestInfo = await WeatherTourCache.findNearestCachedWeather(validLoc.lat, validLoc.lon, 25);
+      if (nearestInfo?.entry?.weatherData) cached = nearestInfo.entry;
+    }
+    if (!cached?.weatherData) {
+      const anyLatest = await WeatherTourCache.getCachedWeather(null, { strictMatch: false });
+      if (anyLatest?.weatherData && anyLatest?.loc) {
+        cached = anyLatest;
+        nearestInfo = { entry: anyLatest, distanceKm: null };
+      }
+    }
     if (cached?.weatherData) {
       hideConnectionErrorOverlay();
+      state.isOfflineMode = true;
+      state.lastWeatherLoadedAt = cached.timestamp || Date.now();
+      state.lastWeatherDayKey = getLocalDateKey(state.lastWeatherLoadedAt);
+      const baseElev = Number(cached.loc?.elevation) || 500;
+      const targetElev = Number(validLoc.elevation) || baseElev;
+      state.offlineMeta = nearestInfo ? {
+        fetchedAt: state.lastWeatherLoadedAt,
+        isSpatialFallback: true,
+        sourceName: cached.locName || cached.loc?.name || 'Nachbarort',
+        distanceKm: nearestInfo.distanceKm,
+        deltaElevM: nearestInfo.distanceKm !== null ? Math.round(targetElev - baseElev) : 0
+      } : {
+        fetchedAt: state.lastWeatherLoadedAt,
+        isSpatialFallback: false,
+        sourceName: validLoc.name,
+        distanceKm: 0,
+        deltaElevM: 0
+      };
       state.weatherData = cached.weatherData;
       if (cached.microData) state.microData = { ...cached.microData, weatherRaw: cached.weatherData };
       if (cached.multiModel) state.multiModel = cached.multiModel;
       if (cached.airQuality) state.airQuality = cached.airQuality;
+      if (cached.actualVerification) state.actualVerification = cached.actualVerification;
       renderOverviewTab();
       if (state.multiModel) renderMultiModelComparison();
       if (state.airQuality) renderAirQualityAndUV();
@@ -494,8 +587,9 @@ export async function loadLocation(loc, options = {}) {
       const tsStr = new Date(cached.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       if (heroTime) {
         if (isRateLimit) heroTime.innerText = `API-Cooldown · Cache (${cachedDate} ${tsStr})`;
+        else if (nearestInfo && nearestInfo.distanceKm !== null) heroTime.innerText = `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${nearestInfo.distanceKm.toFixed(1)} km) · Stand ${tsStr}`;
         else if (err?.isTimeout) heroTime.innerText = `⚠️ Funkloch · Offline-Stand (${cachedDate} ${tsStr}) aktiv`;
-        else heroTime.innerText = `Offline-Cache (${cachedDate} ${tsStr})`;
+        else heroTime.innerText = `✈️ Offline · Stand ${cachedDate} ${tsStr}`;
       }
       return { ok: false, isRateLimit, retryAfterMs: err?.retryAfterMs || 0, usedCache: true };
     } else {
@@ -594,9 +688,13 @@ function setupConnectionErrorOverlay() {
     });
   }
   window.addEventListener('online', () => {
-    if (ov && ov.style.display !== 'none') {
+    if ((ov && ov.style.display !== 'none') || state.isOfflineMode) {
       loadLocation(state.currentLocation, { forceRefresh: true });
     }
+  });
+  window.addEventListener('offline', () => {
+    state.isOfflineMode = true;
+    TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
   });
 }
 
@@ -892,6 +990,47 @@ function startApp() {
   const settingsNetBtn = document.getElementById('settings-open-networks-btn');
   if (settingsNetBtn) {
     settingsNetBtn.addEventListener('click', () => switchTab('tab-networks'));
+  }
+
+  // Offline-Paket-Steuerung in Einstellungen (#settings-sec-system)
+  const offlinePackBtn = document.getElementById('offline-pack-download-btn');
+  const offlinePackStatus = document.getElementById('offline-pack-status');
+  const refreshOfflinePackSummary = async () => {
+    if (!offlinePackStatus) return;
+    try {
+      const sum = await getOfflinePackSummary();
+      if (sum.count === 0) {
+        offlinePackStatus.innerText = 'Noch keine Orte offline gesichert';
+      } else {
+        const tsStr = sum.newestTs ? new Date(sum.newestTs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+        offlinePackStatus.innerText = `✓ ${sum.count} ${sum.count === 1 ? 'Ort' : 'Orte'} offline bereit${tsStr ? ` · Stand ${tsStr}` : ''}`;
+      }
+    } catch (_) {}
+  };
+  refreshOfflinePackSummary();
+  if (offlinePackBtn) {
+    offlinePackBtn.addEventListener('click', async () => {
+      offlinePackBtn.disabled = true;
+      const origText = offlinePackBtn.innerText;
+      try {
+        const res = await downloadOfflineTourPack({
+          includeTiles: true,
+          onProgress: (p) => {
+            if (offlinePackStatus && p?.label) offlinePackStatus.innerText = p.label;
+          }
+        });
+        offlinePackBtn.innerText = '✓ Gesichert!';
+        if (offlinePackStatus) {
+          offlinePackStatus.innerText = `✓ ${res.locationsCached} Orte & ${res.tilesCached} Kartenkacheln offline bereit`;
+        }
+        setTimeout(() => { offlinePackBtn.innerText = origText; }, 2200);
+      } catch (err) {
+        if (offlinePackStatus) offlinePackStatus.innerText = err.message || 'Offline-Download fehlgeschlagen';
+        offlinePackBtn.innerText = origText;
+      } finally {
+        offlinePackBtn.disabled = false;
+      }
+    });
   }
 
   // Pull-Down-to-Refresh: Aktualisiert Wetter per Wischgeste auf Dashboard & Stadt-/Bergklima

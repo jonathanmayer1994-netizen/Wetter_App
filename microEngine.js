@@ -10249,6 +10249,63 @@ export const MicroEngine = {
     }
   },
 
+  /**
+   * Time-Shift-Snapshot für reale aktuelle Uhrzeit aus gecachten hourly-Daten (+ optionale adiabatische Höhenkorrektur)
+   */
+  deriveLiveSnapshotFromHourly(weatherData, microData = null, loc = null, nowMs = Date.now(), deltaElevM = 0) {
+    const h = weatherData?.hourly;
+    if (!h || !Array.isArray(h.time) || h.time.length === 0) return null;
+
+    let bestIdx = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < h.time.length; i++) {
+      const tMs = new Date(h.time[i]).getTime();
+      if (Number.isFinite(tMs)) {
+        const diff = Math.abs(tMs - nowMs);
+        if (diff < minDiff) {
+          minDiff = diff;
+          bestIdx = i;
+        }
+      }
+    }
+
+    const lapseAdjust = Number.isFinite(deltaElevM) && deltaElevM !== 0 ? (-0.0065 * deltaElevM) : 0;
+    const rawTemp = Array.isArray(h.temperature_2m) ? h.temperature_2m[bestIdx] : null;
+    const rawApp = Array.isArray(h.apparent_temperature) ? h.apparent_temperature[bestIdx] : rawTemp;
+    const temp = Number.isFinite(rawTemp) ? +(rawTemp + lapseAdjust).toFixed(1) : null;
+    const appTemp = Number.isFinite(rawApp) ? +(rawApp + lapseAdjust).toFixed(1) : temp;
+    const precip = Array.isArray(h.precipitation) ? (h.precipitation[bestIdx] || 0) : 0;
+    const wmo = Array.isArray(h.weather_code) ? (h.weather_code[bestIdx] ?? 0) : 0;
+    const wind = Array.isArray(h.wind_speed_10m) ? (h.wind_speed_10m[bestIdx] ?? 0) : 0;
+    const gusts = Array.isArray(h.wind_gusts_10m) ? (h.wind_gusts_10m[bestIdx] ?? wind) : wind;
+    const windDir = Array.isArray(h.wind_direction_10m) ? (h.wind_direction_10m[bestIdx] ?? 180) : 180;
+    const humidity = Array.isArray(h.relative_humidity_2m) ? (h.relative_humidity_2m[bestIdx] ?? 60) : 60;
+    const pressure = Array.isArray(h.pressure_msl) ? (h.pressure_msl[bestIdx] ?? 1013) : 1013;
+    const isDay = Array.isArray(h.is_day) && h.is_day[bestIdx] !== undefined
+      ? h.is_day[bestIdx]
+      : (new Date(nowMs).getHours() >= 6 && new Date(nowMs).getHours() <= 20 ? 1 : 0);
+    const freezingLvl = Array.isArray(h.freezing_level_height) ? h.freezing_level_height[bestIdx] : null;
+    const snowLvl = Number.isFinite(freezingLvl) ? Math.max(0, Math.round(freezingLvl - 250)) : null;
+
+    return {
+      idx: bestIdx,
+      current: {
+        temperature_2m: temp,
+        apparent_temperature: appTemp,
+        is_day: isDay,
+        weather_code: wmo,
+        precipitation: precip,
+        wind_speed_10m: wind,
+        wind_gusts_10m: gusts,
+        wind_direction_10m: windDir,
+        relative_humidity_2m: humidity,
+        pressure_msl: pressure
+      },
+      snowLevelMeters: snowLvl,
+      freezingLevelMeters: Number.isFinite(freezingLvl) ? Math.round(freezingLvl) : null
+    };
+  },
+
   calculateSpread(values) {
     const nums = (values || []).filter(v => typeof v === "number" && !isNaN(v));
     if (!nums.length) return null;

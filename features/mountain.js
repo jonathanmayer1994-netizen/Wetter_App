@@ -389,17 +389,21 @@ export function renderMountainWebcams() {
   renderedWebcamsMap.clear();
   cams.forEach(c => renderedWebcamsMap.set(c.id, c));
 
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const cacheBuster = Math.floor(Date.now() / 600000); // 10-Minuten-Bucket für frischeste Livecam-Bilder
   grid.innerHTML = cams.map(cam => {
     const liveThumb = `${cam.thumbUrl}${cam.thumbUrl.includes('?') ? '&' : '?'}t=${cacheBuster}`;
     const backupAttr = cam.backupThumbUrl ? `data-backup="${cam.backupThumbUrl}"` : '';
+    const thumbMediaHtml = isOffline
+      ? `<div class="webcam-offline-placeholder">✈️ Livebild benötigt Empfang</div>`
+      : `<img src="${liveThumb}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}
+             onerror="if (this.dataset.backup && this.dataset.triedBackup !== '1') { this.dataset.triedBackup = '1'; this.src = this.dataset.backup; } else { this.onerror = null; this.style.display='none'; }">`;
     return `
     <div class="webcam-card" data-id="${escapeHtml(cam.id)}">
       <div class="webcam-thumb-wrap">
-        <span class="webcam-live-badge">${escapeHtml(cam.status || '🟢 Live')}</span>
+        <span class="webcam-live-badge">${isOffline ? '✈️ Offline' : escapeHtml(cam.status || '🟢 Live')}</span>
         <span class="webcam-provider-badge">🏔️ ${escapeHtml(cam.providerName || 'bergfex')}</span>
-        <img src="${liveThumb}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}
-             onerror="if (this.dataset.backup && this.dataset.triedBackup !== '1') { this.dataset.triedBackup = '1'; this.src = this.dataset.backup; } else { this.onerror = null; this.src = '${cam.thumbUrl}'; }">
+        ${thumbMediaHtml}
       </div>
       <div class="webcam-card-info">
         <span class="webcam-title">${escapeHtml(cam.title)}</span>

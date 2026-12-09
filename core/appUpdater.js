@@ -119,7 +119,11 @@ async function clearNonTileCaches() {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((k) => !k.startsWith('best-weather-tiles-'))
+        .filter((k) => !(
+          k.startsWith('best-weather-tiles-') ||
+          k.startsWith('best-weather-static-tiles-') ||
+          k.startsWith('best-weather-radar-tiles-')
+        ))
         .map((k) => caches.delete(k))
     );
   } catch (_) {}

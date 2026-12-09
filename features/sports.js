@@ -1369,6 +1369,24 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
     return cachedEntry;
   }
 
+  // Offline-Fast-Path für GPX-Touren: sofort räumlich nächsten Cache oder state.weatherData nutzen
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (cachedEntry && cachedEntry.valley) return cachedEntry;
+    const nearest = await WeatherTourCache.findNearestCachedWeather(startPt.lat, startPt.lon, 35).catch(() => null);
+    const offlineWeather = nearest?.entry?.weatherData || state.weatherData;
+    if (offlineWeather) {
+      return {
+        valley: offlineWeather,
+        peak: offlineWeather,
+        startElev: startPt.ele,
+        peakElev: peakPt.ele,
+        isFallback: true,
+        isOffline: true,
+        fetchedAtMs: nearest?.entry?.timestamp || state.lastWeatherLoadedAt || Date.now()
+      };
+    }
+  }
+
   const hourlyVars = 'temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,freezing_level_height,snowfall,snow_depth,cloud_cover,shortwave_radiation,uv_index,cape,visibility';
   const dailyVars = 'sunrise,sunset,daylight_duration';
   const currentVars = 'temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall,snow_depth,cloud_cover';

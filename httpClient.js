@@ -678,6 +678,15 @@ export async function resilientFetch(url, options = {}) {
     }
   }
 
+  // 0. Offline-Fast-Path: bei offline sofort L1/L2 Stale-Daten nutzen ohne Timeout-Warten
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && allowStaleOnError) {
+    const offlineStale = getStaleFallbackData(key, true);
+    if (offlineStale !== null) {
+      bumpStat('staleFallbacks', 1);
+      return offlineStale;
+    }
+  }
+
   // 3. Globaler 429-Circuit-Breaker prüfen BEVOR irgendein Netzwerkcall rausgeht
   const cooldownInfo = getApiCooldownInfo(url);
   if (cooldownInfo && cooldownInfo.active) {
