@@ -219,13 +219,10 @@ export function updateHeaderOfflineIndicator() {
   if (ts) {
     const d = new Date(ts);
     const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    const isToday = d.toDateString() === new Date().toDateString();
     const dateStr = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-    textEl.textContent = isToday
-      ? `Offline · Stand ${timeStr}`
-      : `Offline · Stand ${dateStr} ${timeStr}`;
+    textEl.textContent = `Offline · ${dateStr} ${timeStr}`;
   } else {
-    textEl.textContent = 'Offline · Cache aktiv';
+    textEl.textContent = 'Offline · Cache';
   }
 
   pill.style.display = 'inline-flex';
@@ -239,16 +236,12 @@ export function updateLocationHeaderUI() {
   updateHeaderOfflineIndicator();
   const heroTimeEl = document.getElementById('hero-update-time');
   if (heroTimeEl) {
-    if (state.isOfflineMode && state.offlineMeta) {
-      const ts = state.offlineMeta.fetchedAt || state.lastWeatherLoadedAt || Date.now();
-      const tsStr = new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      heroTimeEl.innerText = state.offlineMeta.isSpatialFallback && state.offlineMeta.distanceKm !== null
-        ? `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${state.offlineMeta.distanceKm.toFixed(1)} km) · Stand ${tsStr}`
-        : `✈️ Offline · Stand ${tsStr} · Prognose für ${nowStr}`;
-    } else if (state.isOfflineMode) {
-      heroTimeEl.innerText = '✈️ Offline · Lokaler Cache aktiv';
+    const isOffline = Boolean(state.isOfflineMode || (typeof navigator !== 'undefined' && navigator.onLine === false));
+    if (isOffline) {
+      heroTimeEl.style.display = 'none';
+      heroTimeEl.innerText = '';
     } else {
+      heroTimeEl.style.display = '';
       heroTimeEl.innerText = `Aktualisiert: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
     }
   }

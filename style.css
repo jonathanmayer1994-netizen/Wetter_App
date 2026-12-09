@@ -365,27 +365,35 @@ body[data-bg-theme="obsidian"] {
   display: none !important;
 }
 
-/* Minimalistischer Offline-Hinweis direkt unter "Best Weather" (nur sichtbar im Offline-Modus) */
+/* Minimalistisches Offline-Badge direkt neben "Best Weather" (nur sichtbar im Offline-Modus) */
 .brand-text.has-offline {
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .brand-text.has-offline .brand-title {
-  font-size: 16.5px;
-  line-height: 1.05;
+  font-size: 17px;
+  line-height: 1.1;
 }
 
 .header-offline-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: rgba(252, 211, 77, 0.94);
-  line-height: 1.15;
+  color: rgba(253, 230, 138, 0.96);
+  line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .header-offline-pill .hop-dot {
@@ -393,7 +401,7 @@ body[data-bg-theme="obsidian"] {
   height: 5px;
   border-radius: 50%;
   background: #fbbf24;
-  box-shadow: 0 0 6px rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.9);
   flex-shrink: 0;
 }
 
@@ -403,13 +411,18 @@ body[data-bg-theme="obsidian"] {
 }
 
 @media (max-width: 768px) {
+  .brand-text.has-offline {
+    gap: 6px;
+  }
+
   .brand-text.has-offline .brand-title {
-    font-size: 17px;
+    font-size: 15.5px;
   }
 
   .header-offline-pill {
+    padding: 2px 7px;
+    gap: 4px;
     font-size: 10px;
-    max-width: calc(100vw - 170px);
   }
 }
 

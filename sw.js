@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.0';
-const CACHE_NAME = `best-weather-v2.68.0-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.1';
+const CACHE_NAME = `best-weather-v2.68.1-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const MAX_STATIC_TILES = 800;
@@ -394,6 +394,14 @@ self.addEventListener('fetch', (event) => {
   const isMeteorologicalAPI =
     url.hostname.includes('open-meteo.com') ||
     (url.hostname.includes('rainviewer.com') && url.pathname.endsWith('.json'));
+
+  // A0. Live-Connectivity-Probe (?netcheck=...): Niemals aus SW-Cache beantworten!
+  if (isSameOrigin && url.searchParams.has('netcheck')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(() => new Response('', { status: 503, statusText: 'Offline' }))
+    );
+    return;
+  }
 
   // A1a. Static Basemap & Terrarium Elevation Tiles: Cache-First / Stale-While-Revalidate (14d TTL)
   if (isStaticMapTile) {

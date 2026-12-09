@@ -347,11 +347,10 @@ export async function loadLocation(loc, options = {}) {
         const tsStr = new Date(cached.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         if (heroTime) {
           if (state.isOfflineMode) {
-            const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-            heroTime.innerText = state.offlineMeta?.isSpatialFallback
-              ? `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${state.offlineMeta.distanceKm.toFixed(1)} km) · Stand ${tsStr}`
-              : `✈️ Offline · Stand ${cachedDate} ${tsStr} · Prognose für ${nowStr}`;
+            heroTime.style.display = 'none';
+            heroTime.innerText = '';
           } else {
+            heroTime.style.display = '';
             heroTime.innerText = `🔄 Aktualisiere live... • Stand: ${cachedDate} ${tsStr}`;
           }
         }
@@ -583,14 +582,18 @@ export async function loadLocation(loc, options = {}) {
       renderAdaptiveTab2();
       renderFavoritesTab();
       updateNavigationWarningBadges();
+      updateHeaderOfflineIndicator();
       const heroTime = document.getElementById('hero-update-time');
       const cachedDate = new Date(cached.timestamp).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
       const tsStr = new Date(cached.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       if (heroTime) {
-        if (isRateLimit) heroTime.innerText = `API-Cooldown · Cache (${cachedDate} ${tsStr})`;
-        else if (nearestInfo && nearestInfo.distanceKm !== null) heroTime.innerText = `✈️ Offline · Basis: ${state.offlineMeta.sourceName} (${nearestInfo.distanceKm.toFixed(1)} km) · Stand ${tsStr}`;
-        else if (err?.isTimeout) heroTime.innerText = `⚠️ Funkloch · Offline-Stand (${cachedDate} ${tsStr}) aktiv`;
-        else heroTime.innerText = `✈️ Offline · Stand ${cachedDate} ${tsStr}`;
+        if (isRateLimit) {
+          heroTime.style.display = '';
+          heroTime.innerText = `API-Cooldown · Cache (${cachedDate} ${tsStr})`;
+        } else {
+          heroTime.style.display = 'none';
+          heroTime.innerText = '';
+        }
       }
       return { ok: false, isRateLimit, retryAfterMs: err?.retryAfterMs || 0, usedCache: true };
     } else {
@@ -688,18 +691,71 @@ function setupConnectionErrorOverlay() {
       if (e.target === ov) hideConnectionErrorOverlay();
     });
   }
-  window.addEventListener('online', () => {
-    state.isOfflineMode = false;
-    updateHeaderOfflineIndicator();
-    if ((ov && ov.style.display !== 'none') || state.isOfflineMode) {
-      loadLocation(state.currentLocation, { forceRefresh: true });
+  let _netProbeInFlight = null;
+  const checkRealConnectivity = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (!state.isOfflineMode) {
+        state.isOfflineMode = true;
+        TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
+      }
+      updateHeaderOfflineIndicator();
+      return false;
     }
+    if (_netProbeInFlight) return _netProbeInFlight;
+    _netProbeInFlight = (async () => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+      try {
+        const res = await fetch(`./version.json?netcheck=${Date.now()}`, {
+          cache: 'no-store',
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (timer) clearTimeout(timer);
+        if (res && res.ok) {
+          const wasOffline = state.isOfflineMode;
+          state.isOfflineMode = false;
+          updateHeaderOfflineIndicator();
+          if (wasOffline && state.currentLocation) {
+            loadLocation(state.currentLocation, { forceRefresh: true });
+          }
+          return true;
+        }
+        throw new Error(`HTTP_${res ? res.status : 0}`);
+      } catch (_) {
+        if (timer) clearTimeout(timer);
+        state.isOfflineMode = true;
+        TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
+        updateLocationHeaderUI();
+        return false;
+      } finally {
+        _netProbeInFlight = null;
+      }
+    })();
+    return _netProbeInFlight;
+  };
+
+  window.addEventListener('online', () => {
+    checkRealConnectivity();
   });
   window.addEventListener('offline', () => {
     state.isOfflineMode = true;
-    updateHeaderOfflineIndicator();
+    updateLocationHeaderUI();
     TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
   });
+  window.addEventListener('focus', () => {
+    checkRealConnectivity();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkRealConnectivity();
+    }
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      checkRealConnectivity();
+    }
+  }, 15000);
+  checkRealConnectivity();
 }
 
 // Global Bindings for Tests & Cross-Domain Callbacks
