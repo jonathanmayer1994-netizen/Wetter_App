@@ -9,6 +9,12 @@ import { WeatherTourCache } from './weatherTourCache.js';
 import { MicroEngine } from '../microEngine.js';
 
 const TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
+const OFFLINE_DATA_CACHES = [
+  'best-weather-static-tiles-v1',
+  'best-weather-terrarium-tiles-v1',
+  'best-weather-radar-tiles-v1',
+  'best-weather-api-v1'
+];
 
 function latLonToTileXY(lat, lon, z) {
   const n = Math.pow(2, z);
@@ -120,7 +126,7 @@ export async function downloadOfflineTourPack({ includeTiles = true, onProgress 
 
   if (state.currentLocation) addTarget(state.currentLocation);
   if (Array.isArray(state.favorites)) {
-    state.favorites.forEach(addTarget);
+    state.favorites.slice(0, 5).forEach(addTarget);
   }
 
   let locationsCached = 0;
@@ -132,13 +138,25 @@ export async function downloadOfflineTourPack({ includeTiles = true, onProgress 
 
   let tilesCached = 0;
   if (includeTiles && targets.length > 0) {
-    if (onProgress) onProgress({ stage: 'tiles', done: 0, total: targets.length * 18, label: 'Sichere Alpen-Basiskarten...' });
-    tilesCached = await precacheBasemapTilesForLocations(targets, {
-      zooms: [11, 12],
+    const primary = targets.slice(0, 1);
+    const secondary = targets.slice(1);
+    const estimatedTotal = primary.length * 36 + secondary.length * 18;
+    if (onProgress) onProgress({ stage: 'tiles', done: 0, total: estimatedTotal, label: 'Sichere hochauflösende Kartenkacheln...' });
+    // Hauptstandort inkl. Detail-Zoom [11..14] für exakte Wettergrenzen (~0,8 MB)
+    tilesCached += await precacheBasemapTilesForLocations(primary, {
+      zooms: [11, 12, 13, 14],
       onProgress: (done, total) => {
-        if (onProgress) onProgress({ stage: 'tiles', done, total, label: `Kartenkacheln ${done}/${total}...` });
+        if (onProgress) onProgress({ stage: 'tiles', done, total, label: `Detail-Kartenkacheln ${done}/${total}...` });
       }
     });
+    if (secondary.length > 0) {
+      tilesCached += await precacheBasemapTilesForLocations(secondary, {
+        zooms: [12, 13],
+        onProgress: (done, total) => {
+          if (onProgress) onProgress({ stage: 'tiles', done, total, label: `Favoriten-Kacheln ${done}/${total}...` });
+        }
+      });
+    }
   }
 
   return { locationsCached, totalTargets: targets.length, tilesCached };
@@ -150,12 +168,30 @@ export async function getOfflinePackSummary() {
   const retentionHours = WeatherTourCache.getOfflineRetentionHours();
 
   let tileCount = 0;
+  let cacheBytes = 0;
   if (typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(TILE_CACHE_NAME);
-      const keys = await cache.keys();
-      tileCount = keys.length;
-    } catch (_) {}
+    for (const cName of OFFLINE_DATA_CACHES) {
+      try {
+        const hasCache = await caches.has(cName);
+        if (!hasCache) continue;
+        const cache = await caches.open(cName);
+        const keys = await cache.keys();
+        if (cName.includes('tiles')) tileCount += keys.length;
+        for (const req of keys.slice(0, 400)) {
+          try {
+            const res = await cache.match(req);
+            if (!res) continue;
+            const len = Number(res.headers?.get('content-length'));
+            if (Number.isFinite(len) && len > 0) {
+              cacheBytes += len;
+            } else {
+              const buf = await res.clone().arrayBuffer();
+              cacheBytes += buf.byteLength;
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
   }
 
   let hasTour = false;
@@ -164,13 +200,12 @@ export async function getOfflinePackSummary() {
     hasTour = Boolean(tour);
   } catch (_) {}
 
-  let storageUsedBytes = 0;
-  if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.estimate === 'function') {
-    try {
-      const est = await navigator.storage.estimate();
-      storageUsedBytes = Number(est?.usage) || 0;
-    } catch (_) {}
-  }
+  let dbBytes = 0;
+  try {
+    dbBytes = await WeatherTourCache.measureOfflineDbBytes();
+  } catch (_) {}
+
+  const storageUsedBytes = dbBytes + cacheBytes;
 
   return {
     count: items.length,
@@ -187,7 +222,24 @@ export async function getOfflinePackSummary() {
 export async function clearAllOfflinePacks() {
   await WeatherTourCache.clearOfflineWeatherCache();
   if (typeof caches !== 'undefined') {
-    try { await caches.delete(TILE_CACHE_NAME); } catch (_) {}
+    for (const cName of OFFLINE_DATA_CACHES) {
+      try { await caches.delete(cName); } catch (_) {}
+    }
+    // Entferne evtl. ältere CacheStorage-Einträge für externe APIs/Tiles aus App-Caches
+    try {
+      const allKeys = await caches.keys();
+      for (const k of allKeys) {
+        if (k.startsWith('best-weather-v')) {
+          const c = await caches.open(k);
+          const reqs = await c.keys();
+          for (const r of reqs) {
+            if (/open-meteo\.com|rainviewer\.com|openstreetmap|opentopomap|arcgisonline|elevation-tiles/i.test(r.url)) {
+              await c.delete(r);
+            }
+          }
+        }
+      }
+    } catch (_) {}
   }
   return true;
 }

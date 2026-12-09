@@ -45,6 +45,10 @@ export const WeatherTourCache = {
     return await AlpineStorage.clearOfflineWeatherCache();
   },
 
+  async measureOfflineDbBytes() {
+    return await AlpineStorage.measureOfflineDbBytes();
+  },
+
   async saveTour(tourName, gpxXml, parsedGPX, timeline, stats) {
     const payload = {
       id: 'current_tour',

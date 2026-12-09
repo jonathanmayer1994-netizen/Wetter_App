@@ -9,12 +9,16 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.1';
-const CACHE_NAME = `best-weather-v2.68.1-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.2';
+const CACHE_NAME = `best-weather-v2.68.2-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
+const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
-const MAX_STATIC_TILES = 800;
-const MAX_RADAR_TILES = 250;
+const API_CACHE_NAME = 'best-weather-api-v1';
+const MAX_STATIC_TILES = 320;
+const MAX_TERRARIUM_TILES = 64;
+const MAX_RADAR_TILES = 80;
+const MAX_API_ENTRIES = 30;
 const STATIC_TILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RADAR_TILE_TTL_MS = 45 * 60 * 1000;
 
@@ -115,6 +119,7 @@ function appendBustParam(rawUrl, key, value) {
 
 async function putTileCacheWithQuota(cacheName, maxTiles, req, res) {
   try {
+    if (!res || res.type === 'opaque') return; // Verhindert Browser-Quota-Padding durch opaque Responses
     const cache = await caches.open(cacheName);
     let storedRes = res;
     if (res && res.type === 'basic') {
@@ -329,7 +334,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.keys().then((keys) => Promise.all(
         keys
-          .filter((k) => k !== STATIC_TILE_CACHE_NAME && k !== RADAR_TILE_CACHE_NAME)
+          .filter((k) => k !== STATIC_TILE_CACHE_NAME && k !== TERRARIUM_TILE_CACHE_NAME && k !== RADAR_TILE_CACHE_NAME && k !== API_CACHE_NAME)
           .map((k) => caches.delete(k))
       ))
     );
@@ -347,7 +352,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== STATIC_TILE_CACHE_NAME && key !== RADAR_TILE_CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== STATIC_TILE_CACHE_NAME && key !== TERRARIUM_TILE_CACHE_NAME && key !== RADAR_TILE_CACHE_NAME && key !== API_CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -379,12 +384,14 @@ self.addEventListener('fetch', (event) => {
 
   if (req.method !== 'GET') return;
 
+  const isTerrariumTile =
+    url.hostname.includes('elevation-tiles-prod.s3.amazonaws.com');
+
   const isStaticMapTile =
     url.hostname.includes('tile.openstreetmap.org') ||
     url.hostname.includes('tile.openstreetmap.fr') ||
     url.hostname.includes('opentopomap.org') ||
     url.hostname.includes('arcgisonline.com') ||
-    url.hostname.includes('elevation-tiles-prod.s3.amazonaws.com') ||
     url.hostname.includes('fonts.googleapis.com') ||
     url.hostname.includes('fonts.gstatic.com');
 
@@ -403,7 +410,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // A1a. Static Basemap & Terrarium Elevation Tiles: Cache-First / Stale-While-Revalidate (14d TTL)
+  // A1a-Terrarium. Höhenkacheln separat & streng begrenzt (max 36 Tiles ~8MB statt hunderte MB)
+  if (isTerrariumTile) {
+    event.respondWith(
+      caches.open(TERRARIUM_TILE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req, { ignoreSearch: true });
+        if (cached && isTileFresh(cached, STATIC_TILE_TTL_MS)) {
+          return cached;
+        }
+        const netPromise = fetch(req).then((networkRes) => {
+          if (networkRes && networkRes.status === 200) {
+            putTileCacheWithQuota(TERRARIUM_TILE_CACHE_NAME, MAX_TERRARIUM_TILES, req, networkRes.clone());
+          }
+          return networkRes;
+        }).catch(() => cached || new Response(null, { status: 504, statusText: 'Offline Terrarium Tile Not Cached' }));
+
+        if (cached) {
+          event.waitUntil(netPromise);
+          return cached;
+        }
+        return netPromise;
+      })
+    );
+    return;
+  }
+
+  // A1a. Static Basemap Tiles: Cache-First / Stale-While-Revalidate (14d TTL, max 150 Tiles)
   if (isStaticMapTile) {
     event.respondWith(
       caches.open(STATIC_TILE_CACHE_NAME).then(async (cache) => {
@@ -465,8 +497,7 @@ self.addEventListener('fetch', (event) => {
             settled = true;
             clearTimeout(timer);
             if (networkRes && networkRes.status === 200) {
-              const clone = networkRes.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+              putTileCacheWithQuota(API_CACHE_NAME, MAX_API_ENTRIES, req, networkRes.clone());
             }
             resolve(networkRes);
           }
@@ -482,7 +513,8 @@ self.addEventListener('fetch', (event) => {
 
     event.respondWith(
       raceApi.catch(async () => {
-        const cached = await caches.match(req);
+        const apiCache = await caches.open(API_CACHE_NAME);
+        const cached = (await apiCache.match(req)) || (await caches.match(req));
         if (cached) return cached;
         return new Response(JSON.stringify({ offline: true, error: 'Offline im Alpingebiet (Kein Netzempfang)' }), {
           status: 503,

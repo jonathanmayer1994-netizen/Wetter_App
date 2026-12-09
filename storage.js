@@ -450,19 +450,60 @@ export const AlpineStorage = {
   setOfflineRetentionHours,
 
   async clearOfflineWeatherCache() {
-    try { localStorage.removeItem('alpine_offline_weather'); } catch (_) {}
-    try { localStorage.removeItem('alpine_offline_weather_data'); } catch (_) {}
+    try {
+      ['alpine_offline_weather', 'alpine_offline_weather_data', 'tour_current_tour'].forEach(k => {
+        try { localStorage.removeItem(k); } catch (_) {}
+      });
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('bw_http_cache_') || k.startsWith('bw_cache_'))) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {}
     try {
       const db = await getDB();
       return await new Promise((resolve) => {
-        const tx = db.transaction('weather', 'readwrite');
+        const tx = db.transaction(['weather', 'tours', 'gpx_raw'], 'readwrite');
         tx.objectStore('weather').clear();
+        tx.objectStore('tours').clear();
+        tx.objectStore('gpx_raw').clear();
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
       });
     } catch (_) {
       return false;
     }
+  },
+
+  async measureOfflineDbBytes() {
+    let total = 0;
+    try {
+      const db = await getDB();
+      await new Promise((resolve) => {
+        const tx = db.transaction(['weather', 'tours', 'gpx_raw'], 'readonly');
+        const stores = ['weather', 'tours', 'gpx_raw'];
+        let pending = stores.length;
+        const done = () => { if (--pending <= 0) resolve(); };
+        stores.forEach((name) => {
+          const req = tx.objectStore(name).openCursor();
+          req.onsuccess = (e) => {
+            const c = e.target.result;
+            if (c) {
+              try {
+                const json = JSON.stringify(c.value);
+                total += typeof Blob !== 'undefined' ? new Blob([json]).size : json.length;
+              } catch (_) {}
+              c.continue();
+            } else {
+              done();
+            }
+          };
+          req.onerror = done;
+        });
+      });
+    } catch (_) {}
+    return total;
   },
 
   /**

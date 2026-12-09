@@ -1078,7 +1078,7 @@ function startApp() {
       const sum = await getOfflinePackSummary();
       syncOfflineTtlPills();
       if (offlinePackClearBtn) {
-        offlinePackClearBtn.style.display = (sum.count > 0 || sum.tileCount > 0) ? 'inline-flex' : 'none';
+        offlinePackClearBtn.style.display = (sum.count > 0 || sum.tileCount > 0 || sum.hasTour || sum.storageUsedBytes > 0) ? 'inline-flex' : 'none';
       }
       if (sum.count === 0) {
         offlinePackStatus.innerText = 'Noch keine Orte offline gesichert';
@@ -1131,7 +1131,7 @@ function startApp() {
         };
         addChip(`🗺️ ${sum.tileCount} Kartenkacheln`);
         if (sum.hasTour) addChip('🚴 GPX-Tour gesichert');
-        if (sum.storageUsedBytes > 0) addChip(`💾 ${formatBytes(sum.storageUsedBytes)} belegt`);
+        addChip(`💾 ${formatBytes(sum.storageUsedBytes)} belegt`);
         offlinePackDetails.appendChild(metrics);
       }
     } catch (_) {}
