@@ -284,8 +284,9 @@ export function renderSearchRecentsAndPresetsDropdown() {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.favIdx, 10);
       if (favs[idx]) {
-        selectExactLocation(favs[idx]);
         setSearchDropdownOpen(dropdown, false);
+        if (input) input.blur();
+        selectExactLocation(favs[idx]);
       }
     });
   });
@@ -308,9 +309,12 @@ export function renderSearchRecentsAndPresetsDropdown() {
         const idx = parseInt(row.dataset.idx, 10);
         const item = recents[idx];
         if (item) {
-          selectExactLocation(item);
           setSearchDropdownOpen(dropdown, false);
-          if (input) input.value = '';
+          if (input) {
+            input.value = '';
+            input.blur();
+          }
+          selectExactLocation(item);
         }
       });
     });
@@ -335,9 +339,12 @@ export function renderSearchRecentsAndPresetsDropdown() {
       const idx = parseInt(chip.dataset.presetIdx, 10);
       const p = presets[idx];
       if (p) {
-        selectExactLocation(p);
         setSearchDropdownOpen(dropdown, false);
-        if (input) input.value = '';
+        if (input) {
+          input.value = '';
+          input.blur();
+        }
+        selectExactLocation(p);
       }
     });
   });
@@ -731,10 +738,11 @@ export function setupSearch(options = {}) {
             }
 
             row.addEventListener('click', () => {
-              selectExactLocation({ ...locPayload });
               setSearchDropdownOpen(dropdown, false);
               input.value = '';
               if (clearBtn) clearBtn.style.display = 'none';
+              input.blur();
+              selectExactLocation({ ...locPayload });
             });
 
             dropdown.appendChild(row);

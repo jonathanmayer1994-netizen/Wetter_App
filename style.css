@@ -18773,8 +18773,13 @@ body.glass-eco .beacon-wave {
     transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .desktop-header-dock .search-input-wrapper:focus-within {
+  .desktop-header-dock .search-input-wrapper:focus-within,
+  body.search-dropdown-open .desktop-header-dock .search-input-wrapper {
     width: 300px !important;
+  }
+
+  .desktop-header-dock .search-dropdown {
+    min-width: 300px;
   }
 
   .desktop-header-dock .search-input-box {

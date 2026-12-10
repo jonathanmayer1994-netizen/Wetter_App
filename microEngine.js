@@ -8971,11 +8971,11 @@ export const MicroEngine = {
             viewDir: 'Südost (SO) • 400-Gipfel-Alpenrundblick',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/nebelhorn-oberstdorf/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Nebelhorn'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Nebelhorn'
           },
           {
             id: 'fh-gipfel',
@@ -8984,11 +8984,11 @@ export const MicroEngine = {
             viewDir: 'Südwest (SW) • Blumenberg & Kleinwalsertal',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/fellhorn/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Fellhorn'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Fellhorn'
           }
         ]
       },
@@ -9004,11 +9004,11 @@ export const MicroEngine = {
             viewDir: '360° Rundumblick • Höchster Punkt Deutschlands',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Zugspitze'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Zugspitze'
           },
           {
             id: 'zs-platt',
@@ -9017,11 +9017,11 @@ export const MicroEngine = {
             viewDir: 'Südost (SO) • Sonnalpin & Schneeferner',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Zugspitzplatt'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Zugspitzplatt'
           },
           {
             id: 'zs-eibsee',
@@ -9030,11 +9030,11 @@ export const MicroEngine = {
             viewDir: 'Nord (N) auf den kristallklaren Eibsee & Zugspitzwand',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Zugspitze Nord'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Zugspitze Nord'
           }
         ]
       },
@@ -9050,11 +9050,11 @@ export const MicroEngine = {
             viewDir: 'Südost (SO) auf Watzmann & Hochkalter',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/sommer/berchtesgaden/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Berchtesgaden'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Berchtesgaden'
           },
           {
             id: 'wm-jenner',
@@ -9063,11 +9063,11 @@ export const MicroEngine = {
             viewDir: 'Ost (O) • Hoher Göll & Hagengebirge',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/jenner-schoenau-am-koenigssee/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Jenner'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Jenner'
           },
           {
             id: 'wm-jenner-sued',
@@ -9076,11 +9076,11 @@ export const MicroEngine = {
             viewDir: 'Süd (S) • Königssee & Steinernes Meer',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/jenner-schoenau-am-koenigssee/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Jenner'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Jenner'
           }
         ]
       },
@@ -9096,11 +9096,11 @@ export const MicroEngine = {
             viewDir: 'Südwest (SW) • 360° Allgäu- & Alpenrundblick',
             thumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
             highResUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            streamUrl: 'https://www.bergfex.de/gruenten/webcams/',
+            streamUrl: 'https://webtv.feratel.com/webtv/?cam=3049',
             backupThumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpg',
             status: '🟢 Live 4K',
-            provider: 'bergfex',
-            providerName: 'bergfex • Grünten'
+            provider: 'feratel',
+            providerName: 'feratel • Grünten'
           }
         ]
       },
@@ -9116,11 +9116,11 @@ export const MicroEngine = {
             viewDir: 'Großglockner Gipfel (3.798 m) & Pasterze',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/sommer/heiligenblut-grossglockner/webcams/kaiser-franz-josef-hoehe/c4248/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • KFJ-Höhe'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • KFJ-Höhe'
           },
           {
             id: 'gg-kals',
@@ -9129,11 +9129,11 @@ export const MicroEngine = {
             viewDir: 'Glockner Südwand & Ködnitztal',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/kals-grossglockner/webcams/c5766/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Kals'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Kals'
           },
           {
             id: 'gg-heiligenblut',
@@ -9142,11 +9142,11 @@ export const MicroEngine = {
             viewDir: 'Wallfahrtskirche & Nationalpark Hohe Tauern',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/heiligenblut-grossglockner/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Heiligenblut'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Heiligenblut'
           }
         ]
       },
@@ -9162,11 +9162,11 @@ export const MicroEngine = {
             viewDir: 'Ost (O) • Chiemgauer Alpen & Kaisergebirge',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/wendelstein-bayrischzell/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Wendelstein'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Wendelstein'
           },
           {
             id: 'ws-west',
@@ -9175,11 +9175,11 @@ export const MicroEngine = {
             viewDir: 'West (W) • Mangfallgebirge & Schliersee',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.de/wendelstein-bayrischzell/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Wendelstein'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Wendelstein'
           }
         ]
       },
@@ -9195,11 +9195,11 @@ export const MicroEngine = {
             viewDir: 'Blick über Innsbruck, Inntal & Patscherkofel',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/innsbruck-igls-patscherkofel/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Patscherkofel'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Patscherkofel'
           }
         ]
       },
@@ -9215,11 +9215,11 @@ export const MicroEngine = {
             viewDir: '360° Rundumblick • Dolomiten Welterbe',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.it/kronplatz/webcams/c6528/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Kronplatz'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Kronplatz'
           },
           {
             id: 'kp-ritten',
@@ -9228,11 +9228,11 @@ export const MicroEngine = {
             viewDir: 'Südost (SO) • Schlern, Rosengarten & Langkofel',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.it/corno-del-renon/webcams/c9720/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/ritten/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Rittnerhorn'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Rittnerhorn'
           }
         ]
       },
@@ -9248,11 +9248,11 @@ export const MicroEngine = {
             viewDir: 'Dachstein Südwand & Hoher Dachstein (2.995 m)',
             thumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
             highResUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/1200.jpg',
-            streamUrl: 'https://www.bergfex.at/dachstein-gletscher/webcams/',
+            streamUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/',
             backupThumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
             status: '🟢 Live HD',
-            provider: 'bergfex',
-            providerName: 'bergfex • Dachstein'
+            provider: 'foto-webcam',
+            providerName: 'foto-webcam.eu • Dachstein'
           }
         ]
       },
@@ -9281,11 +9281,11 @@ export const MicroEngine = {
             viewDir: 'Zermatt Ortszentrum & Talstation Gornergratbahn',
             thumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             highResUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
-            streamUrl: 'https://www.bergfex.ch/zermatt/webcams/',
+            streamUrl: 'https://www.zermatt.ch/Webcams',
             backupThumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             status: '🟢 Live',
-            provider: 'bergfex',
-            providerName: 'bergfex • Zermatt'
+            provider: 'zermatt',
+            providerName: 'zermatt.ch • Zermatt'
           }
         ]
       }
@@ -9339,11 +9339,11 @@ export const MicroEngine = {
         viewDir: '360° Panorama • Wettersteingebirge',
         thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
         highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
-        streamUrl: 'https://www.bergfex.de/zugspitze/webcams/',
+        streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/',
         backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
         status: '🟢 Live HD',
-        provider: 'bergfex',
-        providerName: 'bergfex • Zugspitze'
+        provider: 'foto-webcam',
+        providerName: 'foto-webcam.eu • Zugspitze'
       },
       {
         id: 'bf-ref-nh',
@@ -9352,11 +9352,11 @@ export const MicroEngine = {
         viewDir: 'Südost (SO) • Allgäuer Hochalpen',
         thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
         highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
-        streamUrl: 'https://www.bergfex.de/nebelhorn-oberstdorf/webcams/',
+        streamUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/',
         backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
         status: '🟢 Live HD',
-        provider: 'bergfex',
-        providerName: 'bergfex • Nebelhorn'
+        provider: 'foto-webcam',
+        providerName: 'foto-webcam.eu • Nebelhorn'
       }
     ];
   },
