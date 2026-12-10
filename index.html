@@ -2681,6 +2681,7 @@
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-favorites">⭐ Favoriten</button>
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-notifications">🔔 Mitteilungen</button>
             <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-system">📡 System</button>
+            <button type="button" class="settings-jump-pill" data-settings-target="settings-sec-offline">✈️ Offline Modus</button>
           </div>
 
           <div class="settings-col-left">
@@ -2907,34 +2908,44 @@
                 </button>
               </div>
 
-              <div class="settings-offline-card" id="settings-offline-pack-row">
-                <div class="settings-row offline-header-row">
-                  <div class="sr-info">
-                    <div class="sr-title">✈️ Offline-Modus &amp; Tourpaket</div>
-                    <div class="sr-desc" id="offline-pack-status">Lade Offline-Status...</div>
-                  </div>
-                  <div class="offline-action-btns">
-                    <button type="button" class="action-btn action-btn-secondary" id="offline-pack-download-btn">🎒 Jetzt laden</button>
-                    <button type="button" class="action-btn offline-clear-btn" id="offline-pack-clear-btn" title="Offline-Cache leeren" style="display:none;">🗑️ Leeren</button>
-                  </div>
-                </div>
+            </div>
+          </section>
 
-                <div class="offline-ttl-row">
-                  <div class="offline-ttl-label">
-                    <span>Offline-Verfügbarkeit</span>
-                    <span class="offline-ttl-hint">Speicherdauer für Wetterdaten</span>
-                  </div>
-                  <div class="offline-ttl-group" id="offline-ttl-group" role="group" aria-label="Offline-Verfügbarkeit">
-                    <button type="button" class="offline-ttl-pill is-active" data-ttl-hours="24">24 Std.</button>
-                    <button type="button" class="offline-ttl-pill" data-ttl-hours="48">48 Std.</button>
-                    <button type="button" class="offline-ttl-pill" data-ttl-hours="168">7 Tage</button>
-                  </div>
+          <!-- SEKTION 3b: OFFLINE MODUS (Separater Bereich) -->
+          <section class="glass-card settings-section-card" id="settings-sec-offline">
+            <div class="card-header">
+              <div class="card-title">
+                <span class="card-icon">✈️</span>
+                <span>OFFLINE MODUS</span>
+              </div>
+            </div>
+            <div class="settings-offline-card" id="settings-offline-pack-row">
+              <div class="settings-row offline-header-row">
+                <div class="sr-info">
+                  <div class="sr-title">Offline Modus</div>
+                  <div class="sr-desc" id="offline-pack-status">Lade Offline-Status...</div>
                 </div>
+                <div class="offline-action-btns">
+                  <button type="button" class="action-btn action-btn-secondary" id="offline-pack-download-btn">🎒 Jetzt laden</button>
+                  <button type="button" class="action-btn offline-clear-btn" id="offline-pack-clear-btn" title="Offline-Cache leeren" style="display:none;">🗑️ Leeren</button>
+                </div>
+              </div>
 
-                <div class="offline-pack-details" id="offline-pack-details"></div>
-                <div class="offline-scope-note">
-                  10-Tage-/24h-Prognose, Höhenkorrektur &amp; gecachte Basiskarten funktionieren offline. Live-Radar &amp; Webcams benötigen Empfang.
+              <div class="offline-ttl-row">
+                <div class="offline-ttl-label">
+                  <span>Offline-Verfügbarkeit</span>
+                  <span class="offline-ttl-hint">Speicherdauer für Wetterdaten</span>
                 </div>
+                <div class="offline-ttl-group" id="offline-ttl-group" role="group" aria-label="Offline-Verfügbarkeit">
+                  <button type="button" class="offline-ttl-pill is-active" data-ttl-hours="24">24 Std.</button>
+                  <button type="button" class="offline-ttl-pill" data-ttl-hours="48">48 Std.</button>
+                  <button type="button" class="offline-ttl-pill" data-ttl-hours="168">7 Tage</button>
+                </div>
+              </div>
+
+              <div class="offline-pack-details" id="offline-pack-details"></div>
+              <div class="offline-scope-note">
+                10-Tage-/24h-Prognose, Höhenkorrektur &amp; gecachte Basiskarten funktionieren offline. Live-Radar &amp; Webcams benötigen Empfang.
               </div>
             </div>
           </section>

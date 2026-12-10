@@ -21781,10 +21781,9 @@ body.glass-eco .beacon-wave {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 2px 0 0 0;
+  background: transparent;
+  border: none;
 }
 
 .settings-offline-card .offline-header-row {
