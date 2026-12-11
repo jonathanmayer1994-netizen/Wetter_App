@@ -3710,6 +3710,12 @@ export function renderSportsMap(timeline) {
   timeline.milestones.forEach((m, idx) => {
     if (idx === 0 || idx === timeline.milestones.length - 1) return;
     const isPeak = (m.ele === timeline.maxElevationM || m.label?.includes('Gipfel') || m.label?.includes('Pass'));
+    const pMeta = MicroEngine.getPrecipPhaseMeta({
+      tempC: m.tempC,
+      precipMm: m.precipMm,
+      elevation: m.ele,
+      wCode: m.weatherCode || 0
+    });
 
     const mIcon = L.divIcon({
       className: 'sports-milestone-marker',
@@ -3733,7 +3739,7 @@ export function renderSportsMap(timeline) {
               <span class="sm-cond">${isPeak ? '🏔️ ' : ''}${m.weatherCondition}</span>
               <span class="sm-dot">•</span>
               <span class="sm-wind">💨 ${m.windKmH} km/h</span>
-              ${m.precipMm > 0 ? `<span class="sm-dot">•</span><span class="sm-rain">💧 ${m.precipMm.toFixed(1)}mm</span>` : ''}
+              ${m.precipMm > 0 ? `<span class="sm-dot">•</span><span class="sm-rain" style="color:${pMeta.color};">${pMeta.icon} ${m.precipMm.toFixed(1)}mm</span>` : ''}
             </div>
             ${isSkitour && m.avalancheLevel ? `<div class="ms-detailed-eaws"><span class="ms-eaws-pill" style="background:${m.avalancheColor};color:${m.avalancheTextColor};">⚠️ Lawinenstufe ${m.avalancheLevel}/5 (${escapeHtml(m.avalancheLabel)})</span></div>` : ''}
             <div class="sm-ref-arrow"></div>
@@ -3756,7 +3762,7 @@ export function renderSportsMap(timeline) {
           <div>🌡️ Temperatur: <b>${m.tempC}°C</b> (Gefühlt ${m.feltTempC}°C)</div>
           <div>💨 Wind: <b>${m.windKmH} km/h</b> (Böen ${m.gustsKmH} km/h)</div>
           ${m.relWindBadge ? `<div class="smp-wind-badge">${m.relWindBadge}</div>` : ''}
-          <div>💧 Niederschlag: <b>${m.precipMm.toFixed(1)} mm</b> (${m.popPercent}%)</div>
+          <div>${pMeta.icon} Niederschlag: <b>${m.precipMm.toFixed(1)} mm</b> (${m.popPercent}%)</div>
           ${m.isSnow ? '<div class="smp-snow-badge">❄️ Frost / Schneelage möglich</div>' : ''}
           ${getPopupEawsRow(m)}
         </div>

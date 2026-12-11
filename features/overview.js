@@ -1016,7 +1016,13 @@ function createHourlyItemElement(pt, label, tag, typeClass) {
 
   let metricText = '';
   if (pt.precip && pt.precip > 0.05) {
-    metricText = `<span style="font-size:9px; color:#38bdf8; font-weight:700;">💧 ${pt.precip.toFixed(1)}</span>`;
+    const pMeta = MicroEngine.getPrecipPhaseMeta({
+      tempC: pt.temp ?? 5,
+      precipMm: pt.precip,
+      elevation: state.currentLocation?.elevation ?? 500,
+      wCode: pt.code || 0
+    });
+    metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${pt.precip.toFixed(1)}</span>`;
   } else if (pt.pop > 15) {
     metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pt.pop}%</span>`;
   } else if (harm.sunMin >= 15 && pt.isDay) {
@@ -1110,7 +1116,16 @@ export function renderHourlySlider(hourly) {
 
       let metricText = '';
       if (precip > 0.05) {
-        metricText = `<span style="font-size:9px; color:#38bdf8; font-weight:700;">💧 ${precip.toFixed(1)}</span>`;
+        const pMeta = MicroEngine.getPrecipPhaseMeta({
+          tempC: hourly.temperature_2m ? hourly.temperature_2m[idx] : 5,
+          rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[idx] : 88,
+          precipMm: precip,
+          snowCm: hourly.snowfall ? (hourly.snowfall[idx] || 0) : 0,
+          elevation: state.currentLocation?.elevation ?? 500,
+          freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[idx] : null,
+          wCode: code || 0
+        });
+        metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
       } else if (pop > 15) {
         metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pop}%</span>`;
       } else if (harm.sunMin >= 15 && isDay) {
@@ -1168,7 +1183,16 @@ export function renderHourlySlider(hourly) {
 
       let metricText = '';
       if (precip > 0.05) {
-        metricText = `<span style="font-size:9px; color:#38bdf8; font-weight:700;">💧 ${precip.toFixed(1)}</span>`;
+        const pMeta = MicroEngine.getPrecipPhaseMeta({
+          tempC: rawT ?? 5,
+          rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[i] : 88,
+          precipMm: precip,
+          snowCm: hourly.snowfall ? (hourly.snowfall[i] || 0) : 0,
+          elevation: state.currentLocation?.elevation ?? 500,
+          freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[i] : null,
+          wCode: code || 0
+        });
+        metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
       } else if (pop > 15) {
         metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pop}%</span>`;
       } else if (harm.sunMin >= 15 && isDay) {
@@ -1322,9 +1346,15 @@ export function renderHourlySlider(hourly) {
 export function renderDayOverviewSVG({
   dayIndex,
   hourlyTemps,
+  hourlyRawTemps,
   hourlySunSecList,
   hourlyPrecip,
   hourlyPop,
+  hourlySnowfall,
+  hourlyCodes,
+  hourlyFreezing,
+  hourlyRh,
+  elevation = 500,
   sunriseStr,
   sunsetStr,
   sunriseDec,
@@ -1433,6 +1463,8 @@ export function renderDayOverviewSVG({
     const pHeaderY = isDesktop ? 130 : 152;
 
     let pBars = '';
+    let snowBarsCount = 0;
+    let rainBarsCount = 0;
     for (let h = 0; h < 24; h++) {
       const pAmt = hourlyPrecip[h] || 0;
       const popVal = (hourlyPop && hourlyPop[h]) || 0;
@@ -1441,14 +1473,28 @@ export function renderDayOverviewSVG({
         const bw = Math.max(3, (chartW / 24) - (isDesktop ? 4 : 2));
         const bH = Math.max(4, Math.round((pAmt / maxPrecipVal) * pMaxH));
         const by = pBaseY - bH;
-        pBars += `<rect class="day-precip-bar" data-hour="${h}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bH.toFixed(1)}" rx="2.5" fill="#38bdf8" fill-opacity="0.80" />`;
+        const pMeta = MicroEngine.getPrecipPhaseMeta({
+          tempC: (hourlyRawTemps && hourlyRawTemps[h] !== undefined) ? hourlyRawTemps[h] : (validTemps[h] ?? 5),
+          rhPct: (hourlyRh && hourlyRh[h] !== undefined) ? hourlyRh[h] : 88,
+          precipMm: pAmt,
+          snowCm: (hourlySnowfall && hourlySnowfall[h]) || 0,
+          elevation,
+          freezingLevelM: (hourlyFreezing && hourlyFreezing[h] !== undefined) ? hourlyFreezing[h] : null,
+          wCode: (hourlyCodes && hourlyCodes[h]) || 0
+        });
+        if (pMeta.phase === 'snow') snowBarsCount++;
+        else if (pMeta.phase === 'sleet') { snowBarsCount++; rainBarsCount++; }
+        else rainBarsCount++;
+        pBars += `<rect class="day-precip-bar" data-hour="${h}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bH.toFixed(1)}" rx="2.5" fill="${pMeta.barColor}" fill-opacity="0.85" />`;
       }
     }
+    const headerPhaseIcon = snowBarsCount > 0 && rainBarsCount === 0 ? '❄️' : (snowBarsCount > 0 && rainBarsCount > 0 ? '🌨️' : '💧');
+    const headerPhaseColor = snowBarsCount > 0 && rainBarsCount === 0 ? '#e2e8f0' : '#38bdf8';
 
     precipSectionHtml = `
-      <!-- Niederschlags-Trennlinie & Sektion (Minimalistisches Regenprofil ohne störende Zahlenüberlappungen) -->
+      <!-- Niederschlags-Trennlinie & Sektion (Minimalistisches Niederschlagsprofil nach Phase) -->
       <line x1="${padLeft}" y1="${pLineY}" x2="${W - padRight}" y2="${pLineY}" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1" />
-      <text x="${padLeft}" y="${pHeaderY}" font-size="${isDesktop ? '10' : '10.5'}" font-weight="800" fill="#38bdf8" letter-spacing="0.4">💧 NIEDERSCHLAG (mm / h)</text>
+      <text x="${padLeft}" y="${pHeaderY}" font-size="${isDesktop ? '10' : '10.5'}" font-weight="800" fill="${headerPhaseColor}" letter-spacing="0.4">${headerPhaseIcon} NIEDERSCHLAG (mm / h)</text>
       ${pBars}
     `;
   }
@@ -1673,10 +1719,22 @@ export function setupDayChartScrubber(chartCard, data) {
 
     const pAmt = (data.hourlyPrecip && data.hourlyPrecip[hour]) || 0;
     const popVal = (data.hourlyPop && data.hourlyPop[hour]) || 0;
+    const valPrecipIcon = chartCard.querySelector('.dch-precip-icon');
     if (valPrecip) {
       if (pAmt > 0.05 || popVal >= 10) {
+        const pMeta = MicroEngine.getPrecipPhaseMeta({
+          tempC: (data.hourlyRawTemps && data.hourlyRawTemps[hour] !== undefined) ? data.hourlyRawTemps[hour] : (validTemps[hour] ?? 5),
+          rhPct: (data.hourlyRh && data.hourlyRh[hour] !== undefined) ? data.hourlyRh[hour] : 88,
+          precipMm: pAmt,
+          snowCm: (data.hourlySnowfall && data.hourlySnowfall[hour]) || 0,
+          elevation: data.elevation ?? 500,
+          freezingLevelM: (data.hourlyFreezing && data.hourlyFreezing[hour] !== undefined) ? data.hourlyFreezing[hour] : null,
+          wCode: (data.hourlyCodes && data.hourlyCodes[hour]) || 0
+        });
+        if (valPrecipIcon) valPrecipIcon.textContent = pMeta.icon;
         valPrecip.textContent = `${pAmt.toFixed(1)} mm (${popVal}%)`;
       } else {
+        if (valPrecipIcon) valPrecipIcon.textContent = '💧';
         valPrecip.textContent = `0,0 mm (0%)`;
       }
     }
@@ -1835,6 +1893,11 @@ export function render10DayForecast(daily, hourly) {
     const hourlySunSecList = [];
     const hourlyPrecip = [];
     const hourlyPop = [];
+    const hourlyRawTemps = [];
+    const hourlySnowfall = [];
+    const hourlyCodes = [];
+    const hourlyFreezing = [];
+    const hourlyRh = [];
 
     let totalDaySunSec = 0;
     for (let h = 0; h < 24; h++) {
@@ -1884,7 +1947,14 @@ export function render10DayForecast(daily, hourly) {
         popVal = hourly.precipitation_probability[hIdx];
       }
       hourlyPop.push(popVal);
+
+      hourlyRawTemps.push(hourly && hourly.temperature_2m && hourly.temperature_2m[hIdx] != null ? hourly.temperature_2m[hIdx] : 10);
+      hourlySnowfall.push(hourly && hourly.snowfall && hourly.snowfall[hIdx] != null ? hourly.snowfall[hIdx] : 0);
+      hourlyCodes.push(hourly && hourly.weather_code && hourly.weather_code[hIdx] != null ? hourly.weather_code[hIdx] : 0);
+      hourlyFreezing.push(hourly && hourly.freezing_level_height && hourly.freezing_level_height[hIdx] != null ? hourly.freezing_level_height[hIdx] : null);
+      hourlyRh.push(hourly && hourly.relative_humidity_2m && hourly.relative_humidity_2m[hIdx] != null ? hourly.relative_humidity_2m[hIdx] : 88);
     }
+    const locElev = state.currentLocation?.elevation ?? 500;
 
     // Sunshine hours & daylight duration calculations — 100% mathematische Konsistenz
     const daylightSec = daily.daylight_duration ? (daily.daylight_duration[i] || 0) : 0;
@@ -1941,9 +2011,15 @@ export function render10DayForecast(daily, hourly) {
     const dayChartSvg = renderDayOverviewSVG({
       dayIndex: i,
       hourlyTemps,
+      hourlyRawTemps,
       hourlySunSecList,
       hourlyPrecip,
       hourlyPop,
+      hourlySnowfall,
+      hourlyCodes,
+      hourlyFreezing,
+      hourlyRh,
+      elevation: locElev,
       sunriseStr,
       sunsetStr,
       sunriseDec,
@@ -2057,16 +2133,17 @@ export function render10DayForecast(daily, hourly) {
                 llbChip = `<span class="daily-llb-pill" style="background:${meta.color};color:${meta.textColor};" title="Exakter offizieller Lawinenlagebericht: Vormittag ${avDay.morning.level}/5 • Nachmittag ${avDay.afternoon.level}/5">🟢 ${lbl}</span>`;
               }
               const snowSum = daily.snowfall_sum ? (daily.snowfall_sum[i] || 0) : 0;
+              const isPureSnowDay = snowSum > 0.05 && (rainSum <= snowSum * 1.1 || maxVal <= 1.0);
               const parts = [];
               if (pop > 10 || rainSum > 0.05) {
                 const rainVal = (rainSum >= 10 && Math.abs(rainSum - Math.round(rainSum)) < 0.05) ? Math.round(rainSum) : (Math.round(rainSum * 10) / 10);
                 const rainStr = String(rainVal).replace('.', ',');
-                parts.push(`💧 ${pop}% ${rainStr} mm`);
+                parts.push(`${isPureSnowDay ? '❄️' : '💧'} ${pop}% ${rainStr} mm`);
               }
               if (snowSum > 0.05) {
                 const snowVal = (snowSum >= 10 && Math.abs(snowSum - Math.round(snowSum)) < 0.05) ? Math.round(snowSum) : (Math.round(snowSum * 10) / 10);
                 const snowStr = String(snowVal).replace('.', ',');
-                parts.push(`❄️ ${snowStr} cm`);
+                parts.push(isPureSnowDay && parts.length > 0 ? `${snowStr} cm` : `❄️ ${snowStr} cm`);
               }
               const precipHtml = parts.length === 0
                 ? '<span class="daily-precip-dry">💧 0%</span>'
@@ -2110,7 +2187,7 @@ export function render10DayForecast(daily, hourly) {
                 <span class="dch-badge dch-badge-time"><strong class="dch-val-time">--:--</strong></span>
                 <span class="dch-badge dch-badge-temp">🌡️ <strong class="dch-val-temp">--°</strong></span>
                 <span class="dch-badge dch-badge-sun">☀️ <strong class="dch-val-sun">-- Min.</strong></span>
-                <span class="dch-badge dch-badge-precip">💧 <strong class="dch-val-precip">--</strong></span>
+                <span class="dch-badge dch-badge-precip"><span class="dch-precip-icon">💧</span> <strong class="dch-val-precip">--</strong></span>
               </div>
             </div>
             <div class="day-chart-svg-wrap">
@@ -2128,7 +2205,7 @@ export function render10DayForecast(daily, hourly) {
               </div>
             </div>
             <div class="isg-card">
-              <span class="isg-icon">💧</span>
+              <span class="isg-icon">${(daily.snowfall_sum && daily.snowfall_sum[i] > 0.05) ? ((rainSum <= daily.snowfall_sum[i] * 1.1 || maxVal <= 1.0) ? '❄️' : '🌨️') : '💧'}</span>
               <div class="isg-content">
                 <span class="isg-lbl">Niederschlag 24h</span>
                 <span class="isg-val">${rainSum > 0 ? `${rainSum.toFixed(1)} mm` : '0,0 mm'} <span class="isg-sub">(${pop}% Risiko)</span></span>
@@ -2182,24 +2259,36 @@ export function render10DayForecast(daily, hourly) {
             svgWrap.innerHTML = renderDayOverviewSVG({
               dayIndex: i,
               hourlyTemps,
+              hourlyRawTemps,
               hourlySunSecList,
               hourlyPrecip,
               hourlyPop,
+              hourlySnowfall,
+              hourlyCodes,
+              hourlyFreezing,
+              hourlyRh,
+              elevation: locElev,
               sunriseStr,
               sunsetStr,
               sunriseDec,
               sunsetDec,
               tMin: harmonizedMin,
               tMax: harmonizedMax,
-              isToday: (i === 0)
+              isToday: Boolean(dateKey && dateKey === todayKey)
             });
           }
           setupDayChartScrubber(chartCard, {
             dayIndex: i,
             hourlyTemps,
+            hourlyRawTemps,
             hourlySunSecList,
             hourlyPrecip,
             hourlyPop,
+            hourlySnowfall,
+            hourlyCodes,
+            hourlyFreezing,
+            hourlyRh,
+            elevation: locElev,
             tMin: harmonizedMin,
             tMax: harmonizedMax
           });
@@ -2227,9 +2316,15 @@ export function render10DayForecast(daily, hourly) {
       setupDayChartScrubber(initialCard, {
         dayIndex: i,
         hourlyTemps,
+        hourlyRawTemps,
         hourlySunSecList,
         hourlyPrecip,
         hourlyPop,
+        hourlySnowfall,
+        hourlyCodes,
+        hourlyFreezing,
+        hourlyRh,
+        elevation: locElev,
         tMin: harmonizedMin,
         tMax: harmonizedMax
       });
@@ -3081,15 +3176,25 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     let cardExtraClass = '';
     let metricSpan = '';
 
+    const modalPhaseMeta = MicroEngine.getPrecipPhaseMeta({
+      tempC: hoursTemp[h] ?? 5,
+      rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[h] : 88,
+      precipMm: hPrecip,
+      snowCm: hourly.snowfall ? (hourly.snowfall[h] || 0) : 0,
+      elevation: state.currentLocation?.elevation ?? 500,
+      freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[h] : null,
+      wCode: hCode || 0
+    });
+
     if (harm.hasPrecip) {
       cardExtraClass = 'is-rain-card';
       const pDisplay = hPrecip >= 0.1 ? `${hPrecip.toFixed(1)} mm` : `${hPop}%`;
-      metricSpan = `<span class="mhi-pop is-rain">💧 ${pDisplay}</span>`;
+      metricSpan = `<span class="mhi-pop is-rain" style="color:${modalPhaseMeta.color};">${modalPhaseMeta.icon} ${pDisplay}</span>`;
     } else if (isDay && harm.sunMin >= 15) {
       cardExtraClass = 'is-sunny-card';
       metricSpan = `<span class="mhi-sun">☀️ ${harm.sunMin}m</span>`;
     } else if (hPop >= 15) {
-      metricSpan = `<span class="mhi-pop-dim">💧 ${hPop}%</span>`;
+      metricSpan = `<span class="mhi-pop-dim">${modalPhaseMeta.icon} ${hPop}%</span>`;
     } else {
       metricSpan = `<span class="mhi-dry">Trocken</span>`;
     }
@@ -3193,7 +3298,17 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
 
     let rainHtml = '';
     if (partPrecipSum > 0.05) {
-      rainHtml = `💧 ${maxPop}% (${partPrecipSum.toFixed(1)} mm)`;
+      const midH = Math.floor((part.startH + part.endH) / 2);
+      const partMeta = MicroEngine.getPrecipPhaseMeta({
+        tempC: hoursTemp[midH] ?? 5,
+        rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[midH] : 88,
+        precipMm: partPrecipSum,
+        snowCm: hourly.snowfall ? (hourly.snowfall[midH] || 0) : 0,
+        elevation: state.currentLocation?.elevation ?? 500,
+        freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[midH] : null,
+        wCode: (hourly.weather_code && hourly.weather_code[midH]) || 0
+      });
+      rainHtml = `${partMeta.icon} ${maxPop}% (${partPrecipSum.toFixed(1)} mm)`;
     } else if (!isNightPart && sunHoursPart >= 0.5) {
       rainHtml = `☀️ ${sunHoursPart.toFixed(1).replace('.', ',')} h Sonne`;
     } else {

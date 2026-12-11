@@ -60,5 +60,48 @@ export function initScrollOptimizer() {
       e.preventDefault();
     }
   });
+
+  // Apple-natives Scroll-to-Top: Tippen auf oberen Bildschirmrand, Status-Bar-Guard oder App-Titel scrollt sanft nach oben
+  const scrollAppToTop = () => {
+    const activeLayout = document.querySelector('.app-layout');
+    if (activeLayout && activeLayout.scrollTop > 2) {
+      activeLayout.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const statusGuard = document.querySelector('.ios-status-bar-guard');
+  if (statusGuard) {
+    statusGuard.addEventListener('click', (e) => {
+      e.preventDefault();
+      scrollAppToTop();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (!t) return;
+    if (document.body.classList.contains('mobile-map-fullscreen-active') ||
+        document.body.classList.contains('sports-map-fullscreen-active')) {
+      return;
+    }
+
+    const guardH = statusGuard ? statusGuard.getBoundingClientRect().height : 0;
+    const topEdgeThreshold = Math.max(guardH + 6, 16);
+    const inHeaderControl = Boolean(t.closest('.desktop-header-dock button, .desktop-header-dock input, .global-navbar button, .global-navbar input, .search-dropdown, .modal-card, .bento-modal-card'));
+    const isTopEdgeTap = typeof e.clientY === 'number' && e.clientY >= 0 && e.clientY <= topEdgeThreshold && !inHeaderControl;
+    const isInteractive = Boolean(t.closest('button, a, input, select, textarea, label, [role="button"], .search-dropdown, .modal-card, .bento-modal-card'));
+    const isBrandTap = Boolean(t.closest('.nav-brand')) && !isInteractive;
+
+    if (isTopEdgeTap) {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollAppToTop();
+    } else if (isBrandTap) {
+      scrollAppToTop();
+    }
+  }, true);
 }
 

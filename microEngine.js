@@ -9444,6 +9444,33 @@ export const MicroEngine = {
   },
 
   /**
+   * Einheitliche UI-Darstellung für Niederschlagsphasen (Schnee / Schneeregen / Gefr. Regen / Regen)
+   */
+  getPrecipPhaseMeta({
+    tempC = 5,
+    rhPct = 88,
+    precipMm = 0,
+    rainMm = 0,
+    snowCm = 0,
+    elevation = 500,
+    freezingLevelM = null,
+    wCode = 0
+  } = {}) {
+    const res = this.classifyPrecipPhase({ tempC, rhPct, precipMm, rainMm, snowCm, elevation, freezingLevelM, wCode });
+    const isFreezingRain = (wCode === 56 || wCode === 57 || wCode === 66 || wCode === 67) && res.wetBulbC <= 0.5 && res.snowRatio < 0.68;
+    if (isFreezingRain) {
+      return { ...res, phase: 'freezing_rain', icon: '🧊', label: 'Gefr. Regen', color: '#a5f3fc', barColor: '#a5f3fc' };
+    }
+    if (res.phase === 'snow') {
+      return { ...res, icon: '❄️', label: 'Schnee', color: '#e2e8f0', barColor: '#cbd5e1' };
+    }
+    if (res.phase === 'sleet') {
+      return { ...res, icon: '🌨️', label: 'Schneeregen', color: '#7dd3fc', barColor: '#7dd3fc' };
+    }
+    return { ...res, icon: '💧', label: 'Regen', color: '#38bdf8', barColor: '#38bdf8' };
+  },
+
+  /**
    * Kompaktiert die 36-Stationen Open-Meteo Batch-Antwort in eine spaltenorientierte Struktur (~90 KB statt ~300+ KB),
    * sodass sie problemlos im L2 localStorage-Cache + als 24h Stale-on-429-Fallback gespeichert werden kann.
    */

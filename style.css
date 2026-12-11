@@ -17717,7 +17717,9 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     height: env(safe-area-inset-top, 0px);
     background: var(--bg-gradient-top, #153243);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    pointer-events: none;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
     z-index: 9999;
   }
 
