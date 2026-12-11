@@ -3514,7 +3514,6 @@ body[data-bg-theme="obsidian"] {
    SÄULE 2: MOTION-AWARE GLASS DECOUPLING (TOUCH-SCROLL BLUR-BYPASS)
    ============================================================================= */
 body.is-scrolling .desktop-header-dock,
-body.is-scrolling .global-navbar,
 body.is-scrolling .map-floating-topbar,
 body.is-scrolling .radar-floating-controls {
   backdrop-filter: none !important;
