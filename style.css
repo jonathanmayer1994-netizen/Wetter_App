@@ -460,10 +460,10 @@ body[data-bg-theme="obsidian"] {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(15, 23, 42, 0.72);
   border: 0.5px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-radius: var(--radius-pill, 9999px);
   padding: 1.5px 6.5px;
   font-family: var(--font-mono, monospace);
@@ -708,9 +708,9 @@ body[data-bg-theme="obsidian"] {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(15, 23, 42, 0.90);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-pill, 9999px);
   padding: 0 6px 0 14px;
@@ -11669,9 +11669,9 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     width: 40px;
     height: 40px;
     font-size: 15px;
-    background: rgba(16, 25, 44, 0.88);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(16, 25, 44, 0.90);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.22);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   }
@@ -17814,14 +17814,14 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   }
 
   .app-layout {
-    padding-top: 12px !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
     padding-bottom: calc(108px + env(safe-area-inset-bottom, 12px)) !important;
   }
 
-  /* Floating Liquid Glass Dock for iPhone (fliegt über dem Content am unteren Rand) */
+  /* Floating Liquid Glass Dock for iPhone (fixiert am unteren Bildschirmrand über dem Content) */
   .mobile-bottom-nav {
     display: flex;
-    position: absolute;
+    position: fixed;
     bottom: calc(10px + env(safe-area-inset-bottom, 8px));
     left: 14px;
     right: 14px;
