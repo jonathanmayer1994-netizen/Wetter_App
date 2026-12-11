@@ -81,6 +81,7 @@ export function initScrollOptimizer() {
   }
 
   document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
     const t = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
     if (!t) return;
     if (document.body.classList.contains('mobile-map-fullscreen-active') ||

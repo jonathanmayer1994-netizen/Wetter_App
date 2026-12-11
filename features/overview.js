@@ -654,9 +654,9 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
     }
   }
 
-  // 3. Lawinenwarnstufe >= 3 bei Bergstandorten (Priorität 3)
+  // 3. Lawinenwarnstufe >= 3 ausschließlich bei echten Berg-Standorten (nie bei Tal-Orten wie Oberstdorf)
   const activeAv = microData && (microData.avalancheReport || microData.avalanche);
-  if (!hazard && state.currentLocation && (state.currentLocation.isMountain || state.currentLocation.elevation >= 1000) && activeAv) {
+  if (!hazard && state.currentLocation && state.currentLocation.isMountain === true && activeAv) {
     const avLevel = activeAv.dangerLevel || 1;
     if (avLevel >= 3) {
       hazard = {
@@ -981,6 +981,7 @@ function getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, minuteOffs
 }
 
 function getExactHourlyLlbBadge(ptDate) {
+  if (!state.currentLocation?.isMountain) return '';
   const av = state.microData && state.microData.avalancheReport;
   const ob = state.microData && state.microData.officialBulletin;
   if (!av || !av.isOfficialBulletin || !ob || !ptDate) return '';
@@ -1050,6 +1051,7 @@ export function renderHourlySlider(hourly) {
   const container = document.getElementById('hourly-forecast-list');
   if (!container || !hourly || !hourly.time || hourly.time.length === 0) return;
 
+  const prevScrollLeft = container.scrollLeft;
   container.innerHTML = '';
   const nowMs = Date.now();
 
@@ -1216,6 +1218,7 @@ export function renderHourlySlider(hourly) {
 
   // Single-commit DOM update (Task 4b)
   container.replaceChildren(fragment);
+  if (prevScrollLeft > 0) container.scrollLeft = prevScrollLeft;
 
   // Live-Nowcast & Hagel-Check in der 24h-Übersicht (über Einstellungen ein-/ausschaltbar)
   const nowcastEl = document.getElementById('hourly-nowcast-banner');
@@ -1823,6 +1826,9 @@ export function render10DayForecast(daily, hourly) {
   const container = document.getElementById('daily-forecast-list');
   if (!container || !daily || !daily.time || daily.time.length === 0) return;
 
+  const prevExpandedIds = new Set(
+    Array.from(container.querySelectorAll('.daily-item-wrapper.expanded')).map(el => el.id)
+  );
   const fragment = document.createDocumentFragment();
   const weekdaysShort = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const weekdaysFull = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -2122,7 +2128,7 @@ export function render10DayForecast(daily, hourly) {
           <!-- 6. Precipitation & Exact EAWS Avalanche Score (when official bulletin active) -->
           <div class="daily-precip-cell">
             ${(() => {
-              const avDays = (state.microData && state.microData.avalancheReport && Array.isArray(state.microData.avalancheReport.forecast10Days))
+              const avDays = (state.currentLocation?.isMountain && state.microData && state.microData.avalancheReport && Array.isArray(state.microData.avalancheReport.forecast10Days))
                 ? state.microData.avalancheReport.forecast10Days : [];
               const avDay = avDays.find(x => x.dateKey === dateKey);
               let llbChip = '';
@@ -2163,7 +2169,7 @@ export function render10DayForecast(daily, hourly) {
             <span class="ish-title">⏱️ 24h-Tagesverlauf</span>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               ${(() => {
-                const avDays = (state.microData && state.microData.avalancheReport && Array.isArray(state.microData.avalancheReport.forecast10Days))
+                const avDays = (state.currentLocation?.isMountain && state.microData && state.microData.avalancheReport && Array.isArray(state.microData.avalancheReport.forecast10Days))
                   ? state.microData.avalancheReport.forecast10Days : [];
                 const avDay = avDays.find(x => x.dateKey === dateKey);
                 if (avDay && avDay.isOfficialDay) {
@@ -2391,6 +2397,13 @@ export function render10DayForecast(daily, hourly) {
 
   // Single-commit atomic DOM update (Task 4b)
   container.replaceChildren(fragment);
+  if (prevExpandedIds.size > 0) {
+    prevExpandedIds.forEach(id => {
+      const el = document.getElementById(id);
+      const row = el?.querySelector('.daily-interactive-row');
+      if (row && !el.classList.contains('expanded')) row.click();
+    });
+  }
   requestAnimationFrame(() => {
     syncDailyColumnWidths();
   });

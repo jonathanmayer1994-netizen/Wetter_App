@@ -21937,3 +21937,11 @@ body.glass-eco .beacon-wave {
   background: #f87171;
   box-shadow: 0 0 6px rgba(248, 113, 113, 0.9);
 }
+
+/* Verhindert visuelles Aufblitzen/Flashen bei stillen Live-Daten-Updates */
+body.is-silent-rerender *,
+body.is-silent-rerender *::before,
+body.is-silent-rerender *::after {
+  animation: none !important;
+  transition: none !important;
+}

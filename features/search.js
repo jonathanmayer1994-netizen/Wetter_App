@@ -564,8 +564,12 @@ export async function triggerExactGps(options = {}) {
       AlpineStorage.setMeta('best_weather_last_gps', locObj);
       AlpineStorage.safeSetItem('best_weather_last_gps', locObj);
 
-      // Falls beim Start bereits fast identische Koordinaten geladen sind, nur Objekt aktualisieren
-      const isAlreadyLoaded = isStartup && state.weatherData &&
+      // Falls der User bereits manuell einen anderen Ort (z. B. Oberstdorf) gesucht hat, niemals beim Start überschreiben!
+      if (isStartup && state.currentLocation && !state.currentLocation.isGps) {
+        return;
+      }
+      // Falls beim Start bereits fast identische Koordinaten geladen werden/wurden, nur Objekt still aktualisieren
+      const isAlreadyLoaded = isStartup &&
         state.currentLocation &&
         Math.abs(state.currentLocation.lat - lat) < 0.015 &&
         Math.abs(state.currentLocation.lon - lon) < 0.015;
@@ -1209,7 +1213,7 @@ export function updateNavigationWarningBadges() {
         })
       : null);
 
-  const hasMountainWarning = av && av.dangerLevel >= 3;
+  const hasMountainWarning = Boolean(loc?.isMountain && av && av.dangerLevel >= 3);
   [mtnDotMobile, mtnDotDesktop].forEach(dot => {
     if (dot) {
       dot.style.display = hasMountainWarning ? 'block' : 'none';

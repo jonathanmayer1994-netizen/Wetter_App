@@ -260,6 +260,40 @@ export function checkFreshnessAndRollover(reason = 'resume') {
 // =============================================================================
 let activeLocationAbortController = null;
 let activeLocationSequence = 0;
+let lastRenderedFingerprint = '';
+
+function buildWeatherRenderFingerprint(loc, weatherData, microData) {
+  if (!loc || !weatherData) return '';
+  const cur = weatherData.current || {};
+  const d0 = weatherData.daily || {};
+  const avLvl = microData?.avalancheReport?.dangerLevel ?? '';
+  return [
+    Number(loc.lat || 0).toFixed(3),
+    Number(loc.lon || 0).toFixed(3),
+    loc.isMountain ? '1' : '0',
+    Math.round(Number(loc.elevation) || 0),
+    cur.temperature_2m ?? '',
+    cur.weather_code ?? '',
+    d0.precipitation_sum?.[0] ?? '',
+    d0.temperature_2m_max?.[0] ?? '',
+    avLvl
+  ].join('|');
+}
+
+function runSilentRerender(fn) {
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.add('is-silent-rerender');
+  }
+  try {
+    fn();
+  } finally {
+    setTimeout(() => {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.remove('is-silent-rerender');
+      }
+    }, 90);
+  }
+}
 
 export async function loadLocation(loc, options = {}) {
   const validLoc = validateLocation(loc);
@@ -341,6 +375,7 @@ export async function loadLocation(loc, options = {}) {
         renderAdaptiveTab2();
         renderFavoritesTab();
         updateNavigationWarningBadges();
+        lastRenderedFingerprint = buildWeatherRenderFingerprint(validLoc, state.weatherData, state.microData);
 
         const heroTime = document.getElementById('hero-update-time');
         const cachedDate = new Date(cached.timestamp).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
@@ -508,14 +543,29 @@ export async function loadLocation(loc, options = {}) {
     dispatcher.dispatch(ACTIONS.LOCATION_LOADED, validLoc);
     dispatcher.dispatch(ACTIONS.WEATHER_UPDATED, { weatherData: state.weatherData, microData: state.microData, multiModel: state.multiModel, airQuality: state.airQuality });
 
-    renderOverviewTab();
-    renderVerificationDashboard();
-    renderMultiModelComparison();
-    renderAirQualityAndUV();
-    renderAdaptiveTab2();
-    renderFavoritesTab();
-    updateMapLocation();
-    updateNavigationWarningBadges();
+    const newFingerprint = buildWeatherRenderFingerprint(validLoc, state.weatherData, state.microData);
+    const shouldSkipDomRebuild = Boolean(
+      newFingerprint &&
+      newFingerprint === lastRenderedFingerprint &&
+      !forceRefresh &&
+      hasLiveWeatherAlready === false
+    );
+
+    if (!shouldSkipDomRebuild) {
+      runSilentRerender(() => {
+        renderOverviewTab();
+        renderVerificationDashboard();
+        renderMultiModelComparison();
+        renderAirQualityAndUV();
+        renderAdaptiveTab2();
+        renderFavoritesTab();
+        updateMapLocation();
+        updateNavigationWarningBadges();
+      });
+      lastRenderedFingerprint = newFingerprint;
+    } else {
+      updateNavigationWarningBadges();
+    }
 
     TelemetryEngine.recordApiLatency(performance.now() - t0);
     TelemetryEngine.finishProgress(true);
