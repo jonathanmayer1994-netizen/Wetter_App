@@ -17728,32 +17728,34 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   }
 }
 
-/* Lock outer document on mobile/touch iOS so Safari/PWA UIScrollView NEVER rubber-bands
-   past the top edge AND stretches edge-to-edge across the true adaptive screen height
-   (bypasses the iOS Standalone black-translucent Initial Containing Block ~59px cutoff bug). */
+/* Enable native iOS `scrollsToTop` on window/document (Status Bar & Dynamic Island tap)
+   while keeping fixed edge-to-edge canvas, overlays & safe-area guard. */
 @media (max-width: 768px),
 (hover: none) and (pointer: coarse) {
   html {
     width: 100%;
-    height: var(--app-height, 100vh);
-    height: var(--app-height, 100dvh);
-    min-height: var(--app-height, 100%);
-    overflow: hidden !important;
-    overscroll-behavior: none !important;
+    min-height: var(--app-height, 100vh);
+    min-height: var(--app-height, 100dvh);
+    height: auto;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: none !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   body {
     position: relative;
     width: 100%;
-    height: var(--app-height, 100%);
     min-height: var(--app-height, 100%);
+    height: auto;
     margin: 0;
-    overflow: hidden !important;
-    overscroll-behavior: none !important;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
+    overscroll-behavior-y: none !important;
   }
 
   #weather-canvas {
-    position: absolute;
+    position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
@@ -17763,14 +17765,14 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   }
 
   .ambient-glow {
-    position: absolute;
+    position: fixed;
   }
 
   .bento-modal-overlay,
   .modal-overlay,
   .spotlight-overlay,
   .cloud-sync-modal-overlay {
-    position: absolute;
+    position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
@@ -17779,14 +17781,18 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 
   .app-layout {
     position: relative;
-    top: env(safe-area-inset-top, 0px);
+    top: 0;
     width: 100%;
-    height: calc(var(--app-height, 100%) - env(safe-area-inset-top, 0px));
-    min-height: 0;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    overscroll-behavior-y: none !important;
-    -webkit-overflow-scrolling: touch;
+    height: auto;
+    min-height: var(--app-height, 100%);
+    overflow: visible !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+  }
+
+  body.mobile-map-fullscreen-active,
+  body.sports-map-fullscreen-active {
+    overflow: hidden !important;
+    height: var(--app-height, 100%) !important;
   }
 
   body.mobile-map-fullscreen-active .app-layout,

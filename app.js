@@ -61,20 +61,36 @@ export function hydrateTab(tabId) {
 // =============================================================================
 // TAB CONTROLLER & PAGE VISIBILITY
 // =============================================================================
-export function switchTab(tabId) {
-  const isTabChanged = state.activeTab !== tabId;
-  if (state.activeTab && state.activeTab !== 'tab-map') {
-    state.previousTab = state.activeTab;
+const tabScrollPositions = {};
+const tabHorizontalScrolls = {};
+const HORIZONTAL_SCROLL_SELECTOR = '.hourly-scroll-container, .favorites-tabs-strip, .settings-quick-nav, .modal-hourly-scroller';
+
+export function switchTab(tabId, options = {}) {
+  const prevTab = state.activeTab;
+  const isTabChanged = prevTab !== tabId;
+  const appLayoutEl = document.querySelector('.app-layout');
+
+  // 1. Scroll- & Horizontal-Position des verlassenen Tabs sichern (vor display:none)
+  if (isTabChanged && prevTab && prevTab !== 'tab-map') {
+    tabScrollPositions[prevTab] = Math.max(0, window.scrollY || 0, appLayoutEl ? appLayoutEl.scrollTop : 0);
+    const prevPane = document.getElementById(prevTab);
+    if (prevPane) {
+      const hPositions = [];
+      prevPane.querySelectorAll(HORIZONTAL_SCROLL_SELECTOR).forEach((el, idx) => {
+        if (el.scrollLeft > 0) {
+          hPositions.push({ id: el.id || null, idx, left: el.scrollLeft });
+        }
+      });
+      tabHorizontalScrolls[prevTab] = hPositions;
+    }
+  }
+
+  if (prevTab && prevTab !== 'tab-map') {
+    state.previousTab = prevTab;
   }
   state.activeTab = tabId;
   document.querySelectorAll('.tab-btn, .mbn-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
-
-  if (isTabChanged) {
-    const appLayoutEl = document.querySelector('.app-layout');
-    if (appLayoutEl) appLayoutEl.scrollTop = 0;
-    if (window.scrollY > 0) window.scrollTo(0, 0);
-  }
 
   // On-Demand Virtual Hydration (Task 2a)
   hydrateTab(tabId);
@@ -83,6 +99,36 @@ export function switchTab(tabId) {
     if (state.map?.radarPlaying) stopRadarAnimation();
     stopWindCanvas();
     exitMobileMapFullscreen();
+  }
+
+  // 2. Scrollposition des Ziel-Tabs erst NACH exitMobileMapFullscreen() wiederherstellen
+  if (isTabChanged && tabId !== 'tab-map' && !options?.skipScrollRestore) {
+    const targetY = tabScrollPositions[tabId] || 0;
+    const restoreScroll = () => {
+      if (state.activeTab !== tabId) return;
+      if (appLayoutEl) appLayoutEl.scrollTop = targetY;
+      window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+      const targetPane = document.getElementById(tabId);
+      const hPositions = tabHorizontalScrolls[tabId];
+      if (targetPane && Array.isArray(hPositions) && hPositions.length > 0) {
+        const scrollers = targetPane.querySelectorAll(HORIZONTAL_SCROLL_SELECTOR);
+        hPositions.forEach((item) => {
+          const el = item.id ? document.getElementById(item.id) : scrollers[item.idx];
+          if (el) el.scrollLeft = item.left;
+        });
+      }
+    };
+    restoreScroll();
+    requestAnimationFrame(restoreScroll);
+  } else if (!isTabChanged && tabId !== 'tab-map' && !options?.skipScrollRestore && options?.fromTabTap) {
+    // Apple-natives Verhalten: Zweiter Tap auf den aktiven Tab scrollt sanft nach oben
+    tabScrollPositions[tabId] = 0;
+    if (appLayoutEl && appLayoutEl.scrollTop > 0) {
+      appLayoutEl.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if ((window.scrollY || 0) > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    }
   }
 
   if (tabId === 'tab-sports') {
@@ -142,10 +188,7 @@ export function setupTabs() {
   document.querySelectorAll('.tab-btn, .mbn-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const tabId = btn.dataset.tab;
-      if (tabId === 'tab-map' && btn.classList.contains('mbn-btn')) {
-        enterMobileMapFullscreen();
-      }
-      switchTab(tabId);
+      switchTab(tabId, { fromTabTap: true });
     });
   });
 
@@ -299,6 +342,15 @@ export async function loadLocation(loc, options = {}) {
   const validLoc = validateLocation(loc);
   const forceRefresh = Boolean(options?.forceRefresh);
   const prevLocation = state.currentLocation;
+  const isNewPlace = Boolean(
+    prevLocation &&
+    (Math.abs((prevLocation.lat || 0) - validLoc.lat) > 0.005 ||
+     Math.abs((prevLocation.lon || 0) - validLoc.lon) > 0.005)
+  );
+  if (isNewPlace) {
+    Object.keys(tabScrollPositions).forEach(k => { delete tabScrollPositions[k]; });
+    Object.keys(tabHorizontalScrolls).forEach(k => { delete tabHorizontalScrolls[k]; });
+  }
   state.currentLocation = validLoc;
   state.isOfflineMode = typeof navigator !== 'undefined' && navigator.onLine === false;
   state.offlineMeta = null;
@@ -812,7 +864,7 @@ function setupConnectionErrorOverlay() {
 window.state = state;
 window.switchTab = switchTab;
 export function openSettingsSection(sectionId = 'settings-sec-display') {
-  switchTab('tab-settings');
+  switchTab('tab-settings', { skipScrollRestore: true });
   document.querySelectorAll('.settings-jump-pill').forEach(btn => {
     btn.classList.toggle('is-active', btn.dataset.settingsTarget === sectionId);
   });
