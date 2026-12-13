@@ -77,6 +77,7 @@ export const WeatherCanvasEngine = {
     height: 0,
     vpKey: '',
     frameKey: '',
+    hasData: false,
     u: null,
     v: null,
     spd: null
@@ -103,6 +104,7 @@ export const WeatherCanvasEngine = {
           this._windGrid.u = msg.uGrid;
           this._windGrid.v = msg.vGrid;
           this._windGrid.spd = msg.spdGrid;
+          this._windGrid.hasData = true;
         }
       };
       this._worker.onerror = () => {
@@ -203,16 +205,21 @@ export const WeatherCanvasEngine = {
     return { canvas, ctx, width, height, dpr };
   },
 
-  stopAnimation() {
+  stopAnimation({ hideCanvas = false } = {}) {
     if (this.animId) {
       cancelAnimationFrame(this.animId);
       this.animId = null;
+    }
+    if (state.map && state.map._panRenderRaf) {
+      cancelAnimationFrame(state.map._panRenderRaf);
+      state.map._panRenderRaf = null;
     }
     if (state.map) state.map.windAnimFrame = null;
     const canvas = document.getElementById('wind-flow-canvas');
     if (canvas) {
       const ctx = canvas.getContext('2d');
       if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (hideCanvas) canvas.style.display = 'none';
     }
   },
 
@@ -614,35 +621,21 @@ export const WeatherCanvasEngine = {
       wg.u = new Float32Array(total);
       wg.v = new Float32Array(total);
       wg.spd = new Float32Array(total);
+      wg.hasData = false;
     }
 
     const vpKey = `${vp.centerLat.toFixed(4)}_${vp.centerLon.toFixed(4)}_${vp.zoom}_${width}x${height}`;
     const frameKey = frame ? String(frame.timestampMs || frame.minuteOffset || '') : 'live';
-    if (wg.vpKey === vpKey && wg.frameKey === frameKey && wg.width === width && wg.height === height) return;
+    if (wg.hasData && wg.vpKey === vpKey && wg.frameKey === frameKey && wg.width === width && wg.height === height) return;
 
     wg.vpKey = vpKey;
     wg.frameKey = frameKey;
     wg.width = width;
     wg.height = height;
 
-    // Sofort synchron füllen (deterministisch & instant bei Start)
-    for (let r = 0; r < rows; r++) {
-      const py = (r / (rows - 1)) * height;
-      const rowOff = r * cols;
-      for (let c = 0; c < cols; c++) {
-        const px = (c / (cols - 1)) * width;
-        const { lat, lon } = viewportPxToLatLon(vp, px, py);
-        const vec = this.interpolateWindVector(lat, lon, stations);
-        const idx = rowOff + c;
-        wg.u[idx] = vec.u;
-        wg.v[idx] = vec.v;
-        wg.spd[idx] = vec.speed;
-      }
-    }
-
-    // Optionaler Worker-Abgleich im Hintergrund
     const worker = this._initWorker();
-    if (worker) {
+    if (worker && wg.hasData) {
+      // Laufendes Feld im Hintergrund-Worker neu berechnen (keine doppelte Synchronberechnung!)
       const compactStations = new Array(stations.length);
       for (let i = 0; i < stations.length; i++) {
         const s = stations[i];
@@ -661,7 +654,24 @@ export const WeatherCanvasEngine = {
         viewport: { centerLat: vp.centerLat, centerLon: vp.centerLon, zoom: vp.zoom, width, height },
         stations: compactStations
       });
+      return;
     }
+
+    // Initiales Seed oder Worker-Fallback synchron berechnen
+    for (let r = 0; r < rows; r++) {
+      const py = (r / (rows - 1)) * height;
+      const rowOff = r * cols;
+      for (let c = 0; c < cols; c++) {
+        const px = (c / (cols - 1)) * width;
+        const { lat, lon } = viewportPxToLatLon(vp, px, py);
+        const vec = this.interpolateWindVector(lat, lon, stations);
+        const idx = rowOff + c;
+        wg.u[idx] = vec.u;
+        wg.v[idx] = vec.v;
+        wg.spd[idx] = vec.speed;
+      }
+    }
+    wg.hasData = true;
   },
 
   _sampleWindGrid(px, py, width, height) {

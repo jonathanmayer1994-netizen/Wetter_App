@@ -1,21 +1,12 @@
-import http.server
-import socketserver
-import threading
-import time
 import os
 import sys
+import tempfile
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_startup_telemetry_tests():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server_thread.start()
+    httpd, port = start_test_http_server()
     
     print(f"🚀 Telemetry & Startup Test Server running on http://127.0.0.1:{port}")
     
@@ -40,13 +31,15 @@ def run_startup_telemetry_tests():
         }
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(**device, service_workers="block")
+        install_weather_mocks(context)
         page = context.new_page()
         
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         
         print("\n--- TEST: Critical Head Elements & FOUC Prevention ---")
-        page.goto(f"http://127.0.0.1:{port}/index.html")
+        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#hero-location-name", timeout=10000)
         
         report("Initial page loaded with zero JS errors", len(page_errors) == 0, str(page_errors))
@@ -94,20 +87,21 @@ def run_startup_telemetry_tests():
         report("GPS button is a pure icon symbol (SVG present, no text label)", search_ui["hasSvg"] and not search_ui["hasText"])
         report("Command K badge (⌘K) is cleanly removed from search bar", not search_ui["hasCmdK"])
 
+        out_dir = tempfile.gettempdir()
         # Capture Screenshot of Redesigned Top Bar & Search Bar
-        artifact_path = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_redesigned_top_bar.png"
+        artifact_path = os.path.join(out_dir, "verified_redesigned_top_bar.png")
         page.screenshot(path=artifact_path, clip={"x": 0, "y": 0, "width": 393, "height": 260})
         report(f"Saved verified screenshot of redesigned top bar to {artifact_path}", os.path.exists(artifact_path))
 
-        # Test 5: Network Telemetry Pill exists in Notification Settings
+        # Test 5: Network Telemetry Pill exists in Settings System Section
         ntp_in_settings = page.evaluate("""() => {
-            const notifSettings = document.querySelector('#notif-view-settings');
+            const settingsTab = document.querySelector('#tab-settings');
             const pill = document.getElementById('network-telemetry-pill');
             const dot = document.getElementById('ntp-dot');
             const txt = document.getElementById('ntp-text');
-            return !!notifSettings && notifSettings.contains(pill) && !!dot && !!txt && txt.innerText.length > 0;
+            return !!settingsTab && settingsTab.contains(pill) && !!dot && !!txt && txt.innerText.length > 0;
         }""")
-        report("Network Telemetry Pill is embedded subtly in notification settings", ntp_in_settings)
+        report("Network Telemetry Pill is embedded subtly in settings", ntp_in_settings)
         
         # Test 6: Weather & Telemetry modules loaded in window context
         telemetry_ok = page.evaluate("""() => {
@@ -115,11 +109,8 @@ def run_startup_telemetry_tests():
         }""")
         report("Weather & Telemetry modules loaded in window context", telemetry_ok)
         
-        # Test 7: Open Notification Settings & Click Telemetry Pill opens Diagnostics Modal
-        page.wait_for_function("() => typeof window.openNotificationModal === 'function'", timeout=10000)
-        page.evaluate("() => window.openNotificationModal()")
-        page.wait_for_selector("#notif-modal-overlay", timeout=5000)
-        page.click("#notif-tab-settings-btn")
+        # Test 7: Open Settings & Click Telemetry Pill opens Diagnostics Modal
+        page.evaluate("() => window.switchTab('tab-settings')")
         page.wait_for_timeout(300)
         
         page.click("#network-telemetry-pill")
@@ -139,13 +130,13 @@ def run_startup_telemetry_tests():
         report("Modal contains diagnostics title, refresh button & close button", 
                "Netzwerk" in diag_content["title"] and diag_content["hasRefresh"] and diag_content["hasClose"])
         
-        # Test 9: Close Diagnostics Modal & Notification Modal
+        # Test 9: Close Diagnostics Modal
         page.click("#telemetry-diag-modal .tdm-close")
         page.wait_for_timeout(400)
         modal_closed = not page.is_visible("#telemetry-diag-modal.is-open")
         report("Modal closes cleanly when close button is clicked", modal_closed)
-        page.click("#notif-modal-close")
-        page.wait_for_timeout(400)
+        page.evaluate("() => window.switchTab('tab-overview')")
+        page.wait_for_timeout(200)
         
         # Test 9: Zero-Prompt GPS: Check localStorage key persistence
         gps_persistence_ok = page.evaluate("""() => {
@@ -210,7 +201,7 @@ def run_startup_telemetry_tests():
         page_off.wait_for_selector("#connection-error-overlay", state="visible", timeout=12000)
         ceo_title = page_off.inner_text("#ceo-title")
         ceo_overflow = page_off.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
-        page_off.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_iphone_offline_overlay.png")
+        page_off.screenshot(path=os.path.join(out_dir, "verified_iphone_offline_overlay.png"))
         ctx_off.close()
         report(
             "In-App offline connection overlay renders cleanly on iPhone 375px",
@@ -227,7 +218,7 @@ def run_startup_telemetry_tests():
         page_sw.wait_for_timeout(150)
         sw_title = page_sw.inner_text("h1")
         sw_overflow = page_sw.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
-        page_sw.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_iphone_sw_offline_page.png")
+        page_sw.screenshot(path=os.path.join(out_dir, "verified_iphone_sw_offline_page.png"))
         ctx_sw.close()
         report(
             "Service Worker offline fallback page renders cleanly on iPhone 375px",

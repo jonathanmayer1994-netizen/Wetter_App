@@ -198,8 +198,12 @@ export const RainViewerRadarStore = {
     const key = this.getKey(rvPath, z, wx, y);
     const existing = this.tiles.get(key);
     if (existing) {
-      this._touchLru(key, existing);
-      return existing;
+      if (existing.status === 'error' && existing.errorAt && (Date.now() - existing.errorAt) >= 20000) {
+        this.tiles.delete(key);
+      } else {
+        this._touchLru(key, existing);
+        return existing;
+      }
     }
 
     if (this.tiles.size >= this.MAX_CACHE) {
@@ -222,6 +226,7 @@ export const RainViewerRadarStore = {
         entry.hasData = decoded.hasData;
       } catch (_) {
         entry.status = 'error';
+        entry.errorAt = Date.now();
       }
       if (entry.status === 'ready') {
         this.scheduleCanvasRerender();
@@ -229,6 +234,7 @@ export const RainViewerRadarStore = {
     };
     img.onerror = () => {
       entry.status = 'error';
+      entry.errorAt = Date.now();
       this._consecutiveErrors++;
       if (this._consecutiveErrors >= 6) {
         const backoffMs = Math.min(60000, 3000 * Math.pow(2, Math.min(4, this._consecutiveErrors - 6)));
@@ -254,7 +260,9 @@ export const RainViewerRadarStore = {
     const nw = this.latLonToNormXY(latMax, lonMin);
     const se = this.latLonToNormXY(latMin, lonMax);
     const x0 = Math.floor(nw.nx * n);
-    const x1 = Math.floor(se.nx * n);
+    let x1 = Math.floor(se.nx * n);
+    if (x1 < x0) x1 += n;
+    if ((x1 - x0 + 1) > n) x1 = x0 + n - 1;
     const y0 = Math.max(0, Math.floor(nw.ny * n));
     const y1 = Math.min(n - 1, Math.floor(se.ny * n));
 
@@ -277,7 +285,9 @@ export const RainViewerRadarStore = {
     if (!rvPath) return null;
     const n = 1 << rvZoom;
     const x0 = Math.floor(nxMin * n) - 1;
-    const x1 = Math.floor(nxMax * n) + 1;
+    let x1 = Math.floor(nxMax * n) + 1;
+    if (x1 < x0) x1 += n;
+    if ((x1 - x0 + 1) > n) x1 = x0 + n - 1;
     const y0 = Math.max(0, Math.floor(nyMin * n) - 1);
     const y1 = Math.min(n - 1, Math.floor(nyMax * n) + 1);
 
@@ -591,9 +601,13 @@ export const ViewportDemStore = {
     const key = `${z}|${wx}|${ty}`;
     const existing = this.terrariumTiles.get(key);
     if (existing) {
-      this.terrariumTiles.delete(key);
-      this.terrariumTiles.set(key, existing);
-      return existing;
+      if (existing.status === 'error' && existing.errorAt && (Date.now() - existing.errorAt) >= 30000) {
+        this.terrariumTiles.delete(key);
+      } else {
+        this.terrariumTiles.delete(key);
+        this.terrariumTiles.set(key, existing);
+        return existing;
+      }
     }
 
     if (this.terrariumTiles.size >= this.TERRARIUM_MAX_TILES) {
@@ -632,10 +646,12 @@ export const ViewportDemStore = {
         }, 120);
       } catch (_) {
         entry.status = 'error';
+        entry.errorAt = Date.now();
       }
     };
     img.onerror = () => {
       entry.status = 'error';
+      entry.errorAt = Date.now();
     };
     img.src = `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${wx}/${ty}.png`;
     return entry;
@@ -650,7 +666,9 @@ export const ViewportDemStore = {
     const nwY = latToNormY(bounds.getNorth());
     const seY = latToNormY(bounds.getSouth());
     const x0 = Math.floor(nwX * n);
-    const x1 = Math.floor(seX * n);
+    let x1 = Math.floor(seX * n);
+    if (x1 < x0) x1 += n;
+    if ((x1 - x0 + 1) > n) x1 = x0 + n - 1;
     const y0 = Math.max(0, Math.floor(nwY * n));
     const y1 = Math.min(n - 1, Math.floor(seY * n));
 
@@ -720,7 +738,8 @@ export const ViewportDemStore = {
     const rawS = bounds.getSouth();
     const rawN = bounds.getNorth();
     const rawW = bounds.getWest();
-    const rawE = bounds.getEast();
+    let rawE = bounds.getEast();
+    if (Number.isFinite(rawW) && Number.isFinite(rawE) && rawE < rawW) rawE += 360;
     if (!Number.isFinite(rawS) || !Number.isFinite(rawN) || (rawN - rawS) < 0.05 || (rawE - rawW) < 0.05) {
       return;
     }
@@ -752,7 +771,8 @@ export const ViewportDemStore = {
       for (let r = 0; r < N; r++) {
         const lat = b.south + (r / (N - 1)) * (b.north - b.south);
         for (let c = 0; c < N; c++) {
-          const lon = b.west + (c / (N - 1)) * (b.east - b.west);
+          const lonRaw = b.west + (c / (N - 1)) * (b.east - b.west);
+          const lon = ((((lonRaw + 180) % 360) + 360) % 360) - 180;
           lats.push(lat.toFixed(4));
           lons.push(lon.toFixed(4));
         }
@@ -766,7 +786,7 @@ export const ViewportDemStore = {
         const url = `https://api.open-meteo.com/v1/elevation?latitude=${subLats}&longitude=${subLons}`;
         const res = await fetch(url);
         if (res.status === 429) {
-          this.__cooldownUntil = tripCircuitBreakerFromResponse('https://api.open-meteo.com', res, this.COOLDOWN_MS, 'DEM 429');
+          this._cooldownUntil = tripCircuitBreakerFromResponse('https://api.open-meteo.com/v1/elevation', res, this.COOLDOWN_MS, 'DEM 429');
           throw new Error('HTTP 429');
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1019,7 +1039,8 @@ export const ViewportForecastGridStore = {
     const rawS = bounds.getSouth();
     const rawN = bounds.getNorth();
     const rawW = bounds.getWest();
-    const rawE = bounds.getEast();
+    let rawE = bounds.getEast();
+    if (Number.isFinite(rawW) && Number.isFinite(rawE) && rawE < rawW) rawE += 360;
     if (!Number.isFinite(rawS) || !Number.isFinite(rawN) || (rawN - rawS) < 0.05 || (rawE - rawW) < 0.05) {
       return;
     }
@@ -1055,7 +1076,8 @@ export const ViewportForecastGridStore = {
       for (let r = 0; r < N; r++) {
         const lat = b.south + (r / (N - 1)) * (b.north - b.south);
         for (let c = 0; c < N; c++) {
-          const lon = b.west + (c / (N - 1)) * (b.east - b.west);
+          const lonRaw = b.west + (c / (N - 1)) * (b.east - b.west);
+          const lon = ((((lonRaw + 180) % 360) + 360) % 360) - 180;
           lats.push(lat.toFixed(3));
           lons.push(lon.toFixed(3));
         }
@@ -1064,11 +1086,11 @@ export const ViewportForecastGridStore = {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation,snowfall,temperature_2m,relative_humidity_2m,freezing_level_height,cloud_cover_low,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,cape&forecast_days=3&timezone=GMT`;
       const res = await fetch(url);
       if (res.status === 429) {
-        this.__cooldownUntil = tripCircuitBreakerFromResponse('https://api.open-meteo.com', res, this.COOLDOWN_MS, 'ForecastGrid 429');
+        this._cooldownUntil = tripCircuitBreakerFromResponse('https://api.open-meteo.com', res, this.COOLDOWN_MS, 'ForecastGrid 429');
         return;
       }
       if (!res.ok) {
-        this.__cooldownUntil = Date.now() + 30 * 1000;
+        this._cooldownUntil = Date.now() + 30 * 1000;
         return;
       }
       recordExternalNetworkCall(url, 25);
@@ -1313,14 +1335,14 @@ export const PollenGridStore = {
           lons.push(lon.toFixed(2));
         }
       }
-      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&forecast_days=3`;
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&timezone=GMT&forecast_days=3`;
       const res = await fetch(url);
       if (!res.ok) return;
       const json = await res.json();
       const arr = Array.isArray(json) ? json : [json];
       if (!arr.length || !arr[0]?.hourly?.time) return;
 
-      const timeMs = arr[0].hourly.time.map(t => new Date(t).getTime());
+      const timeMs = arr[0].hourly.time.map(t => Date.parse(String(t).endsWith('Z') ? t : `${t.length === 16 ? `${t}:00` : t}Z`));
       const points = arr.map((item, idx) => ({
         lat: Number(lats[idx]),
         lon: Number(lons[idx]),

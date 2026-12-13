@@ -719,42 +719,7 @@ body[data-bg-theme="obsidian"] {
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.search-input-box:focus-within {
-  background: rgba(15, 23, 42, 0.96);
-  border-color: rgba(56, 189, 248, 0.75);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25), 0 8px 24px rgba(0, 0, 0, 0.5);
-}
-
-.search-icon {
-  font-size: 15px;
-  opacity: 0.65;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.search-input-box input {
-  flex: 1 1 0;
-  min-width: 0;
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: #ffffff;
-  font-family: var(--font-main, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  font-size: 15px;
-  font-weight: 500;
-  padding: 0;
-  margin: 0;
-  outline: none;
-  letter-spacing: -0.15px;
-}
-
-.search-input-box input::placeholder {
-  color: rgba(255, 255, 255, 0.5);
-  font-weight: 450;
-  text-overflow: ellipsis;
-}
+/* Deduplicated in favor of later canonical search-input-box rules */
 
 /* Reines GPS-Symbol (Navigation Location Arrow) */
 .search-inline-gps-btn {
@@ -1436,12 +1401,12 @@ body[data-bg-theme="obsidian"] {
   transition: opacity 0.25s ease, border-color 0.25s ease, background 0.25s ease, border-radius 0.25s ease;
 }
 
-.expert-accordion-shell:hover,
-.expert-accordion-shell.is-expanded {
+.expert-accordion-shell:hover {
   opacity: 1;
 }
 
 .expert-accordion-shell.is-expanded {
+  opacity: 1;
   border-radius: 20px;
   border-color: rgba(56, 189, 248, 0.22);
   background: rgba(15, 23, 42, 0.42);
@@ -2523,55 +2488,6 @@ body[data-bg-theme="obsidian"] {
 .day-precip-bar.is-scrubbed {
   filter: brightness(1.4) drop-shadow(0 0 5px #38bdf8);
   fill-opacity: 1 !important;
-}
-
-.inline-parts-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.inline-part-card {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 9px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  transition: transform 0.15s ease;
-}
-
-.inline-part-card:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.ipc-name {
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-secondary);
-}
-
-.ipc-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.ipc-temp {
-  font-size: 15px;
-  font-weight: 800;
-  color: #ffffff;
-  font-family: var(--font-mono);
-}
-
-.ipc-rain {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ios-cyan);
 }
 
 /* Expanded Sun Section */
@@ -4554,6 +4470,97 @@ body.is-scrolling .radar-floating-controls {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Push Location Mode & Auto-GPS Card */
+.notif-loc-mode-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.notif-loc-mode-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  padding: 9px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.notif-loc-mode-btn.is-selected {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.notif-loc-status-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.notif-loc-status-info {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.notif-loc-current-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.notif-loc-current-meta {
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.68);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.notif-loc-status-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notif-loc-btn {
+  font-size: 0.76rem;
+  padding: 7px 11px;
+}
+
+.notif-shortcut-accordion {
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.3);
+  padding: 8px 12px;
+}
+
+.notif-shortcut-accordion[open] {
+  padding: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border-style: solid;
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+.notif-shortcut-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.82);
 }
 
 /* Unsaved Changes Indicator on Save Button */
@@ -7161,13 +7168,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 }
 
-/* Tier Cell 1: Identity & Elevation */
-.tier-cell-identity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .tier-icon-box {
   font-size: 24px;
   width: 38px;
@@ -7179,19 +7179,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
-}
-
-.tier-identity-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.tier-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .tier-name {
@@ -7213,18 +7200,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   white-space: nowrap;
 }
 
-.tier-meta-sub {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tier-pressure-chip {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
 .tier-zone-pill {
   font-size: 10px;
   font-weight: 600;
@@ -7244,76 +7219,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   border: 1px solid rgba(100, 210, 255, 0.25);
 }
 
-/* Tier Cell 2: Temperature & Windchill */
-.tier-cell-temp {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: rgba(0, 0, 0, 0.24);
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.tier-main-temp {
-  display: flex;
-  flex-direction: column;
-  line-height: 1;
-}
-
-.tier-main-temp .t-val {
-  font-size: 19px;
-  font-weight: 800;
-  font-family: var(--font-mono);
-}
-
-.tier-main-temp .t-sublabel {
-  font-size: 9px;
-  color: var(--text-tertiary);
-  margin-top: 3px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.tier-felt-block {
-  display: flex;
-  flex-direction: column;
-  padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-  line-height: 1.1;
-}
-
-.tier-felt-block .tf-label {
-  font-size: 9px;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.tier-felt-block .tf-val {
-  font-size: 14px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-  margin-top: 1px;
-}
-
-/* Tier Cell 3: Wind & Peak Gusts */
-.tier-cell-wind {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  background: rgba(0, 0, 0, 0.24);
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.tier-wind-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .tw-icon {
   font-size: 13px;
 }
@@ -7328,27 +7233,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   font-size: 10px;
   font-weight: 500;
   color: var(--text-secondary);
-}
-
-.tw-gusts {
-  font-size: 10px;
-  color: var(--text-secondary);
-}
-
-.tw-gusts strong {
-  color: #ffffff;
-}
-
-/* Tier Cell 4: Precipitation & Freezing Level Offset */
-.tier-cell-precip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: rgba(0, 0, 0, 0.24);
-  padding: 6px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .tier-precip-pill {
@@ -7498,14 +7382,9 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .ar-val {
-  font-size: 16px;
-  font-weight: 800;
-  margin-top: 4px;
-}
-
-.ar-val {
   font-size: 20px;
   font-weight: 800;
+  margin-top: 4px;
 }
 
 .ar-sub {
@@ -8579,11 +8458,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: #0369a1;
 }
 
-/* Redundant Right Dock Cleanly Removed */
-.map-floating-zoom-dock {
-  display: none !important;
-}
-
 .map-legend-card {
   position: absolute;
   top: 92px;
@@ -8760,13 +8634,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(96, 165, 250, 0.8);
   color: #bfdbfe;
-}
-
-/* =============================================================================
- * FLOATING MAP ZOOM & ACTION CONTROLS DOCK (REMOVED — PINCH-TO-ZOOM / CLEAN)
- * ============================================================================= */
-.map-floating-zoom-dock {
-  display: none !important;
 }
 
 .map-zoom-action-btn {
@@ -9728,8 +9595,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   color: var(--ios-cyan, #38bdf8);
 }
 
-.ms-speed-btn.speed-1-5x,
-.ms-speed-btn.speed-1_5x {
+.ms-speed-btn.speed-1-5x {
   color: #fbbf24;
   text-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
 }
@@ -10366,155 +10232,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 14px;
-}
-
-/* MINIMALISTISCHE CLOUD-SYNC STATUSZEILE (Apple-Grade) */
-.cloud-sync-status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
-  padding: 8px 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.cssb-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cssb-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #64748b;
-  display: inline-block;
-  transition: background 0.3s ease;
-}
-
-.cssb-dot.active {
-  background: #30d158;
-  box-shadow: 0 0 8px rgba(48, 209, 88, 0.6);
-}
-
-.cssb-text {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.cssb-config-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  padding: 4px 6px;
-  font-size: 14px;
-  border-radius: 6px;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cssb-config-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* CLOUD-SYNC MODAL */
-.cloud-sync-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100005;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  animation: fadeIn 0.2s ease;
-}
-
-.cloud-sync-modal-card {
-  width: 100%;
-  max-width: 520px;
-  background: rgba(15, 23, 42, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 20px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
-}
-
-.cs-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.cs-modal-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.cs-modal-close {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-secondary);
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  font-size: 13px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cs-modal-desc {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.45;
-  margin: 0;
-}
-
-.cs-modal-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cs-modal-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
-.cs-modal-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-.cs-modal-footer {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-family: var(--font-mono);
 }
 
 /* PULL-DOWN-TO-REFRESH COMPONENT (IN-FLOW APPLE LIQUID GLASS PILL) */
@@ -12170,15 +11887,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     padding: 12px 10px;
   }
 
-  .inline-parts-row {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
-
-  .inline-part-card {
-    padding: 7px 6px;
-  }
-
   .inline-stats-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 5px;
@@ -12272,7 +11980,14 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   body.mobile-map-fullscreen-active .app-header,
   body.mobile-map-fullscreen-active .main-tab-bar,
   body.mobile-map-fullscreen-active #hero-hazard-alert,
-  body.mobile-map-fullscreen-active .spotlight-banner {
+  body.mobile-map-fullscreen-active .spotlight-banner,
+  body.modal-open .mobile-bottom-nav,
+  body:has(.modal-overlay.active) .mobile-bottom-nav,
+  body:has(.modal-overlay[style*="display: flex"]) .mobile-bottom-nav,
+  body:has(.modal-overlay[style*="display: block"]) .mobile-bottom-nav,
+  body:has(.notif-modal-overlay[style*="display: flex"]) .mobile-bottom-nav,
+  body:has(.telemetry-diag-modal[style*="display: flex"]) .mobile-bottom-nav,
+  body:has(#skitour-emergency-modal[style*="display: flex"]) .mobile-bottom-nav {
     display: none !important;
     opacity: 0 !important;
     pointer-events: none !important;
@@ -12773,11 +12488,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     padding-bottom: 0;
   }
 
-  /* 3. Floating Zoom Dock cleanly removed */
-  .map-floating-zoom-dock {
-    display: none !important;
-  }
-
   /* Dynamische Positionierung der Point-Weather-Card bei eingeklapptem Player */
   #fullscreen-map-wrapper:has(#radar-floating-controls.is-collapsed) .map-point-weather-card,
   body.mobile-map-fullscreen-active:has(#radar-floating-controls.is-collapsed) .map-point-weather-card {
@@ -12841,6 +12551,16 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 16px !important;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6) !important;
+  }
+
+  /* Eingeklappter Radar-Player auf Mobile: Schlanke zentrierte Pill (nach Basis-Regel, inkl. ID-Spezifität) */
+  .modern-radar-player.is-collapsed,
+  #radar-floating-controls.is-collapsed {
+    padding: 6px 14px !important;
+    border-radius: 999px !important;
+    max-width: 340px !important;
+    margin: 0 auto !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
   }
 
   .radar-time-banner {
@@ -15817,8 +15537,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     border-radius: 16px !important;
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 23, 42, 0.7) 100%), rgba(12, 19, 36, 0.75) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
     overflow: hidden !important;
     transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease !important;
@@ -17769,8 +17487,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 
   .bento-modal-overlay,
   .modal-overlay,
-  .spotlight-overlay,
-  .cloud-sync-modal-overlay {
+  .spotlight-overlay {
     position: fixed;
     top: 0;
     right: 0;
@@ -17831,23 +17548,12 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     box-sizing: border-box;
     border-radius: 36px;
 
-    /* Apple Vision / iOS 18 Liquid Glass Shader */
-    background: linear-gradient(135deg,
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(255, 255, 255, 0.05) 45%,
-        rgba(15, 23, 42, 0.45) 100%), rgba(12, 19, 36, 0.65);
-    backdrop-filter: blur(12px) saturate(115%);
-    -webkit-backdrop-filter: blur(12px) saturate(115%);
+    background: rgba(12, 19, 36, 0.82);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
 
-    /* 3D Glass Surface & Specular Rim Light */
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.45);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-
-    /* Streamlined GPU-Optimized Shadows & Hardware Compositing */
-    box-shadow:
-      0 14px 36px -4px rgba(0, 0, 0, 0.60),
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     transform: translateZ(0);
     transition: backdrop-filter 0.18s ease, -webkit-backdrop-filter 0.18s ease, background 0.18s ease;
 
@@ -17866,19 +17572,6 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     background: rgba(12, 19, 36, 0.95) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
     transition: none !important;
-  }
-
-  /* Specular sheen across top edge of curved liquid glass */
-  .mobile-bottom-nav::before {
-    content: '';
-    position: absolute;
-    top: 1px;
-    left: 15%;
-    right: 15%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
-    pointer-events: none;
-    border-radius: 50%;
   }
 
   .mbn-btn {
@@ -17927,11 +17620,11 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   /* Active Capsule inside Liquid Glass Dock */
   .mbn-btn.active {
     color: #ffffff;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.04) 100%);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.35),
       inset 0 0 12px rgba(0, 229, 255, 0.12),
-      0 2px 8px rgba(0, 0, 0, 0.25);
+      0 2px 8px rgba(0, 0, 0, 0.22);
   }
 
   .mbn-btn.active .mbn-icon {
@@ -20323,7 +20016,7 @@ body.glass-eco .beacon-wave {
 .connection-error-overlay {
   position: fixed;
   inset: 0;
-  z-index: 12000;
+  z-index: 100001;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -20966,13 +20659,6 @@ body.glass-eco .beacon-wave {
 
 .settings-hidden-sync {
   margin-top: 6px;
-}
-
-.cloud-sync-inline-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
 }
 
 .settings-notif-header-right {
@@ -21692,6 +21378,7 @@ body.glass-eco .beacon-wave {
   #settings-sec-favorites { order: 3; }
   #settings-sec-notifications { order: 4; }
   #settings-sec-system { order: 5; }
+  #settings-sec-offline { order: 6; }
 }
 
 @media (min-width: 1024px) {

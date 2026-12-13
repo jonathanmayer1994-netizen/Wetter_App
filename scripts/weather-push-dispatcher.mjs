@@ -17,9 +17,9 @@ import { buildDailyReport, WMO_DESCRIPTIONS } from '../core/dailyReportEngine.js
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots, recommendStormBoostCron } from '../core/nowcastEngine.js';
 import { analyzePollenSeries, normalizePollenProfile } from '../core/pollenEngine.js';
 
-// Standard VAPID Fallback Keys
+// VAPID Keys (Private Key darf niemals im Klartext im Code liegen — aus CI/Environment beziehen)
 const DEFAULT_VAPID_PUBLIC_KEY = 'BFXeGAET8G6YxsiL0HvXELcaDIoZyeIgPYokZuqpueq3NFJs8xG7KsyvViif44MAxMkBI_OQ93OXewHGRhMSOmI';
-const DEFAULT_VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '16Ovl5NMFksNazSkQceNN5LVKUigugt_J3ZSA37fXXA';
+const DEFAULT_VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:push@best-weather.app';
 const STATE_FILE_PATH = path.resolve('.dispatcher-state.json');
 
@@ -259,6 +259,7 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       stormBoostAlert: Boolean(rules.stormBoostAlert ?? false),
       pollenAlert: Boolean(rules.pollenAlert ?? false),
       pollenThreshold: Math.max(1, Math.min(4, Number(rules.pollenThreshold) || 2)),
+      locationMode: rules.locationMode === 'fixed' ? 'fixed' : 'gps',
       quietHoursStart: rules.quietHoursStart !== undefined ? Number(rules.quietHoursStart) : 22,
       quietHoursEnd: rules.quietHoursEnd !== undefined ? Number(rules.quietHoursEnd) : 6,
       bypassQuietHoursOnSevere: rules.bypassQuietHoursOnSevere !== false
@@ -268,7 +269,9 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
       lat: Number.isFinite(Number(loc.lat)) ? Number(loc.lat) : 47.7267,
       lon: Number.isFinite(Number(loc.lon)) ? Number(loc.lon) : 10.3168,
       elevation: Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674,
-      timezone: loc.timezone || 'Europe/Berlin'
+      timezone: loc.timezone || 'Europe/Berlin',
+      source: loc.source || 'app',
+      updatedAt: loc.updatedAt || null
     },
     pollenProfile: normalizePollenProfile(parsed.pollenProfile),
     vapidPublicKey: parsed.vapidPublicKey || DEFAULT_VAPID_PUBLIC_KEY,
@@ -276,13 +279,77 @@ function normalizeDeviceConfig(parsed, fallbackId, sourceKey) {
   };
 }
 
+export const DEVICE_LOC_PREFIX = 'WEATHER_PUSH_LOC_';
+
+/**
+ * Normalisiert Timestamp-Werte (Epoch ms oder ISO-String) in ms
+ */
+function parseTimeMs(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim()) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 1e11) return num;
+    const ms = Date.parse(val);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return 0;
+}
+
+/**
+ * Löst Ortsnamen via Reverse-Geocoding auf (nur wenn Shortcut nur Lat/Lon sendet)
+ */
+async function reverseGeocodePlace(lat, lon) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${Number(lat).toFixed(3)}&longitude=${Number(lon).toFixed(3)}&localityLanguage=de`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const place = data && (data.locality || data.city || data.principalSubdivision);
+    return place ? `Mein Standort (${place})` : null;
+  } catch {
+    clearTimeout(timeout);
+    return null;
+  }
+}
+
 /**
  * Lädt alle individuellen Geräte-Konfigurationen aus allen WEATHER_PUSH_DEV_* CI-Variablen.
+ * Berücksichtigt begleitende WEATHER_PUSH_LOC_<HEX> Standort-Overrides (z. B. iPhone Kurzbefehle).
  * Rückwärtskompatibel mit Legacy $WEATHER_PUSH_CONFIG und lokaler Testdatei config/push-config.json.
  */
 export function loadDeviceConfigs(env = process.env, options = {}) {
   const devicesById = new Map();
   const seenEndpoints = new Set();
+
+  // Optional: begleitende WEATHER_PUSH_LOC_<UUID_HEX> Standort-Overrides einsammeln
+  const locOverridesByHex = new Map();
+  for (const key of Object.keys(env)) {
+    if (!key.startsWith(DEVICE_LOC_PREFIX) || !env[key]) continue;
+    try {
+      const parsedLoc = JSON.parse(env[key]);
+      const lat = Number(parsedLoc?.lat);
+      const lon = Number(parsedLoc?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const hex = key.slice(DEVICE_LOC_PREFIX.length).replace(/[^0-9a-f]/gi, '').toUpperCase();
+      if (hex) {
+        locOverridesByHex.set(hex, {
+          lat,
+          lon,
+          name: typeof parsedLoc.name === 'string' && parsedLoc.name.trim() ? parsedLoc.name.trim() : null,
+          elevation: Number.isFinite(Number(parsedLoc.elevation)) ? Number(parsedLoc.elevation) : null,
+          timezone: typeof parsedLoc.timezone === 'string' && parsedLoc.timezone.trim() ? parsedLoc.timezone.trim() : null,
+          updatedAt: parsedLoc.updatedAt || null
+        });
+      }
+    } catch (err) {
+      console.warn(`⚠️ Ungültiges JSON in Standort-Variable $${key} übersprungen:`, err.message);
+    }
+  }
 
   // 1. Primär (Option 1): Alle individuellen WEATHER_PUSH_DEV_<UUID_HEX> Projektvariablen
   const devKeys = Object.keys(env)
@@ -361,7 +428,15 @@ export function loadDeviceConfigs(env = process.env, options = {}) {
     }
   }
 
-  return Array.from(devicesById.values());
+  const result = Array.from(devicesById.values());
+  for (const dev of result) {
+    const devHex = String(dev.deviceId || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+    const locOverride = locOverridesByHex.get(devHex);
+    if (locOverride && dev.rules?.locationMode !== 'fixed') {
+      dev._shortcutLocOverride = locOverride;
+    }
+  }
+  return result;
 }
 
 /**
@@ -516,7 +591,14 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   const current = weather.current || {};
   const hourly = weather.hourly || {};
   const daily = weather.daily || {};
-  const currentHour = timeInfo.hour;
+  const currentHour = (() => {
+    const hPrefix = `${timeInfo.dateString}T${String(timeInfo.hour).padStart(2, '0')}`;
+    if (Array.isArray(hourly.time)) {
+      const matched = hourly.time.findIndex(t => String(t).startsWith(hPrefix));
+      if (matched >= 0) return matched;
+    }
+    return timeInfo.hour;
+  })();
 
   // 1. REGEL: Täglicher Bericht (Morgen-Briefing)
   if (rules.briefingAlert) {
@@ -534,7 +616,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   // 2. REGEL: Multi-Parameter Hagel- & Blitz-Score (bevorzugt vor generischem Unwetter-Alert -> keine Doppel-Pushs)
   let hasHailAlert = false;
   if (rules.hailAlert) {
-    const m15Slots = buildMinutely15Slots(weather.minutely_15, nowMs, 120);
+    const m15Slots = buildMinutely15Slots(weather.minutely_15, nowMs, 120, weather.utc_offset_seconds);
     const m15MaxRain = m15Slots.length ? Math.max(0, ...m15Slots.map(s => s.mmH)) : 0;
     const m15Codes = m15Slots.map(s => s.weatherCode || 0);
     const firstConvSlot = m15Slots.find(s => s.weatherCode >= 95 || s.mmH >= 8);
@@ -648,7 +730,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
 
   // 5. REGEL: Regen-Nowcast-Push (15-Min.-Auflösung relativ zur Echtzeit nowMs)
   if (rules.nowcastRainAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
-    let slots = buildMinutely15Slots(weather.minutely_15, nowMs, 90);
+    let slots = buildMinutely15Slots(weather.minutely_15, nowMs, 90, weather.utc_offset_seconds);
     let threshold = 0.35;
     if (slots.length < 2) {
       slots = [
@@ -717,6 +799,10 @@ async function dispatchPushNotification(subscription, payload, vapidKeys) {
     return { ok: true, mocked: true };
   }
 
+  if (!vapidKeys?.privateKey) {
+    throw new Error('VAPID_PRIVATE_KEY fehlt in Environment/CI-Variablen — echter Push-Versand abgebrochen.');
+  }
+
   webpush.setVapidDetails(
     VAPID_SUBJECT,
     vapidKeys.publicKey,
@@ -747,12 +833,16 @@ async function dispatchPushNotification(subscription, payload, vapidKeys) {
 export async function processAllDevices(devices, globalState, deps = {}) {
   const weatherFetcher = deps.fetchWeatherData || fetchWeatherData;
   const pushSender = deps.dispatchPushNotification || dispatchPushNotification;
+  const geocodePlace = deps.reverseGeocodePlace || reverseGeocodePlace;
   const now = deps.now instanceof Date ? deps.now : new Date();
   const nowMs = now.getTime();
 
   const weatherCache = new Map();
+  const pollenCache = new Map();
+  const sentEndpointTags = new Set();
+  const orderedDevices = [...devices].sort((a, b) => parseTimeMs(b.updatedAt) - parseTimeMs(a.updatedAt));
   const summary = {
-    totalDevices: devices.length,
+    totalDevices: orderedDevices.length,
     evaluatedDevices: 0,
     alertsTriggered: 0,
     pushesSent: 0,
@@ -763,7 +853,7 @@ export async function processAllDevices(devices, globalState, deps = {}) {
     weatherFetches: 0
   };
 
-  for (const device of devices) {
+  for (const device of orderedDevices) {
     const idTag = shortDeviceId(device.deviceId);
     const devState = getOrInitDeviceState(globalState, device.deviceId, device.updatedAt, nowMs);
 
@@ -779,10 +869,35 @@ export async function processAllDevices(devices, globalState, deps = {}) {
       continue;
     }
 
-    const lat = device.location.lat;
-    const lon = device.location.lon;
-    const locName = device.location.name;
-    const preferredTz = device.location.timezone || 'Europe/Berlin';
+    // Prüfe optionalen Kurzbefehl-Standort-Override (WEATHER_PUSH_LOC_<HEX>) für Modus 'gps' (ohne Input-Mutation)
+    let evalLocation = { ...device.location };
+    if (device._shortcutLocOverride && device.rules?.locationMode !== 'fixed') {
+      const ov = device._shortcutLocOverride;
+      const ovMs = parseTimeMs(ov.updatedAt);
+      const devSyncMs = Math.max(parseTimeMs(evalLocation.updatedAt), parseTimeMs(device.updatedAt));
+      const ovHash = `${ov.lat.toFixed(3)},${ov.lon.toFixed(3)}`;
+      const isNewerExplicit = ovMs > 0 && ovMs > devSyncMs;
+      const isNewWithoutTs = ovMs === 0 && ovHash !== devState.lastShortcutHash;
+
+      if (isNewerExplicit || isNewWithoutTs) {
+        evalLocation = {
+          name: ov.name || null,
+          lat: ov.lat,
+          lon: ov.lon,
+          elevation: ov.elevation,
+          timezone: ov.timezone || evalLocation.timezone || 'Europe/Berlin',
+          source: 'shortcut',
+          updatedAt: ovMs || nowMs
+        };
+        devState.lastShortcutHash = ovHash;
+        devState.lastShortcutAt = nowMs;
+      }
+    }
+
+    const lat = evalLocation.lat;
+    const lon = evalLocation.lon;
+    let locName = evalLocation.name;
+    const preferredTz = evalLocation.timezone || 'Europe/Berlin';
     const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${preferredTz}`;
 
     let weatherData;
@@ -790,16 +905,26 @@ export async function processAllDevices(devices, globalState, deps = {}) {
       if (weatherCache.has(cacheKey)) {
         weatherData = weatherCache.get(cacheKey);
       } else {
-        console.log(`📍 [Open-Meteo] Lade Wetter für ${locName} (${lat.toFixed(2)}, ${lon.toFixed(2)}, ${preferredTz})`);
+        console.log(`📍 [Open-Meteo] Lade Wetter für ${locName || `${lat.toFixed(2)}, ${lon.toFixed(2)}`} (${lat.toFixed(2)}, ${lon.toFixed(2)}, ${preferredTz})`);
         weatherData = await weatherFetcher(lat, lon, preferredTz);
         weatherCache.set(cacheKey, weatherData);
         summary.weatherFetches++;
       }
     } catch (err) {
-      console.error(`❌ [UUID ${idTag}…] Wetterabruf für ${locName} fehlgeschlagen:`, err.message);
+      console.error(`❌ [UUID ${idTag}…] Wetterabruf für ${locName || lat} fehlgeschlagen:`, err.message);
       summary.pushesFailed++;
       continue;
     }
+
+    // Automatische Vervollständigung von Höhe & Ortsname bei Minimal-Overrides (z. B. iPhone Kurzbefehl)
+    if (evalLocation.elevation == null && Number.isFinite(Number(weatherData?.elevation))) {
+      evalLocation.elevation = Math.round(Number(weatherData.elevation));
+    }
+    if (!locName) {
+      locName = (await geocodePlace(lat, lon)) || 'Mein aktueller Standort';
+      evalLocation.name = locName;
+    }
+    const evalDevice = { ...device, location: evalLocation };
 
     const stationTz = weatherData.timezone || preferredTz;
     const quietStart = device.rules?.quietHoursStart ?? 22;
@@ -828,28 +953,38 @@ export async function processAllDevices(devices, globalState, deps = {}) {
       }
     }
 
-    // Optionaler Pollen-Abruf für registrierte Allergiker (nur wenn Profil & Regel aktiv)
+    // Optionaler Pollen-Abruf für registrierte Allergiker (koord.-gecacht, mit Ziel-Zeitzone & Timeout)
     const pollenProf = device.pollenProfile || { enabled: true };
     if (pollenProf.enabled !== false && (device.rules?.pollenAlert || device.rules?.briefingAlert)) {
       try {
-        const aqRes = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&forecast_days=2`);
-        if (aqRes.ok) {
-          const aqJson = await aqRes.json();
-          if (aqJson?.hourly) {
-            weatherData._pollenAnalysis = analyzePollenSeries(aqJson.hourly, {
-              nowMs: now.getTime(),
-              currentIdx: timeInfo.hour,
-              profile: pollenProf,
-              elevation: device.location?.elevation || 500,
-              weatherHourly: weatherData.hourly
-            });
-          }
+        const pollenCacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${stationTz}`;
+        let aqJson = pollenCache.get(pollenCacheKey);
+        if (!aqJson) {
+          aqJson = await fetchWithRetry(
+            `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&timezone=${encodeURIComponent(stationTz)}&forecast_days=2`,
+            {},
+            2
+          );
+          if (aqJson?.hourly) pollenCache.set(pollenCacheKey, aqJson);
+        }
+        if (aqJson?.hourly) {
+          const aqPrefix = `${timeInfo.dateString}T${String(timeInfo.hour).padStart(2, '0')}`;
+          const aqCurIdx = Array.isArray(aqJson.hourly.time)
+            ? Math.max(0, aqJson.hourly.time.findIndex(t => String(t).startsWith(aqPrefix)))
+            : timeInfo.hour;
+          weatherData._pollenAnalysis = analyzePollenSeries(aqJson.hourly, {
+            nowMs: now.getTime(),
+            currentIdx: aqCurIdx,
+            profile: pollenProf,
+            elevation: evalLocation.elevation || 500,
+            weatherHourly: weatherData.hourly
+          });
         }
       } catch (_) {}
     }
 
     summary.evaluatedDevices++;
-    const triggeredAlerts = evaluateAlertRules(device, weatherData, devState, timeInfo, nowMs);
+    const triggeredAlerts = evaluateAlertRules(evalDevice, weatherData, devState, timeInfo, nowMs);
 
     if (triggeredAlerts.length === 0) {
       console.log(`✓ [UUID ${idTag}…] ${locName} (${timeInfo.formattedTime}): Kein Alarm ausgelöst.`);
@@ -869,8 +1004,14 @@ export async function processAllDevices(devices, globalState, deps = {}) {
     };
 
     for (const alert of triggeredAlerts) {
+      const endpointDedupKey = `${device.subscription.endpoint}|${alert.tag || alert.type}`;
+      if (sentEndpointTags.has(endpointDedupKey)) {
+        console.log(`⏭️ [UUID ${idTag}…] Duplikat für gleichen Endpoint & Tag (${alert.tag || alert.type}) übersprungen.`);
+        continue;
+      }
       try {
         const res = await pushSender(device.subscription, alert, vapidKeys);
+        sentEndpointTags.add(endpointDedupKey);
         devState.consecutiveGoneCount = 0;
         summary.pushesSent++;
         console.log(`✓ [UUID ${idTag}…] Push [${alert.type.toUpperCase()}] versendet (Status: ${res?.statusCode || 'OK'}).`);

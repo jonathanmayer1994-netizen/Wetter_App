@@ -1,5 +1,5 @@
 {
-  "version": "2.68.0",
-  "build": "20261209-1602",
-  "notes": "Comprehensive Offline Mode: 7-day cache, Haversine nearest-location fallback, Time-Shift hourly derivation, 0ms offline short-circuit, tile cache preservation, and Offline Tour-Pack downloader."
+  "version": "2.68.3",
+  "build": "20261213-1550",
+  "notes": "Full-App Audit & Sanierung (P0-P5): Security, Physics, Offline-Resilienz, Performance & Repo Hygiene."
 }

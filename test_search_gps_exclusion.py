@@ -1,23 +1,13 @@
 import os
 import sys
-import http.server
-import threading
 import time
-
-node_dir = '/Users/jona/Library/Python/3.9/lib/python/site-packages/playwright/driver'
-if os.path.exists(node_dir) and node_dir not in os.environ.get('PATH', ''):
-    os.environ['PATH'] = f"{node_dir}:{os.environ.get('PATH', '')}"
-
+import tempfile
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def test_gps_exclusion():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    httpd, port = start_test_http_server()
 
     print(f"🚀 Running GPS exclusion tests on http://127.0.0.1:{port}")
 
@@ -27,13 +17,15 @@ def test_gps_exclusion():
             viewport={'width': 1280, 'height': 850},
             service_workers="block"
         )
+        install_weather_mocks(context)
         context.grant_permissions(['geolocation'])
         context.set_geolocation({'latitude': 47.72, 'longitude': 10.32})
         
         page = context.new_page()
         page.goto(f'http://127.0.0.1:{port}/index.html', wait_until='domcontentloaded')
+        page.wait_for_function("typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#location-search-input", timeout=10000)
-        time.sleep(1)
+        time.sleep(0.3)
         
         # 1. Trigger GPS button explicitly
         gps_btn = page.locator("#quick-gps-btn")
@@ -88,7 +80,7 @@ def test_gps_exclusion():
         print("✓ Verified: LocalStorage automatically sanitized to remove old GPS and map points")
         
         # 6. Capture visual verification screenshot of the clean dropdown
-        screenshot_path = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_clean_search_dropdown.png"
+        screenshot_path = os.path.join(tempfile.gettempdir(), "verified_clean_search_dropdown.png")
         dropdown.screenshot(path=screenshot_path)
         print(f"✓ Saved visual verification screenshot to: {screenshot_path}")
         

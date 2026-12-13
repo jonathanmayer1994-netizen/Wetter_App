@@ -8,6 +8,7 @@
 
 import { state } from '../../core/state.js';
 import { REGIONAL_STATIONS, WMO_CODES } from '../../core/constants.js';
+import { parseOpenMeteoTimeMs } from '../../core/domUtils.js';
 import { MicroEngine } from '../../microEngine.js';
 import { updateMapSolarTransition } from '../mapSolar.js';
 import { resilientFetch } from '../../httpClient.js';
@@ -51,8 +52,9 @@ export function interpolateStationsForMinute(forecastFrames, minuteOffset, baseL
     if (hourly && Array.isArray(hourly.time) && hourly.time.length >= 2) {
       let iNow = -1, iPast = -1;
       let bestNowDiff = Infinity, bestPastDiff = Infinity;
+      const tzOffset = state.weatherData?.utc_offset_seconds;
       for (let i = 0; i < hourly.time.length; i++) {
-        const ts = new Date(hourly.time[i]).getTime();
+        const ts = parseOpenMeteoTimeMs(hourly.time[i], tzOffset);
         const dn = Math.abs(ts - nowMs);
         const dp = Math.abs(ts - pastTargetMs);
         if (dn < bestNowDiff) { bestNowDiff = dn; iNow = i; }
@@ -181,8 +183,8 @@ export function realignRadarTimelineTimestamps(nowMs = Date.now()) {
   for (let i = 0; i < frames.length; i++) {
     const f = frames[i];
     delete f._cachedSummary;
-    if (f.fixedValidMs && f.type === 'future' && f.minuteOffset > 180) {
-      // NWP-Stundenprognosen halten ihre exakte UTC-Gültigkeitszeit; nur relative Minuten verschieben sich
+    if (f.fixedValidMs) {
+      // NWP-Stundenprognosen behalten stets ihre feste UTC-Gültigkeitszeit (auch unter +180m!)
       f.timestampMs = f.fixedValidMs;
       f.minuteOffset = Math.round((f.fixedValidMs - nowMs) / 60000);
       f.hoursFromNow = f.minuteOffset / 60;
@@ -234,6 +236,7 @@ export async function ensureFreshMapRadar(force = false) {
 
 export async function loadUnifiedRadarEngine(force = false) {
   if (_radarLoadInFlight && !force) return _radarLoadInFlight;
+  const loadGen = (state.map._radarLoadGeneration = (state.map._radarLoadGeneration || 0) + 1);
   _radarLoadInFlight = (async () => {
     try {
       if (!_radarFreshnessInterval) {
@@ -296,6 +299,7 @@ export async function loadUnifiedRadarEngine(force = false) {
         : MicroEngine.fetch24hRadarForecast(REGIONAL_STATIONS, state.weatherData);
 
       const [rvData, forecastFrames] = await Promise.all([rvPromise, forecastPromise]);
+      if (state.map._radarLoadGeneration !== loadGen) return;
 
       const unifiedFrames = [];
       const nowMs = Date.now();
@@ -362,7 +366,7 @@ export async function loadUnifiedRadarEngine(force = false) {
         const tilePath = rvTile ? rvTile.path : livePath;
         const timeStr = new Date(fTimeMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         const stationsInterp = interpolateStationsForMinute(forecastFrames, m, baseLiveStations);
-        const maxPrecip = Math.max(...stationsInterp.map(s => s.precip || 0));
+        const maxPrecip = stationsInterp.length ? Math.max(0, ...stationsInterp.map(s => s.precip || 0)) : 0;
 
         unifiedFrames.push({
           type: 'future',
@@ -386,7 +390,7 @@ export async function loadUnifiedRadarEngine(force = false) {
         const fTimeMs = nowMs + m * 60000;
         const timeStr = new Date(fTimeMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         const stationsInterp = interpolateStationsForMinute(forecastFrames, m, baseLiveStations);
-        const maxPrecip = Math.max(...stationsInterp.map(s => s.precip || 0));
+        const maxPrecip = stationsInterp.length ? Math.max(0, ...stationsInterp.map(s => s.precip || 0)) : 0;
         const hStr = m % 60 === 0 ? `+${m / 60}h` : `+${Math.floor(m / 60)}h ${m % 60}m`;
 
         unifiedFrames.push({
@@ -469,7 +473,9 @@ export async function loadUnifiedRadarEngine(force = false) {
     } catch (err) {
       console.error('Fehler beim Initialisieren der 48h-Radar-Engine:', err);
     } finally {
-      _radarLoadInFlight = null;
+      if (state.map._radarLoadGeneration === loadGen) {
+        _radarLoadInFlight = null;
+      }
     }
   })();
   return _radarLoadInFlight;
@@ -675,17 +681,6 @@ export function updateMapTimelineUI(frame, idx, total, renderOpts = {}) {
   const watermark = document.getElementById('ms-radar-watermark');
   if (watermark) watermark.innerText = `${dd}.${mm}.${yy} | ${hh}:${min}`;
 
-  // Kompakte Status-Zonen-Anzeige (fällt optional auf Callout-Badge falls noch vorhanden)
-  const cTime = document.getElementById('mscb-time');
-  if (cTime) cTime.innerText = `${hh}:${min}`;
-  const weekdays = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-  const cDay = document.getElementById('mscb-day');
-  if (cDay) {
-    const now = new Date();
-    const isToday = d.toDateString() === now.toDateString();
-    const isTomorrow = d.toDateString() === new Date(now.getTime() + 86400000).toDateString();
-    cDay.innerText = isToday ? 'Heute' : (isTomorrow ? 'Morgen' : weekdays[d.getDay()]);
-  }
   const isMeasured = !!(frame && (frame.isLive || frame.type === 'past' || (frame.minuteOffset !== undefined && frame.minuteOffset <= 0.4)));
   const cKind = document.getElementById('mscb-kind');
   if (cKind) {
@@ -1042,24 +1037,6 @@ export function setupUnifiedRadarControls() {
       e.preventDefault();
       e.stopPropagation();
       toggleRadarPlay();
-    });
-  }
-
-  const prevBtn = document.getElementById('radar-prev-btn');
-  if (prevBtn) {
-    prevBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      stopRadarAnimation();
-      stepRadar(-1);
-    });
-  }
-
-  const nextBtn = document.getElementById('radar-next-btn');
-  if (nextBtn) {
-    nextBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      stopRadarAnimation();
-      stepRadar(1);
     });
   }
 

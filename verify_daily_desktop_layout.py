@@ -1,30 +1,18 @@
-import http.server
-import socketserver
-import threading
 import time
 import os
 import sys
-
-node_dir = '/Users/jona/Library/Python/3.9/lib/python/site-packages/playwright/driver'
-if os.path.exists(node_dir) and node_dir not in os.environ.get('PATH', ''):
-    os.environ['PATH'] = f"{node_dir}:{os.environ.get('PATH', '')}"
+import tempfile
 
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_verification():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server_thread.start()
+    httpd, port = start_test_http_server()
     
     print(f"🚀 Verification server running on http://127.0.0.1:{port}")
     
-    artifacts_dir = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f"
+    artifacts_dir = tempfile.gettempdir()
     
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -36,8 +24,10 @@ def run_verification():
             device_scale_factor=2,
             service_workers="block"
         )
+        install_weather_mocks(context)
         page = context.new_page()
         page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#daily-item-0 .daily-interactive-row", timeout=10000)
         time.sleep(1)
         

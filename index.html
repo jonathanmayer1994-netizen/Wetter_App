@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Best Weather — Ultra-High Precision Wetter & Berg-Engine</title>
   <meta name="description"
     content="Best Weather: Ultra-präzise iPhone, iPad & Desktop Wetter App mit 10m DEM Downscaling, Berg- & Tal-Höhenprofil, Wand-Ausrichtung und Live-Radar.">
@@ -207,7 +207,7 @@
           <div class="search-input-wrapper" id="search-input-wrapper">
             <div class="search-input-box">
               <span class="search-icon" aria-hidden="true">🔍</span>
-              <input type="text" id="location-search-input" placeholder="Ort oder Berg suchen" autocomplete="off"
+              <input type="text" id="location-search-input" placeholder="Ort oder Berg suchen" aria-label="Ort oder Berg suchen" autocomplete="off"
                 spellcheck="false">
               <!-- Integrierter 1-Klick GPS-Standort Button direkt in der Suche -->
               <button id="quick-gps-btn" class="search-inline-gps-btn" type="button"
@@ -219,7 +219,6 @@
               </button>
               <button type="button" id="clear-search-btn" class="clear-btn" style="display:none;" title="Suche löschen"
                 aria-label="Suche löschen">✕</button>
-              <button id="spotlight-trigger-btn" type="button" style="display:none;" aria-hidden="true"></button>
             </div>
 
             <!-- Live Search Autocomplete Dropdown (100% aligned directly below search input) -->
@@ -227,8 +226,6 @@
           </div>
 
           <div class="header-action-group">
-            <button type="button" id="gps-btn" class="nav-icon-btn" style="display:none;"
-              title="Exakten GPS-Standort abfragen">📍</button>
             <button type="button" id="notif-settings-btn" class="nav-icon-btn notif-btn" style="display:none;"
               title="Mitteilungszentrale & Push-Benachrichtigungen" aria-label="Mitteilungszentrale öffnen">
               <span class="notif-bell-icon">🔔</span>
@@ -752,12 +749,6 @@
               </div>
             </div>
 
-            <!-- Unsichtbare Stepper für vollständige JS-Kompatibilität -->
-            <div style="display:none;" aria-hidden="true">
-              <button type="button" id="time-step-prev"></button>
-              <button type="button" id="time-step-next"></button>
-            </div>
-
             <!-- Schlanke, antippbare Höhenstufen (Kompakt im Überblick, Klick für Details) -->
             <div class="altitude-levels-container" id="altitude-levels-container">
               <!-- Dynamisch generiert: Talboden, Mittelstation, Gipfel, Freie Atmosphäre -->
@@ -1243,7 +1234,7 @@
                 <button type="button" class="sdz-select-btn" id="sports-browse-btn" title="GPX-Datei auswählen">
                   <span>📂 GPX wählen</span>
                 </button>
-                <input type="file" id="sports-file-input" accept=".gpx" style="display:none;">
+                <input type="file" id="sports-file-input" accept=".gpx" aria-label="Eigene GPX-Route auswählen" style="display:none;">
               </div>
 
               <!-- 3 Demos: 1 Berg, 1 Radtour & 1 Skitour -->
@@ -1505,7 +1496,7 @@
                 <div class="atp-slider-row">
                   <span class="slider-boundary">10 km/h</span>
                   <input type="range" id="bike-speed-slider" min="10" max="45" step="0.5" value="26.0"
-                    class="athlete-range-slider">
+                    class="athlete-range-slider" aria-label="Rad-Grundtempo in km/h">
                   <span class="slider-boundary">45 km/h</span>
                 </div>
                 <div class="atp-presets-row" id="bike-presets-row">
@@ -1539,7 +1530,7 @@
                   <div class="atp-slider-row">
                     <span class="slider-boundary">1.5 km/h</span>
                     <input type="range" id="mtn-speed-slider" min="1.5" max="8.0" step="0.1" value="4.0"
-                      class="athlete-range-slider">
+                      class="athlete-range-slider" aria-label="Gehgeschwindigkeit am Berg in km/h">
                     <span class="slider-boundary">8.0 km/h</span>
                   </div>
                   <div class="atp-presets-row" id="mtn-speed-presets">
@@ -1571,7 +1562,7 @@
                   <div class="atp-slider-row">
                     <span class="slider-boundary">150 Hm/h</span>
                     <input type="range" id="mtn-ascent-slider" min="150" max="1200" step="25" value="400"
-                      class="athlete-range-slider">
+                      class="athlete-range-slider" aria-label="Vertikale Steigrate in Höhenmetern pro Stunde">
                     <span class="slider-boundary">1.200 Hm/h</span>
                   </div>
                   <div class="atp-presets-row" id="mtn-ascent-presets">
@@ -1608,7 +1599,7 @@
                   <div class="atp-slider-row">
                     <span class="slider-boundary">150 Hm/h</span>
                     <input type="range" id="skitour-ascent-slider" min="150" max="1200" step="25" value="400"
-                      class="athlete-range-slider">
+                      class="athlete-range-slider" aria-label="Fell-Steigrate Skitour in Höhenmetern pro Stunde">
                     <span class="slider-boundary">1.200 Hm/h</span>
                   </div>
                   <div class="atp-presets-row" id="skitour-ascent-presets">
@@ -1640,7 +1631,7 @@
                   <div class="atp-slider-row">
                     <span class="slider-boundary">15 km/h</span>
                     <input type="range" id="skitour-descent-slider" min="15" max="60" step="1" value="25"
-                      class="athlete-range-slider">
+                      class="athlete-range-slider" aria-label="Skiabfahrts-Tempo in km/h">
                     <span class="slider-boundary">60 km/h</span>
                   </div>
                   <div class="atp-presets-row" id="skitour-descent-presets">
@@ -1718,23 +1709,6 @@
               <div class="sports-gpx-drawer-hint" style="display: none;">
                 <span>💡 Eigene GPX-Routen (.gpx) können direkt oben über das Upload-Feld oder per Drag &amp; Drop
                   geladen werden.</span>
-              </div>
-
-              <!-- Kompatibilitäts-Container für bestehende Test-Suiten -->
-              <div style="display:none;" aria-hidden="true">
-                <input type="datetime-local" id="sports-start-time">
-                <div class="sports-type-bar">
-                  <button type="button" class="sport-pill active" data-sport="hiking"></button>
-                  <button type="button" class="sport-pill" data-sport="road_bike"></button>
-                  <button type="button" class="sport-pill" data-sport="gravel_mtb"></button>
-                  <button type="button" class="sport-pill" data-sport="trailrun"></button>
-                </div>
-                <div class="sports-fitness-bar">
-                  <button type="button" class="fitness-pill" data-fitness="easy"></button>
-                  <button type="button" class="fitness-pill active" data-fitness="normal"></button>
-                  <button type="button" class="fitness-pill" data-fitness="sporty"></button>
-                  <button type="button" class="fitness-pill" data-fitness="pro"></button>
-                </div>
               </div>
             </div>
           </details>
@@ -2990,6 +2964,69 @@
             </label>
           </div>
 
+          <!-- Push-Standort Quelle (Echter GPS-Standort vs. Fester Ort) -->
+          <div class="notif-section-card" id="notif-section-location">
+            <div class="notif-card-header">
+              <span class="notif-card-icon">📍</span>
+              <span class="notif-card-title">Standort für Morgenbericht &amp; Alarme</span>
+            </div>
+
+            <div class="notif-loc-mode-group" role="radiogroup" aria-label="Standortmodus für Push-Benachrichtigungen">
+              <button type="button" class="notif-loc-mode-btn is-selected" id="notif-loc-mode-gps" data-loc-mode="gps" role="radio" aria-checked="true">
+                🛰️ Immer aktueller GPS-Standort
+              </button>
+              <button type="button" class="notif-loc-mode-btn" id="notif-loc-mode-fixed" data-loc-mode="fixed" role="radio" aria-checked="false">
+                📌 Fester Standort
+              </button>
+            </div>
+
+            <div class="notif-loc-status-box">
+              <div class="notif-loc-status-info">
+                <div class="notif-loc-current-name" id="notif-push-loc-name">📍 Noch kein GPS-Standort synchronisiert</div>
+                <div class="notif-loc-current-meta" id="notif-push-loc-meta">Gesuchte Urlaubs- oder Bergorte überschreiben deinen Push-Standort im GPS-Modus nicht.</div>
+              </div>
+              <div class="notif-loc-status-actions">
+                <button type="button" class="action-btn action-btn-secondary notif-loc-btn" id="notif-refresh-gps-sync-btn" title="Aktuellen GPS-Standort jetzt ermitteln und sofort synchronisieren">
+                  🛰️ Jetzt aktualisieren
+                </button>
+                <button type="button" class="action-btn action-btn-secondary notif-loc-btn" id="notif-use-current-as-fixed-btn" style="display:none;" title="Aktuell in der App gewählten Ort als festen Push-Standort übernehmen">
+                  📌 Aktuellen Ort fixieren
+                </button>
+              </div>
+            </div>
+
+            <details class="notif-shortcut-accordion" id="notif-shortcut-accordion">
+              <summary class="notif-dev-summary">📱 iPhone Kurzbefehl: Auto-GPS auch bei geschlossener App</summary>
+              <div class="notif-dev-content">
+                <p class="notif-card-desc">
+                  Auf iOS dürfen geschlossene Web-Apps kein Hintergrund-GPS abrufen. Mit einer 2-Schritt-Automation in der Apple-App <strong>Kurzbefehle</strong> (z.&nbsp;B. täglich um 06:45 Uhr) bleibt dein Morgenbericht immer exakt an deinem echten Aufenthaltsort — selbst ohne die App vorher zu öffnen:
+                </p>
+                <ol class="notif-shortcut-steps">
+                  <li>Automation → <strong>Tageszeit 06:45 Uhr</strong> → <em>Sofort ausführen</em>.</li>
+                  <li>Aktion <strong>„Aktuellen Standort abrufen“</strong> hinzufügen.</li>
+                  <li>Aktion <strong>„Inhalte von URL abrufen“</strong> hinzufügen (Methode: <code>PUT</code>):</li>
+                </ol>
+                <div class="notif-field notif-field-full">
+                  <span class="nrr-label">1. Endpunkt-URL (Geräte-Standort-Variable <code id="notif-shortcut-var-name">WEATHER_PUSH_LOC_…</code>):</span>
+                  <div class="nrr-copy-line">
+                    <code id="notif-shortcut-url" class="nrr-code">https://gitlab.com/api/v4/projects/…</code>
+                    <button type="button" id="notif-copy-shortcut-url-btn" class="nrr-copy-btn">📋 Kopieren</button>
+                  </div>
+                </div>
+                <div class="notif-field notif-field-full">
+                  <span class="nrr-label">2. Request-Body (JSON → Feld <code>value</code> mit Kurzbefehl-Variablen befüllen):</span>
+                  <div class="nrr-copy-line">
+                    <code id="notif-shortcut-body" class="nrr-code">{"value":"{\"lat\":LAT,\"lon\":LON}"}</code>
+                    <button type="button" id="notif-copy-shortcut-body-btn" class="nrr-copy-btn">📋 Kopieren</button>
+                  </div>
+                </div>
+                <p class="notif-card-desc" style="margin:0; opacity:0.78;">
+                  Header: <code>PRIVATE-TOKEN: &lt;dein GitLab Token mit api-Scope&gt;</code> &amp; <code>Content-Type: application/json</code>. Falls die Variable noch nicht existiert, einmal oben rechts auf <strong>„Jetzt aktualisieren“</strong> tippen.
+                </p>
+              </div>
+            </details>
+          </div>
+
           <!-- Kriterien / Alarm-Regeln Card -->
           <div class="notif-section-card" id="notif-section-rules">
             <div class="notif-card-header">
@@ -3013,7 +3050,7 @@
                     <option value="90">&gt; 90 km/h</option>
                   </select>
                   <label class="ios-switch">
-                    <input type="checkbox" id="notif-rule-wind" checked>
+                    <input type="checkbox" id="notif-rule-wind" aria-label="Sturm- und Böenwarnung aktivieren" checked>
                     <span class="ios-slider"></span>
                   </label>
                 </div>
@@ -3027,7 +3064,7 @@
                   <div class="notif-rule-desc">Alarmierung, wenn die Temperatur unter 0 °C fällt (Bodenfrost)</div>
                 </div>
                 <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-frost" checked>
+                  <input type="checkbox" id="notif-rule-frost" aria-label="Frost- und Glättewarnung aktivieren" checked>
                   <span class="ios-slider"></span>
                 </label>
               </div>
@@ -3044,7 +3081,7 @@
                   <input type="time" id="notif-rule-briefing-time" class="notif-time-input" value="07:00"
                     aria-label="Bericht Uhrzeit">
                   <label class="ios-switch">
-                    <input type="checkbox" id="notif-rule-briefing" checked>
+                    <input type="checkbox" id="notif-rule-briefing" aria-label="Täglichen Bericht aktivieren" checked>
                     <span class="ios-slider"></span>
                   </label>
                 </div>
@@ -3058,7 +3095,7 @@
                   <div class="notif-rule-desc">Höchste Priorität: Unmittelbare Warnung vor Gewitterfronten (WMO 95–99)</div>
                 </div>
                 <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-severe" checked>
+                  <input type="checkbox" id="notif-rule-severe" aria-label="Akute Unwetterwarnung aktivieren" checked>
                   <span class="ios-slider"></span>
                 </label>
               </div>
@@ -3071,7 +3108,7 @@
                   <div class="notif-rule-desc">Benachrichtigt beim Übergang von Trocken auf einsetzenden Regen (15-Min.-Raster)</div>
                 </div>
                 <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-nowcast-rain" checked>
+                  <input type="checkbox" id="notif-rule-nowcast-rain" aria-label="Regen-Nowcast-Push aktivieren" checked>
                   <span class="ios-slider"></span>
                 </label>
               </div>
@@ -3089,7 +3126,7 @@
                     <option value="75">Nur akute Hagelgefahr</option>
                   </select>
                   <label class="ios-switch">
-                    <input type="checkbox" id="notif-rule-hail" checked>
+                    <input type="checkbox" id="notif-rule-hail" aria-label="Hagel- und Gewitter-Alarm aktivieren" checked>
                     <span class="ios-slider"></span>
                   </label>
                 </div>
@@ -3103,7 +3140,7 @@
                   <div class="notif-rule-desc">Prüft an gewitterträchtigen Nachmittagen (12–21 Uhr) automatisch alle 15 Min. statt stündlich</div>
                 </div>
                 <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-storm-boost">
+                  <input type="checkbox" id="notif-rule-storm-boost" aria-label="Gewitter-Turbo alle 15 Minuten aktivieren">
                   <span class="ios-slider"></span>
                 </label>
               </div>
@@ -4022,7 +4059,7 @@
           <span class="footer-tagline">Alpine High-Precision Meteorological Intelligence</span>
         </div>
         <div class="footer-actions">
-          <button type="button" class="footer-source-trigger tab-btn mbn-btn" data-tab="tab-networks"
+          <button type="button" class="footer-source-trigger tab-btn" data-tab="tab-networks"
             title="Offizielle Messnetze und Datenquellen einsehen">
             <span class="fst-icon">📡</span>
             <span class="fst-text">Quellen &amp; Messnetze</span>
@@ -4284,7 +4321,7 @@
           <div class="gpx-drop-content">
             <span class="gpx-drop-icon">📁</span>
             <p class="gpx-drop-text">Eigene GPX-Datei hier hineinziehen oder klicken</p>
-            <input type="file" id="gpx-file-input" accept=".gpx" style="display:none;">
+            <input type="file" id="gpx-file-input" accept=".gpx" aria-label="GPX-Datei auswählen" style="display:none;">
             <button type="button" class="gpx-browse-btn" id="gpx-browse-btn">GPX-Datei auswählen...</button>
           </div>
         </div>
@@ -4337,7 +4374,7 @@
           aria-label="Webcam-Vorschau schließen">✕</button>
       </div>
       <div class="modal-body webcam-modal-body">
-        <img id="webcam-modal-img" src="" alt="Webcam Live View" class="webcam-modal-img">
+        <img id="webcam-modal-img" alt="Webcam Live View" class="webcam-modal-img">
         <div class="webcam-modal-meta" id="webcam-modal-meta">--</div>
         <div class="webcam-modal-actions">
           <a id="webcam-official-link" href="#" onclick="if(this.getAttribute('href')==='#') return false;"
@@ -4489,7 +4526,7 @@
       </div>
       <div class="notif-modal-body">
         <!-- PANE 1: 24h Mitteilungszentrale (Feed) -->
-        <div class="notif-view-pane" id="notif-view-feed" role="tabpanel" aria-labelledby="notif-tab-feed-btn">
+        <div class="notif-view-pane" id="notif-view-feed" role="region" aria-label="24h Mitteilungszentrale">
           <div class="notif-feed-toolbar">
             <div class="notif-feed-summary" id="notif-feed-summary">Letzte 24 Stunden</div>
             <div class="notif-feed-toolbar-actions">

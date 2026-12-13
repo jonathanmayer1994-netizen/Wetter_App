@@ -5,6 +5,7 @@
 
 import { state } from '../core/state.js';
 import { escapeHtml } from '../httpClient.js';
+import { formatTemp, formatTempDelta } from '../core/domUtils.js';
 import {
   convertTemp,
   getTodayDailyIndex,
@@ -66,7 +67,7 @@ export function initBentoSheets() {
 
     // Escape key
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modal.style.display !== 'none') {
+      if (e.key === 'Escape' && getComputedStyle(modal).display !== 'none') {
         closeModal();
       }
     });
@@ -101,9 +102,9 @@ export function openBentoSheet(type) {
 
   const w = state.weatherData;
   const m = state.microData;
-  const hIdx = getClosestHourlyIndex(w?.hourly);
+  const hIdx = getClosestHourlyIndex(w?.hourly, w?.utc_offset_seconds);
   const cur = w ? (w.current || (w.hourly ? {
-    temperature_2m: w.hourly.temperature_2m[hIdx],
+    temperature_2m: (loc?.isMountain && m?.microWeather?.temperature10m !== undefined) ? m.microWeather.temperature10m : w.hourly.temperature_2m[hIdx],
     relative_humidity_2m: w.hourly.relative_humidity_2m ? w.hourly.relative_humidity_2m[hIdx] : 70,
     wind_speed_10m: w.hourly.wind_speed_10m ? w.hourly.wind_speed_10m[hIdx] : 10,
     wind_direction_10m: w.hourly.wind_direction_10m ? w.hourly.wind_direction_10m[hIdx] : 0,
@@ -117,7 +118,8 @@ export function openBentoSheet(type) {
   const loc = state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
 
   if (locBadge) {
-    locBadge.innerText = `📍 ${loc.name} (${loc.elevation || 674} m)`;
+    const elevVal = Number.isFinite(Number(loc.elevation)) ? Math.round(Number(loc.elevation)) : 674;
+    locBadge.innerText = `📍 ${loc.name} (${elevVal} m)`;
   }
 
   // Render metric-specific detail layout
@@ -185,6 +187,8 @@ function renderWindSheet(cur, loc, titleEl, subtitleEl, bodyEl) {
   if (spd >= 62) { bft = 8; bftLabel = 'Stürmischer Wind'; bftDesc = 'Zweige brechen, Gehen im Freien erheblich erschwert.'; }
   if (spd >= 75) { bft = 9; bftLabel = 'Sturm'; bftDesc = 'Kleinere Schäden an Häusern, Dachziegel lösen sich.'; }
   if (spd >= 89) { bft = 10; bftLabel = 'Schwerer Sturm'; bftDesc = 'Bäume werden entwurzelt, bedeutende Schäden.'; }
+  if (spd >= 103) { bft = 11; bftLabel = 'Orkanartiger Sturm'; bftDesc = 'Verbreitet schwere Sturmschäden und entwurzelte Bäume.'; }
+  if (spd >= 118) { bft = 12; bftLabel = 'Orkan'; bftDesc = 'Schwerste Verwüstungen — Aufenthalt im Freien lebensgefährlich.'; }
 
   const isMountain = !!loc.isMountain;
   const alpineHint = isMountain
@@ -338,11 +342,18 @@ function renderUvSheet(cur, daily, loc, titleEl, subtitleEl, bodyEl) {
   if (titleEl) titleEl.innerText = '☀️ UV-Index & Höhenstrahlung';
   if (subtitleEl) subtitleEl.innerText = 'Atmosphärische UV-Intensität & Schutzzeit nach Hauttyp';
 
-  const effectiveUv = (typeof state.airQuality?.uv === 'number') ? state.airQuality.uv : (cur.uv_index ?? 0);
+  const aqUv = state.airQuality?.uv;
+  const effectiveUv = (typeof aqUv === 'number')
+    ? aqUv
+    : (typeof aqUv?.current === 'number'
+      ? aqUv.current
+      : (cur.uv_index ?? state.weatherData?.hourly?.uv_index?.[getClosestHourlyIndex(state.weatherData?.hourly, state.weatherData?.utc_offset_seconds)] ?? 0));
   const uvMeta = getUvRiskMeta(effectiveUv);
   const uv = uvMeta.uv;
-  const elev = loc.elevation ?? 674;
-  const altitudeBoostPct = Math.round((elev / 1000) * 11);
+  const elev = Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674;
+  const altitudeBoostPct = (typeof aqUv?.boostPercent === 'number')
+    ? aqUv.boostPercent
+    : (elev > 1000 ? Math.round(((elev - 1000) / 1000) * 12) : 0);
   const todayIdx = getTodayDailyIndex(daily).idx;
   const uvMaxToday = daily?.uv_index_max?.[todayIdx] != null ? Math.round(daily.uv_index_max[todayIdx]) : null;
   const maxNote = (uvMaxToday !== null && uvMaxToday > uv)
@@ -461,8 +472,11 @@ function renderHumiditySheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
   if (titleEl) titleEl.innerText = '💧 Luftfeuchte & Taupunkt';
   if (subtitleEl) subtitleEl.innerText = 'Kondensationspotenzial, Sättigung und Behaglichkeits-Index';
 
-  const hIdx = getClosestHourlyIndex(hourly);
+  const hIdx = getClosestHourlyIndex(hourly, state.weatherData?.utc_offset_seconds);
   const hum = getHumidityAndDewPoint(cur, hourly, hIdx);
+  const dewPointStr = formatTemp(hum.dewPoint, { decimals: 1, unit: state.unit, withUnit: true });
+  const tempStr = formatTemp(hum.temp, { decimals: 1, unit: state.unit, withUnit: true });
+  const spreadStr = formatTempDelta(hum.spread, { decimals: 1, unit: state.unit, withUnit: true });
 
   bodyEl.innerHTML = `
     <div class="bdm-grid">
@@ -475,7 +489,7 @@ function renderHumiditySheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
           </div>
           <div class="bsp-divider"></div>
           <div class="bsp-item">
-            <span class="bsp-val text-cyan">${hum.dewPoint.toFixed(1)}°C</span>
+            <span class="bsp-val text-cyan">${dewPointStr}</span>
             <span class="bsp-label">Taupunkt (Magnus-Tetens)</span>
           </div>
         </div>
@@ -486,7 +500,7 @@ function renderHumiditySheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
         <div class="bsc-title">🌫️ SPREAD (T − T_TAU) &amp; KONDENSATION</div>
         <div class="bsc-content">
           <p class="bsc-text">
-            Aktuelle Temperatur: <b>${hum.temp.toFixed(1)}°C</b> • Temperatur-Taupunkt-Differenz (Spread): <b>Δ ${hum.spread.toFixed(1)}°C</b>.<br>
+            Aktuelle Temperatur: <b>${tempStr}</b> • Temperatur-Taupunkt-Differenz (Spread): <b>Δ ${spreadStr}</b>.<br>
             Nebel- &amp; Kondensationsneigung: <b class="${hum.riskClass}">${hum.fogRisk}</b>.
           </p>
         </div>

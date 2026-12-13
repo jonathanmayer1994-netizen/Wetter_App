@@ -87,7 +87,9 @@ export async function saveNotification(entry) {
     await pruneOldRecords(db);
 
     const isBriefing = entry.type === 'briefing' || String(entry.tag || '').includes('briefing');
-    const recordId = entry.id || (isBriefing && entry.tag ? entry.tag : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    const tagStr = String(entry.tag || '');
+    const hasSemanticTag = Boolean(tagStr && tagStr !== 'best-weather-alert');
+    const recordId = entry.id || (hasSemanticTag ? tagStr : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
     // Prüfen ob bereits vorhanden und vom Nutzer bereits gelesen
     let wasRead = Boolean(entry.read);
@@ -159,6 +161,8 @@ export async function getNotifications() {
           .sort((a, b) => b.timestamp - a.timestamp);
 
         const seenBriefingDates = new Set();
+        const seenSemanticTags = new Set();
+        const seenContentWindow = new Map();
         const toDeleteIds = [];
 
         for (const item of valid) {
@@ -170,6 +174,22 @@ export async function getNotifications() {
               continue;
             }
             seenBriefingDates.add(dateStr);
+          } else {
+            const tagStr = String(item.tag || '');
+            if (tagStr && tagStr !== 'best-weather-alert' && !tagStr.startsWith('best-weather-e2e-')) {
+              if (seenSemanticTags.has(tagStr)) {
+                toDeleteIds.push(item.id);
+                continue;
+              }
+              seenSemanticTags.add(tagStr);
+            }
+            const contentKey = `${item.type || 'alert'}|${item.title || ''}|${item.body || ''}`;
+            const prevTs = seenContentWindow.get(contentKey);
+            if (prevTs && Math.abs(prevTs - (item.timestamp || 0)) < 6 * 60 * 60 * 1000) {
+              toDeleteIds.push(item.id);
+              continue;
+            }
+            seenContentWindow.set(contentKey, item.timestamp || 0);
           }
           deduplicated.push(item);
         }

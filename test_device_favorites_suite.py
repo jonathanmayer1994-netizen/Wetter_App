@@ -153,12 +153,12 @@ def run_suite():
             survived_count = page.evaluate("() => window.state.favorites.length")
             assert_test("5 favorites with classic mountain presets are NOT wiped by isOldSeed", survived_count == 5)
 
-            # 6. GitLab Sync Payload contains favorites
-            print("\n--- SUITE: Cloud Backup in GitLab Sync Payload ---")
+            # 6. GitLab Sync Payload enforces P0 Privacy (no favorites leak)
+            print("\n--- SUITE: Privacy-First GitLab Sync Payload ---")
             payload = page.evaluate("() => window.buildDeviceSyncPayload ? window.buildDeviceSyncPayload() : null")
             assert_test("buildDeviceSyncPayload returns payload", payload is not None)
-            assert_test("Payload contains favorites array", "favorites" in payload and isinstance(payload["favorites"], list))
-            assert_test("Payload favorites matches device favorites count (5)", len(payload["favorites"]) == 5)
+            assert_test("Payload omits favorites array for privacy (P0)", "favorites" not in payload)
+            assert_test("Payload declares schemaVersion === 2", payload.get("schemaVersion") == 2)
 
             browser.close()
 

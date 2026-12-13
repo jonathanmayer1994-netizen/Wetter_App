@@ -34,6 +34,8 @@ dist/
 
 # Test artifacts, screenshots & scratch
 *.png
+*.jpg
+*.jpeg
 !favicon.png
 !apple-touch-icon.png
 !icon-192.png

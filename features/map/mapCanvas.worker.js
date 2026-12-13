@@ -6,27 +6,6 @@
 
 import { createMercatorViewport, viewportPxToLatLon } from './mapMercator.js';
 
-function interpolateStationMetric(lat, lon, stations, key, power = 1.35) {
-  if (!stations || !stations.length) return 0;
-  let sumWeight = 0;
-  let sumVal = 0;
-  const eps = 0.00008;
-
-  for (let i = 0; i < stations.length; i++) {
-    const st = stations[i];
-    const val = st[key];
-    if (val === undefined || Number.isNaN(val)) continue;
-    const dLat = lat - st.lat;
-    const dLon = lon - st.lon;
-    const distSq = dLat * dLat + dLon * dLon;
-    if (distSq < 0.00004) return val;
-    const w = 1 / Math.pow(distSq + eps, power);
-    sumWeight += w;
-    sumVal += w * val;
-  }
-  return sumWeight > 0 ? (sumVal / sumWeight) : 0;
-}
-
 function computeWindGrid(vp, stations, cols = 36, rows = 28) {
   const uGrid = new Float32Array(cols * rows);
   const vGrid = new Float32Array(cols * rows);
@@ -77,24 +56,9 @@ function computeWindGrid(vp, stations, cols = 36, rows = 28) {
   return { cols, rows, uGrid, vGrid, spdGrid };
 }
 
-function computeScalarGrid(vp, stations, step, metricKey) {
-  const cols = Math.ceil(vp.width / step) + 1;
-  const rows = Math.ceil(vp.height / step) + 1;
-  const grid = new Float32Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    const py = r * step;
-    for (let c = 0; c < cols; c++) {
-      const px = c * step;
-      const { lat, lon } = viewportPxToLatLon(vp, px, py);
-      grid[r * cols + c] = interpolateStationMetric(lat, lon, stations, metricKey);
-    }
-  }
-  return { cols, rows, grid };
-}
-
 self.addEventListener('message', (ev) => {
   const msg = ev.data || {};
-  const { jobId, type, viewport, stations, step, metricKey, cols, rows } = msg;
+  const { jobId, type, viewport, stations, cols, rows } = msg;
   if (!viewport || !Array.isArray(stations)) return;
 
   const vp = createMercatorViewport(
@@ -118,22 +82,6 @@ self.addEventListener('message', (ev) => {
         spdGrid: res.spdGrid
       },
       [res.uGrid.buffer, res.vGrid.buffer, res.spdGrid.buffer]
-    );
-    return;
-  }
-
-  if (type === 'scalarGrid') {
-    const res = computeScalarGrid(vp, stations, step || 20, metricKey || 'pressureMsl');
-    self.postMessage(
-      {
-        jobId,
-        type: 'scalarGridResult',
-        metricKey,
-        cols: res.cols,
-        rows: res.rows,
-        grid: res.grid
-      },
-      [res.grid.buffer]
     );
   }
 });

@@ -1,3 +1,5 @@
+import { calculateHaversineDistanceKm } from './core/domUtils.js';
+
 /**
  * BEST WEATHER — GPX & Alpine Math Web Worker (Task 6a)
  * Features Ramer-Douglas-Peucker (RDP) point decimation, SAC hiking math,
@@ -46,17 +48,7 @@ self.onmessage = function (e) {
 };
 
 function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000; // Erdradius in Metern
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+  return calculateHaversineDistanceKm(lat1, lon1, lat2, lon2) * 1000;
 }
 
 /**

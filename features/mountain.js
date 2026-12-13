@@ -9,6 +9,7 @@ import { WMO_CODES } from '../core/constants.js';
 import { MicroEngine } from '../microEngine.js';
 import { ActualEngine } from '../core/actualEngine.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
+import { formatTemp, formatTempDelta } from '../core/domUtils.js';
 import { updateNavigationWarningBadges } from './search.js';
 import { getTodayDailyIndex, getClosestHourlyIndex } from './overview.js';
 
@@ -120,10 +121,10 @@ export function renderMountainPanel() {
   const summitBadgeEl = document.getElementById('mountain-badge');
 
   if (summitTempEl && w) {
-    summitTempEl.innerText = `${Math.round(convertTemp(w.temperature10m))}°C`;
+    summitTempEl.innerText = formatTemp(w.temperature10m, { unit: state.unit, withUnit: true });
   }
   if (summitFeltEl && w) {
-    summitFeltEl.innerText = `Gefühlt ${Math.round(convertTemp(w.feltTemp))}°C`;
+    summitFeltEl.innerText = `Gefühlt ${formatTemp(w.feltTemp, { unit: state.unit, withUnit: true })}`;
   }
   if (summitWindEl && w) {
     summitWindEl.innerText = `${w.windSpeedKmH} km/h`;
@@ -160,9 +161,9 @@ export function renderMountainPanel() {
   const actRadEl = document.getElementById('active-wall-radiation');
   if (actRadEl) actRadEl.innerText = `Sonneneinstrahlung: ${w.slopeSolarIrradianceW_m2} W/m² (GTI)`;
   const actTempEl = document.getElementById('active-wall-temp');
-  if (actTempEl) actTempEl.innerText = `${Math.round(convertTemp(w.temperature10m))}°C`;
+  if (actTempEl) actTempEl.innerText = formatTemp(w.temperature10m, { unit: state.unit, withUnit: true });
   const actTempSubEl = document.getElementById('active-wall-temp-sub');
-  if (actTempSubEl) actTempSubEl.innerText = `Gefühlt: ${Math.round(convertTemp(w.feltTemp))}°C`;
+  if (actTempSubEl) actTempSubEl.innerText = `Gefühlt: ${formatTemp(w.feltTemp, { unit: state.unit, withUnit: true })}`;
   const actSnowEl = document.getElementById('active-wall-snow');
   if (actSnowEl) {
     const avRef = state.microData ? state.microData.avalancheReport : null;
@@ -286,7 +287,7 @@ export function renderAvalancheReport() {
         if (infoBox && infoText && det) {
           infoBox.classList.add('highlight');
           const dangerBadge = isCritical ? `⚠️ Kritisch (Stufe ${av.dangerLevel})` : `✅ Günstiger (Stufe 1–2)`;
-          infoText.innerHTML = `<strong>${det.icon} ${det.name} (${asp}):</strong> ${dangerBadge} • Kritische Steilheit: <strong>${det.steep}</strong><br>${det.text}`;
+          infoText.innerHTML = `<strong>${escapeHtml(det.icon)} ${escapeHtml(det.name)} (${escapeHtml(asp)}):</strong> ${dangerBadge} • Kritische Steilheit: <strong>${escapeHtml(det.steep)}</strong><br>${escapeHtml(det.text)}`;
         }
       };
     }
@@ -297,10 +298,10 @@ export function renderAvalancheReport() {
   if (probList) {
     probList.innerHTML = av.problems.map(p => `
       <div class="av-problem-item">
-        <span class="av-p-icon">${p.icon}</span>
+        <span class="av-p-icon">${escapeHtml(p.icon)}</span>
         <div class="av-p-content">
-          <strong>${p.name}</strong>
-          <p>${p.desc}</p>
+          <strong>${escapeHtml(p.name)}</strong>
+          <p>${escapeHtml(p.desc)}</p>
         </div>
       </div>
     `).join('');
@@ -550,7 +551,10 @@ export function renderCityPanel() {
   if (titleEl) titleEl.innerText = `${loc.name} — Stadtklima & Mikroklima`;
 
   const elevEl = document.getElementById('city-elev-val');
-  if (elevEl) elevEl.innerText = `${(loc.elevation || 520).toLocaleString('de-DE')} m`;
+  if (elevEl) {
+    const elevVal = Number.isFinite(Number(loc.elevation)) ? Math.round(Number(loc.elevation)) : 520;
+    elevEl.innerText = `${elevVal.toLocaleString('de-DE')} m`;
+  }
 
   // 2. Reale Berechnung des Urban Heat Island Effekts (UHI Delta)
   // Bei schwachem Wind & nachts maximal; bei starkem Wind turbulente Durchmischung
@@ -567,7 +571,7 @@ export function renderCityPanel() {
   const urbanTemp = Math.round((t + uhiDelta) * 10) / 10;
 
   const uhiEl = document.getElementById('city-heat-island');
-  if (uhiEl) uhiEl.innerText = `+${uhiDelta.toFixed(1)} °C`;
+  if (uhiEl) uhiEl.innerText = formatTempDelta(uhiDelta, { decimals: 1, unit: state.unit, withUnit: true, signed: true }).replace('°', ' °');
 
   const uhiSub = document.getElementById('city-uhi-sub');
   if (uhiSub) {
@@ -575,11 +579,10 @@ export function renderCityPanel() {
   }
 
   const urbanTempEl = document.getElementById('city-urban-temp');
-  if (urbanTempEl) urbanTempEl.innerText = `${Math.round(urbanTemp)}°C (Zentrum)`;
+  if (urbanTempEl) urbanTempEl.innerText = `${formatTemp(urbanTemp, { unit: state.unit, withUnit: true })} (Zentrum)`;
 
   // 3. Thermischer Komfort & Hitzestress-Ampel
   const comfortBadge = document.getElementById('city-comfort-badge');
-  const comfortLabel = document.getElementById('city-comfort-label');
   let comfortText = '🟢 Behaglich';
   let comfortClass = 'badge-good';
 
@@ -601,7 +604,6 @@ export function renderCityPanel() {
     comfortBadge.innerText = comfortText;
     comfortBadge.className = `card-tag city-badge ${comfortClass}`;
   }
-  if (comfortLabel) comfortLabel.innerText = comfortText;
 
   // 4. Nachtkühlung & Lüftungsfenster
   const todayIdx = getTodayDailyIndex(daily).idx;
@@ -726,8 +728,8 @@ function renderCityTimeline(hourly, uhiDelta) {
     item.innerHTML = `
       <span class="cti-time">${timeStr}</span>
       <span class="cti-icon">${isDayTime ? (cityT >= 26 ? '☀️' : '⛅') : '🌙'}</span>
-      <strong class="cti-temp">${cityT}°</strong>
-      <small class="cti-uhi">+${itemUhi.toFixed(1)}° UHI</small>
+      <strong class="cti-temp">${formatTemp(rawT + itemUhi, { unit: state.unit, withUnit: false })}</strong>
+      <small class="cti-uhi">${formatTempDelta(itemUhi, { decimals: 1, unit: state.unit, withUnit: false, signed: true })} UHI</small>
       <span class="cti-status ${statusClass}">${statusTag}</span>
     `;
     fragment.appendChild(item);
@@ -851,9 +853,7 @@ export function getAlignedAltitudeProfiles() {
   }
 
   if (bestIdx > 0) {
-    const aligned = profiles.slice(bestIdx);
-    state.microData.altitudeProfile = aligned;
-    return aligned;
+    return profiles.slice(bestIdx);
   }
 
   return profiles;
@@ -924,7 +924,7 @@ export function renderAltitudeChart() {
         <div class="tcb-identity">
           <span class="tier-icon-box">${level.icon}</span>
           <div class="tier-title-wrap">
-            <span class="tier-name">${level.name}</span>
+            <span class="tier-name">${escapeHtml(level.name)}</span>
             <span class="tier-elevation-badge">${level.z.toLocaleString('de-DE')} m</span>
           </div>
         </div>
@@ -936,8 +936,8 @@ export function renderAltitudeChart() {
           </div>
 
           <div class="tcb-condition">
-            <span class="p-icon">${precipIcon}</span>
-            <span class="p-text">${precipType}</span>
+            <span class="p-icon">${escapeHtml(precipIcon)}</span>
+            <span class="p-text">${escapeHtml(precipType)}</span>
           </div>
 
           <div class="tcb-wind">
@@ -971,7 +971,7 @@ export function renderAltitudeChart() {
             <strong class="td-val">
               ${level.gusts || Math.round(level.wind * 1.35)} km/h
               ${level.foehnActive ? '• 💨 Föhn' : ''}
-              ${level.windNote ? '• ' + level.windNote : ''}
+              ${level.windNote ? '• ' + escapeHtml(level.windNote) : ''}
             </strong>
           </div>
         </div>
@@ -985,16 +985,6 @@ export function renderAltitudeChart() {
     container.appendChild(card);
   });
 }
-
-/**
- * 3D-Bergmodell vollständig entfernt.
- * Sichere Kompatibilitäts-Stubs für bestehende Referenzen.
- */
-export function renderMountain3DModel() {}
-export function updateMountain3DHUD() {}
-export function drawMountain3DCanvas() {}
-export function startMountain3DAnimation() {}
-export function stopMountain3DAnimation() {}
 
 /**
  * Globaler Helfer zum sofortigen Laden bekannter Berggipfel
@@ -1038,9 +1028,6 @@ export function setupMountainControls() {
     });
   }
 }
-
-// Abwärtskompatibler Alias
-export const setupMountain3DControls = setupMountainControls;
 
 // 24h Interaktiver Mini-Stundenstreifen mit realer fortlaufender Uhrzeit und (+1h) darunter
 export function renderAltitudeHoursScroller() {
@@ -1167,23 +1154,8 @@ export function selectAltitudeHour(hourIndex, shouldScroll = true) {
   renderAltitudeChart();
 }
 
-// Event-Listener für Stepper und Schnellauswahl
+// Event-Listener für Schnellauswahl & 24h-Stundenleiste
 export function setupAltitudeTimeControls() {
-  const prevBtn = document.getElementById('time-step-prev');
-  const nextBtn = document.getElementById('time-step-next');
-
-  if (prevBtn) {
-    prevBtn.addEventListener('click', () => {
-      selectAltitudeHour(state.selectedAltitudeHour - 1, true);
-    });
-  }
-
-  if (nextBtn) {
-    nextBtn.addEventListener('click', () => {
-      selectAltitudeHour(state.selectedAltitudeHour + 1, true);
-    });
-  }
-
   // Quick Preset Bar Delegierung
   const quickBar = document.getElementById('profile-quick-times-bar');
   if (quickBar) {
@@ -1229,19 +1201,18 @@ if (typeof window !== 'undefined') {
   let lastCheckedHour = new Date().getHours();
   let lastCheckedDayKey = getLocalDateKey(new Date());
   const refreshTab2OnTimeChange = () => {
+    if (state.activeTab !== 'tab-mountain' || (typeof document !== 'undefined' && document.hidden)) return;
     const now = new Date();
     const curH = now.getHours();
     const curDayKey = getLocalDateKey(now);
     if (curH !== lastCheckedHour || curDayKey !== lastCheckedDayKey) {
       lastCheckedHour = curH;
       lastCheckedDayKey = curDayKey;
-      if (state.activeTab === 'tab-mountain' && (state.microData || state.weatherData)) {
-        if (state.currentLocation?.isMountain && state.microData) {
-          renderAltitudeHoursScroller();
-          selectAltitudeHour(state.selectedAltitudeHour || 0, false);
-        } else if (!state.currentLocation?.isMountain && state.weatherData) {
-          renderCityPanel();
-        }
+      if (state.currentLocation?.isMountain && state.microData) {
+        renderAltitudeHoursScroller();
+        selectAltitudeHour(state.selectedAltitudeHour || 0, false);
+      } else if (!state.currentLocation?.isMountain && state.weatherData) {
+        renderCityPanel();
       }
     }
   };

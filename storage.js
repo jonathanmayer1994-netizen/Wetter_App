@@ -4,6 +4,8 @@
  * and high-capacity offline storage with graceful fallback.
  */
 
+import { calculateHaversineDistanceKm } from './core/domUtils.js';
+
 const DB_NAME = 'BestWeatherAlpineDB';
 const DB_VERSION = 3;
 
@@ -42,7 +44,18 @@ function getDB() {
       }
     };
 
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => {
+      dbPromise = null;
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => {
+        try { db.close(); } catch (_) {}
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => {
       dbPromise = null; // Rejection nicht permanent cachen
       reject(req.error);
@@ -252,6 +265,7 @@ export const AlpineStorage = {
     } catch (e) {
       try {
         localStorage.setItem('alpine_offline_weather', JSON.stringify({
+          id: payload.id,
           locName: loc.name,
           timestamp: payload.timestamp,
           weatherData,
@@ -328,12 +342,13 @@ export const AlpineStorage = {
           req.onerror = () => resolve(fallbackLocal());
         } else {
           let newest = null;
+          const allowStale = typeof navigator !== 'undefined' && navigator.onLine === false;
           const req = store.openCursor();
           req.onsuccess = (e) => {
             const cursor = e.target.result;
             if (cursor) {
               const val = cursor.value;
-              if (!isWeatherCacheValidForToday(val)) {
+              if (!isWeatherCacheValidForToday(val, null, allowStale)) {
                 try { cursor.delete(); } catch (_) {}
               } else if (!newest || (val?.timestamp || 0) > (newest?.timestamp || 0)) {
                 newest = val;
@@ -358,13 +373,6 @@ export const AlpineStorage = {
     const targetLat = Number(lat);
     const targetLon = Number(lon);
     if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return null;
-    const haversineKm = (la1, lo1, la2, lo2) => {
-      const toRad = (d) => (d * Math.PI) / 180;
-      const dLat = toRad(la2 - la1);
-      const dLon = toRad(lo2 - lo1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(la1)) * Math.cos(toRad(la2)) * Math.sin(dLon / 2) ** 2;
-      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    };
     try {
       const db = await getDB();
       return await new Promise((resolve) => {
@@ -381,7 +389,7 @@ export const AlpineStorage = {
               const vLat = Number(val.loc.lat ?? val.loc.latitude);
               const vLon = Number(val.loc.lon ?? val.loc.longitude);
               if (Number.isFinite(vLat) && Number.isFinite(vLon)) {
-                const distKm = haversineKm(targetLat, targetLon, vLat, vLon);
+                const distKm = calculateHaversineDistanceKm(targetLat, targetLon, vLat, vLon);
                 if (distKm <= maxKm && (!best || distKm < best.distanceKm)) {
                   best = { entry: val, distanceKm: distKm };
                 }
@@ -451,14 +459,17 @@ export const AlpineStorage = {
 
   async clearOfflineWeatherCache() {
     try {
-      ['alpine_offline_weather', 'alpine_offline_weather_data', 'tour_current_tour'].forEach(k => {
+      ['alpine_offline_weather', 'alpine_offline_weather_data', 'alpine_offline_last_location', 'tour_current_tour', 'bw_http_l2_index'].forEach(k => {
         try { localStorage.removeItem(k); } catch (_) {}
       });
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith('bw_http_cache_') || k.startsWith('bw_cache_'))) {
+        if (k && (k.startsWith('bw_http_cache_') || k.startsWith('bw_cache_') || k.startsWith('bw_l2_'))) {
           localStorage.removeItem(k);
         }
+      }
+      if (typeof window !== 'undefined' && typeof window.clearPersistentHttpCache === 'function') {
+        window.clearPersistentHttpCache();
       }
     } catch (_) {}
     try {
@@ -591,6 +602,29 @@ export const AlpineStorage = {
    * Liefert die stabile, anonyme Geräte-UUID (RFC 4122 v4).
    * Doppelwandig in LocalStorage & IndexedDB (meta) gesichert – übersteht PWA-Updates & Cache-Busting.
    */
+  async hydrateDeviceUuidFromIdb() {
+    const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    try {
+      const db = await getDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('meta', 'readonly');
+        const req = tx.objectStore('meta').get('bw_push_device_uuid');
+        req.onsuccess = () => {
+          const idbVal = req.result && typeof req.result.value === 'string' ? req.result.value : null;
+          if (idbVal && UUID_V4_REGEX.test(idbVal)) {
+            this.safeSetItem('bw_push_device_uuid', idbVal);
+            resolve(idbVal);
+          } else {
+            resolve(null);
+          }
+        };
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
+    }
+  },
+
   getDeviceUuid() {
     const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     let uuid = this.safeGetItem('bw_push_device_uuid', null);
@@ -605,7 +639,13 @@ export const AlpineStorage = {
         });
       }
       this.safeSetItem('bw_push_device_uuid', uuid);
-      this.setMeta('bw_push_device_uuid', uuid).catch(() => {});
+      // Prüfe IDB zuerst, damit eine vorhandene Geräte-UUID nach LocalStorage-Eviction wiederhergestellt statt überschrieben wird
+      const candidate = uuid;
+      this.hydrateDeviceUuidFromIdb().then((existingIdb) => {
+        if (!existingIdb) {
+          this.setMeta('bw_push_device_uuid', candidate).catch(() => {});
+        }
+      }).catch(() => {});
     }
     return uuid;
   },

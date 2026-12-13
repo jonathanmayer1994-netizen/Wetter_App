@@ -1,21 +1,12 @@
-import http.server
-import socketserver
-import threading
-import time
 import os
 import sys
+import tempfile
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_scrubber_tests():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server_thread.start()
+    httpd, port = start_test_http_server()
     
     print(f"🚀 Timeline Scrubber Test Server running on http://127.0.0.1:{port}")
     
@@ -40,16 +31,18 @@ def run_scrubber_tests():
             'has_touch': True
         }
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context(**device)
+        context = browser.new_context(**device, service_workers="block")
+        install_weather_mocks(context)
         page = context.new_page()
         
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         
         print("\n--- TEST: Mobile Viewport Load & Navigation to Map Tab ---")
-        page.goto(f"http://127.0.0.1:{port}/index.html")
+        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#hero-location-name", timeout=10000)
-        page.wait_for_timeout(1000)
+        page.wait_for_timeout(400)
         
         report("Initial page loaded with zero JS errors", len(page_errors) == 0, str(page_errors))
         
@@ -130,7 +123,7 @@ def run_scrubber_tests():
         }""")
         page.wait_for_timeout(300)
         
-        artifact_path = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_map_floating_scrubber_hud.png"
+        artifact_path = os.path.join(tempfile.gettempdir(), "verified_map_floating_scrubber_hud.png")
         page.screenshot(path=artifact_path)
         report(f"Saved verified screenshot artifact to {artifact_path}", os.path.exists(artifact_path))
         

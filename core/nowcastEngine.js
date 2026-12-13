@@ -162,18 +162,29 @@ export function analyzeRainNowcastSeries(slots = [], thresholdMmH = 0.18) {
  * Erstellt normalisierte Nowcast-Slots aus Open-Meteo minutely_15 relativ zu nowMs.
  * Verhindert den 00:00-Index-Bug bei fehlendem past_minutely_15.
  */
-export function buildMinutely15Slots(minutely15, nowMs = Date.now(), maxMin = 90) {
+export function buildMinutely15Slots(minutely15, nowMs = Date.now(), maxMin = 90, utcOffsetSeconds = null) {
   const slots = [];
   if (!minutely15 || !Array.isArray(minutely15.time) || !Array.isArray(minutely15.precipitation)) {
     return slots;
   }
+  const hasOffset = typeof utcOffsetSeconds === 'number' && Number.isFinite(utcOffsetSeconds);
+  const seenOffsets = new Set();
   for (let i = 0; i < minutely15.time.length; i++) {
-    const tMs = new Date(minutely15.time[i]).getTime();
+    const raw = String(minutely15.time[i] || '');
+    let tMs;
+    if (hasOffset && raw && !/Z$|[+-]\d{2}:\d{2}$/.test(raw)) {
+      tMs = Date.parse(`${raw.length === 16 ? `${raw}:00` : raw}Z`) - utcOffsetSeconds * 1000;
+    } else {
+      tMs = new Date(raw).getTime();
+    }
     if (!Number.isFinite(tMs)) continue;
     const diffMin = Math.round((tMs - nowMs) / 60000);
     if (diffMin >= -10 && diffMin <= maxMin) {
+      const mOff = Math.max(0, diffMin);
+      if (seenOffsets.has(mOff)) continue;
+      seenOffsets.add(mOff);
       slots.push({
-        minuteOffset: Math.max(0, diffMin),
+        minuteOffset: mOff,
         mmH: (Number(minutely15.precipitation[i]) || 0) * 4,
         weatherCode: Number(minutely15.weather_code?.[i]) || 0
       });

@@ -7,6 +7,9 @@
  * - In-Flight Request Deduplication, AbortController, Auto-Timeouts & XSS Sanitization
  */
 
+import { escapeHtml, getLocalCalendarDateKey as getLocalDateKey } from './core/domUtils.js';
+export { escapeHtml, getLocalDateKey };
+
 const L2_INDEX_KEY = 'bw_http_l2_index_v1';
 const L2_ENTRY_PREFIX = 'bw_l2_';
 const COOLDOWN_STORAGE_KEY = 'bw_api_cooldowns_v1';
@@ -50,21 +53,21 @@ function clonePayload(val) {
   }
 }
 
-export function getLocalDateKey(ts = Date.now()) {
-  const d = ts instanceof Date ? ts : new Date(ts);
-  if (isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+function getTargetDateKey(data, ts = Date.now()) {
+  const utcOffsetSec = Number(data?.utc_offset_seconds);
+  if (Number.isFinite(utcOffsetSec)) {
+    const shifted = new Date(ts + utcOffsetSec * 1000);
+    return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(shifted.getUTCDate()).padStart(2, '0')}`;
+  }
+  return getLocalDateKey(ts);
 }
 
 function isForecastCacheStaleForToday(data, entryTs, effectiveTtl) {
   if (!effectiveTtl || effectiveTtl <= 0 || effectiveTtl > 12 * 60 * 60 * 1000) {
     return false;
   }
-  const todayKey = getLocalDateKey(Date.now());
-  if (entryTs && getLocalDateKey(entryTs) !== todayKey) {
+  const todayKey = getTargetDateKey(data, Date.now());
+  if (entryTs && getTargetDateKey(data, entryTs) !== todayKey) {
     return true;
   }
   const firstDaily = data && data.daily && Array.isArray(data.daily.time) && data.daily.time[0]
@@ -207,8 +210,16 @@ function saveQuotaStats(stats, immediate = false) {
   }
 }
 
+function getCurrentQuotaStats() {
+  const today = getTodayDateKey();
+  if (_quotaStatsMem && _quotaStatsMem.date !== today) {
+    _quotaStatsMem = null;
+  }
+  return _quotaStatsMem || loadQuotaStats();
+}
+
 function bumpStat(field, delta = 1, extra = null) {
-  const stats = _quotaStatsMem || loadQuotaStats();
+  const stats = getCurrentQuotaStats();
   stats[field] = (stats[field] || 0) + delta;
   if (extra && typeof extra === 'object') {
     Object.assign(stats, extra);
@@ -217,11 +228,11 @@ function bumpStat(field, delta = 1, extra = null) {
 }
 
 export function getApiQuotaStats() {
-  return _quotaStatsMem ? { ..._quotaStatsMem } : loadQuotaStats();
+  return { ...getCurrentQuotaStats() };
 }
 
 export function recordExternalNetworkCall(url, costEstimate = 1, meta = null) {
-  const stats = _quotaStatsMem || loadQuotaStats();
+  const stats = getCurrentQuotaStats();
   stats.networkCalls = (stats.networkCalls || 0) + 1;
   stats.estimatedCost = Math.round(((stats.estimatedCost || 0) + (Number(costEstimate) || 1)) * 100) / 100;
   if (meta && typeof meta === 'object') Object.assign(stats, meta);
@@ -398,6 +409,9 @@ export function clearPersistentHttpCache() {
     ls.removeItem(L2_INDEX_KEY);
   } catch (_) {}
 }
+if (typeof window !== 'undefined') {
+  window.clearPersistentHttpCache = clearPersistentHttpCache;
+}
 
 // =============================================================================
 // GLOBALER HTTP 429 CIRCUIT BREAKER (Host-basiert, persistent in localStorage)
@@ -565,9 +579,11 @@ export function parseRetryAfterMs(res, fallbackMs = DEFAULT_429_COOLDOWN_MS) {
       if (!rawMs) {
         const resetHdr = headers.get('x-ratelimit-reset');
         if (resetHdr !== null && resetHdr !== '') {
-          const resetEpochSec = Number(resetHdr);
-          if (Number.isFinite(resetEpochSec) && resetEpochSec > 0) {
-            rawMs = Math.max(0, resetEpochSec * 1000 - Date.now());
+          const resetNum = Number(resetHdr);
+          if (Number.isFinite(resetNum) && resetNum > 0) {
+            rawMs = resetNum > 1e9
+              ? Math.max(0, resetNum * 1000 - Date.now())
+              : Math.max(0, resetNum * 1000);
           }
         }
       }
@@ -622,19 +638,6 @@ function getStaleFallbackData(cacheKey, allowStale = true) {
     return l2.data;
   }
   return null;
-}
-
-/**
- * XSS-Schutz: Sichere HTML-Maskierung aller Strings vor dem Einfügen in innerHTML
- */
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -721,16 +724,18 @@ export async function resilientFetch(url, options = {}) {
     const controller = new AbortController();
     let externalAborted = false;
     let timedOut = false;
+    let abortHandler = null;
 
     if (options.signal) {
       if (options.signal.aborted) {
         externalAborted = true;
         controller.abort();
       } else {
-        options.signal.addEventListener('abort', () => {
+        abortHandler = () => {
           externalAborted = true;
           controller.abort();
-        }, { once: true });
+        };
+        options.signal.addEventListener('abort', abortHandler, { once: true });
       }
     }
     if (cancelCategory) {
@@ -747,7 +752,7 @@ export async function resilientFetch(url, options = {}) {
         }, timeoutMs);
       });
 
-      const isWeatherApi = /open-meteo\.com|brightsky\.dev|geosphere\.at|rainviewer\.com/i.test(String(url));
+      const isWeatherApi = /open-meteo\.com|brightsky\.dev|geosphere\.at|rainviewer\.com|api\.met\.no/i.test(String(url));
       const networkPromise = fetch(url, {
         signal: controller.signal,
         cache: (forceRefresh || isWeatherApi) ? 'no-store' : 'default',
@@ -847,13 +852,16 @@ export async function resilientFetch(url, options = {}) {
       }
       throw err;
     } finally {
+      if (abortHandler && options.signal) {
+        try { options.signal.removeEventListener('abort', abortHandler); } catch (_) {}
+      }
       if (cancelCategory && activeControllers.get(cancelCategory) === controller) {
         activeControllers.delete(cancelCategory);
       }
     }
   })();
 
-  if (!cancelCategory) {
+  if (!cancelCategory && !options.signal) {
     inFlightRequests.set(key, fetchPromise);
     fetchPromise
       .finally(() => {

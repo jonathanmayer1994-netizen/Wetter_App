@@ -15,7 +15,7 @@ import { getLocalDateKey } from './httpClient.js';
 
 // Domain Feature Modules (Task 1a)
 import { setupLocationTypeToggle, updateLocationHeaderUI, updateHeaderOfflineIndicator, updateAlpineSkyIllumination, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
-import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupMountain3DControls, setupWebcamModal, renderAdaptiveTab2 } from './features/mountain.js';
+import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupWebcamModal, renderAdaptiveTab2 } from './features/mountain.js';
 import { initLeafletMap, stopRadarAnimation, stopWindCanvas, resumeWindCanvasIfActive, updateMapLocation, updatePointWeatherCard, updateWeatherOverlay, enterMobileMapFullscreen, exitMobileMapFullscreen, ensureFreshMapRadar } from './features/map.js';
 import { setupGPXInspector, setupSportsTab, initSportsTour } from './features/sports.js';
 import { setupSearch, setupSpotlightAndQuickGps, updateNavigationWarningBadges, selectExactLocation, initSearchHandlers, triggerExactGps } from './features/search.js';
@@ -253,11 +253,20 @@ export function checkFreshnessAndRollover(reason = 'resume') {
   if (!state.currentLocation) return;
 
   const now = Date.now();
-  const todayKey = getLocalDateKey(now);
+  if (now < _apiCooldownUntil) return;
+  const targetOffsetSec = Number(state.weatherData?.utc_offset_seconds);
+  const targetDateKey = (ts) => {
+    if (Number.isFinite(targetOffsetSec)) {
+      const shifted = new Date(ts + targetOffsetSec * 1000);
+      return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(shifted.getUTCDate()).padStart(2, '0')}`;
+    }
+    return getLocalDateKey(ts);
+  };
+  const todayKey = targetDateKey(now);
   const dailyFirstKey = state.weatherData?.daily?.time?.[0]
     ? String(state.weatherData.daily.time[0]).slice(0, 10)
     : '';
-  const loadedDayKey = state.lastWeatherDayKey || '';
+  const loadedDayKey = state.lastWeatherLoadedAt ? targetDateKey(state.lastWeatherLoadedAt) : (state.lastWeatherDayKey || '');
 
   const isDateRolledOver = Boolean(
     (dailyFirstKey && dailyFirstKey < todayKey) ||
@@ -303,6 +312,7 @@ export function checkFreshnessAndRollover(reason = 'resume') {
 // =============================================================================
 let activeLocationAbortController = null;
 let activeLocationSequence = 0;
+let _apiCooldownUntil = 0;
 let lastRenderedFingerprint = '';
 
 function buildWeatherRenderFingerprint(loc, weatherData, microData) {
@@ -554,16 +564,33 @@ export async function loadLocation(loc, options = {}) {
         multiModel: state.multiModel,
         modelHistory: microResult.modelHistory,
         radarData: microResult.radarData,
-        webcams: MicroEngine.getMountainWebcams(validLoc.name, validLoc.lat, validLoc.lon)
+        webcams: MicroEngine.getMountainWebcams(validLoc.name, validLoc.lat, validLoc.lon, { strictAlpineOnly: true }),
+        biasCorrection: microResult.biasCorrection
       });
       state.actualVerification = verificationResult;
 
-      // Wenn Bayesianische Modellgewichte berechnet wurden, in multiModel übernehmen
+      // Wenn Bayesianische Modellgewichte berechnet wurden, in multiModel & weightedConsensus übernehmen
       if (verificationResult?.modelEvaluation?.models && state.multiModel?.weights) {
         const evModels = verificationResult.modelEvaluation.models;
         if (evModels.icon_d2?.weight) state.multiModel.weights.regional = evModels.icon_d2.weight;
         if (evModels.ecmwf?.weight) state.multiModel.weights.ecmwf = evModels.ecmwf.weight;
         if (evModels.gfs?.weight) state.multiModel.weights.gfs = evModels.gfs.weight;
+        const mm = state.multiModel;
+        const wReg = mm.weights.regional || 0;
+        const wEc = mm.weights.ecmwf || 0;
+        const wGfs = mm.weights.gfs || 0;
+        const wSum = wReg + wEc + wGfs;
+        if (wSum > 0 && mm.weightedConsensus && mm.ecmwf && mm.gfs) {
+          const calcWeighted = (vR, vE, vG) => {
+            let num = 0, den = 0;
+            if (typeof vR === 'number') { num += wReg * vR; den += wReg; }
+            if (typeof vE === 'number') { num += wEc * vE; den += wEc; }
+            if (typeof vG === 'number') { num += wGfs * vG; den += wGfs; }
+            return den > 0 ? Math.round((num / den) * 10) / 10 : null;
+          };
+          const newCurT = calcWeighted(mm.regional?.currentTemp, mm.ecmwf.currentTemp, mm.gfs.currentTemp);
+          if (newCurT !== null) mm.weightedConsensus.currentTemp = newCurT;
+        }
       }
     } catch (e) {
       console.warn('ActualEngine verification failed:', e);
@@ -580,6 +607,7 @@ export async function loadLocation(loc, options = {}) {
     });
     state.isOfflineMode = false;
     state.offlineMeta = null;
+    _apiCooldownUntil = 0;
     updateHeaderOfflineIndicator();
 
     const heroTime = document.getElementById('hero-update-time');
@@ -654,7 +682,12 @@ export async function loadLocation(loc, options = {}) {
     }
     if (cached?.weatherData) {
       hideConnectionErrorOverlay();
-      state.isOfflineMode = true;
+      const networkDown = typeof navigator !== 'undefined' && navigator.onLine === false;
+      state.isOfflineMode = networkDown;
+      if (!networkDown) {
+        const waitMs = Math.max(30_000, Number(err?.retryAfterMs) || 60_000);
+        _apiCooldownUntil = Date.now() + waitMs;
+      }
       state.lastWeatherLoadedAt = cached.timestamp || Date.now();
       state.lastWeatherDayKey = getLocalDateKey(state.lastWeatherLoadedAt);
       const baseElev = Number(cached.loc?.elevation) || 500;
@@ -794,6 +827,7 @@ function setupConnectionErrorOverlay() {
     });
   }
   let _netProbeInFlight = null;
+  let _lastAutoForceRefreshAt = 0;
   const checkRealConnectivity = async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       if (!state.isOfflineMode) {
@@ -817,7 +851,10 @@ function setupConnectionErrorOverlay() {
           const wasOffline = state.isOfflineMode;
           state.isOfflineMode = false;
           updateHeaderOfflineIndicator();
-          if (wasOffline && state.currentLocation) {
+          const nowTs = Date.now();
+          const canRetryApi = nowTs >= _apiCooldownUntil && (nowTs - _lastAutoForceRefreshAt) >= 30_000;
+          if (wasOffline && state.currentLocation && canRetryApi) {
+            _lastAutoForceRefreshAt = nowTs;
             loadLocation(state.currentLocation, { forceRefresh: true });
           }
           return true;
@@ -880,7 +917,6 @@ window.loadLocation = loadLocation;
 window.selectExactLocation = selectExactLocation;
 window.renderOverviewTab = renderOverviewTab;
 window.renderAdaptiveTab2 = renderAdaptiveTab2;
-window.drawMountain3DCanvas = () => {};
 window.openDayDetailModal = openDayDetailModal;
 window.convertTemp = convertTemp;
 window.updatePointWeatherCard = updatePointWeatherCard;

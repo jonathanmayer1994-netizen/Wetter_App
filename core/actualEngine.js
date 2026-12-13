@@ -28,7 +28,8 @@ export const ActualEngine = {
     multiModel,
     modelHistory,
     radarData,
-    webcams = null
+    webcams = null,
+    biasCorrection = null
   }) {
     if (!weatherRaw || !weatherRaw.current || !weatherRaw.hourly) {
       return null;
@@ -37,17 +38,18 @@ export const ActualEngine = {
     const cur = weatherRaw.current;
     const h = weatherRaw.hourly;
     const nowMs = Date.now();
+    const utcOffsetSec = Number.isFinite(weatherRaw.utc_offset_seconds) ? weatherRaw.utc_offset_seconds : null;
 
     // 1. Speichere die aktuelle Vorhersage (Soll) in den Verifikations-Speicher
     try {
-      VerificationStore.saveForecastSnapshots(lat, lon, elevation, h, multiModel);
+      VerificationStore.saveForecastSnapshots(lat, lon, elevation, h, multiModel, utcOffsetSec);
     } catch (e) {
       console.warn('Forecast snapshot save failed:', e);
     }
 
     // 2. Extrahiere oder bilde die beste reale Bodenmessung (Ist)
-    const groundTruth = this.extractGroundTruthObservation(lat, lon, elevation, stationData, weatherRaw, modelHistory);
-    if (groundTruth) {
+    const groundTruth = this.extractGroundTruthObservation(lat, lon, elevation, stationData, weatherRaw, modelHistory, biasCorrection);
+    if (groundTruth && !groundTruth.isSyntheticGroundTruth) {
       try {
         VerificationStore.saveActualObservation(lat, lon, groundTruth);
       } catch (e) {
@@ -65,10 +67,15 @@ export const ActualEngine = {
     const liveDelta = this.computeLiveDelta(cur, groundTruth);
 
     // 6. Berechne Kalman-Bias-Korrektur für die nächsten 12 Stunden
+    // Wenn MicroEngine bereits die ersten 3h stations-/inversionsbereinigt hat, dort keine Doppel-Korrektur durchführen
+    const stationAlreadyApplied = Boolean(biasCorrection?.stationApplied);
     const kalmanDecay = this.computeKalmanDecay(liveDelta.tempDelta, liveDelta.windDelta, 12);
 
-    // 7. Wende die adaptive Kalman-Korrektur auf die ersten 12h der stündlichen Vorhersage an
-    this.applyKalmanToHourlyForecast(h, kalmanDecay, nowMs);
+    // 7. Wende die adaptive Kalman-Korrektur auf die stündliche Vorhersagekurve an
+    this.applyKalmanToHourlyForecast(h, kalmanDecay, nowMs, {
+      minHourOffset: stationAlreadyApplied ? 3 : 0,
+      utcOffsetSeconds: utcOffsetSec
+    });
 
     // 8. Alpine Phänomenerkennung (Inversionen, Föhn-Diskrepanzen, Niederschlags-Phasenshift)
     const orographicInsights = this.detectAlpineDiscrepancies(elevation, isMountain, stationData, liveDelta, radarData, cur);
@@ -114,7 +121,7 @@ export const ActualEngine = {
       this.applyUserGroundTruthAdjustment(cur, h, userReport);
     }
 
-    const hasRealStation = Boolean(groundTruth && !groundTruth.isSyntheticGroundTruth);
+    const hasRealStation = Boolean(groundTruth && !groundTruth.isSyntheticGroundTruth && !groundTruth.isSynthetic);
     const payload = {
       timestamp: new Date().toISOString(),
       locationKey: VerificationStore.getLocationKey(lat, lon),
@@ -142,21 +149,30 @@ export const ActualEngine = {
   /**
    * Extrahiert oder synthese-validiert die tatsächliche Bodenmessung
    */
-  extractGroundTruthObservation(lat, lon, elevation, stationData, weatherRaw, modelHistory) {
+  extractGroundTruthObservation(lat, lon, elevation, stationData, weatherRaw, modelHistory, biasCorrection = null) {
     if (stationData && stationData.current && typeof stationData.current.temperature === 'number') {
       const src = stationData.source || {};
       const distKm = src.distance ? Math.round((src.distance / 1000) * 10) / 10 : 5.0;
       const isSyn = Boolean(stationData.isSynthetic || src.isSynthetic);
+      const stElev = Number.isFinite(Number(src.height)) ? Number(src.height)
+        : (Number.isFinite(Number(stationData.elevation)) ? Number(stationData.elevation) : Math.round(elevation));
+      const rawStTemp = stationData.current.temperature;
+      // Höhenangleichung falls Station und Zielpunkt differieren und keine Entkopplung aktiv ist
+      const dz = elevation - stElev;
+      const elevAdjustedTemp = (biasCorrection && biasCorrection.stationApplied && typeof weatherRaw?.current?.temperature_2m === 'number')
+        ? rawStTemp - (dz / 100) * 0.65
+        : rawStTemp;
       return {
         timestamp: stationData.current.timestamp || new Date().toISOString(),
         source: isSyn ? 'NWP-Referenzstation (Modell)' : 'Offizielle Messstation',
         network: stationData.network || src.network || 'DWD/CH-OGD/ZAMG',
         stationName: src.station_name || stationData.station_name || 'Bodenstation',
-        stationElevation: src.height || stationData.elevation || Math.round(elevation),
+        stationElevation: stElev,
         distanceKm: distKm,
         isSynthetic: isSyn,
-        temp: stationData.current.temperature,
-        apparentTemp: stationData.current.apparent_temperature || stationData.current.temperature,
+        isSyntheticGroundTruth: isSyn,
+        temp: Math.round(elevAdjustedTemp * 10) / 10,
+        apparentTemp: stationData.current.apparent_temperature || Math.round(elevAdjustedTemp * 10) / 10,
         windSpeed: stationData.current.wind_speed_10m || 0,
         windGusts: stationData.current.wind_gusts_10m || (stationData.current.wind_speed_10m ? Math.round(stationData.current.wind_speed_10m * 1.35) : 0),
         precip: stationData.current.precipitation_60 ?? 0,
@@ -446,14 +462,21 @@ export const ActualEngine = {
   /**
    * Wendet die Kalman-Korrektur nahtlos auf die stündliche Vorhersagekurve an
    */
-  applyKalmanToHourlyForecast(hourly, kalmanDecay, nowMs) {
+  applyKalmanToHourlyForecast(hourly, kalmanDecay, nowMs, { minHourOffset = 0, utcOffsetSeconds = null } = {}) {
     if (!hourly || !Array.isArray(hourly.time) || !kalmanDecay || kalmanDecay.length === 0) return;
 
-    // Finde den Index der aktuellen Stunde
+    const parseLocalMs = (s) => {
+      if (typeof s === 'string' && !/Z$|[+-]\d{2}:\d{2}$/.test(s) && Number.isFinite(utcOffsetSeconds)) {
+        return Date.parse(`${s}:00Z`) - Number(utcOffsetSeconds) * 1000;
+      }
+      return new Date(s).getTime();
+    };
+
+    // Finde den Index der aktuellen Stunde (über den gesamten Zeitraum, nicht hart auf Index < 24 begrenzt)
     let curIdx = 0;
     let minDiff = Infinity;
-    for (let i = 0; i < Math.min(24, hourly.time.length); i++) {
-      const diff = Math.abs(new Date(hourly.time[i]).getTime() - nowMs);
+    for (let i = 0; i < hourly.time.length; i++) {
+      const diff = Math.abs(parseLocalMs(hourly.time[i]) - nowMs);
       if (diff < minDiff) {
         minDiff = diff;
         curIdx = i;
@@ -462,6 +485,7 @@ export const ActualEngine = {
 
     // Wende Abkling-Korrektur auf die nächsten 12 Stunden an
     kalmanDecay.forEach((item) => {
+      if (item.hourOffset < minHourOffset) return;
       const targetIdx = curIdx + item.hourOffset;
       if (targetIdx < hourly.time.length) {
         if (hourly.temperature_2m && hourly.temperature_2m[targetIdx] !== undefined) {

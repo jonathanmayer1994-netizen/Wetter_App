@@ -283,26 +283,6 @@ export function initLeafletMap() {
   if (layerDoneBtn) layerDoneBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMapLayerDrawer(); });
   if (layerBackdrop) layerBackdrop.addEventListener('click', () => closeMapLayerDrawer());
 
-  const mldRecenterBtn = document.getElementById('mld-recenter-btn');
-  if (mldRecenterBtn) {
-    mldRecenterBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      clearInspectedMapPoint();
-      if (state.map.instance && state.currentLocation) {
-        state.map.instance.panTo([state.currentLocation.lat, state.currentLocation.lon], { animate: true });
-      }
-      closeMapLayerDrawer();
-    });
-  }
-  const mldAlpsBtn = document.getElementById('mld-alps-btn');
-  if (mldAlpsBtn) {
-    mldAlpsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (state.map.instance) state.map.instance.setView([47.2, 11.5], 7, { animate: true });
-      closeMapLayerDrawer();
-    });
-  }
-
   // Inspektor CTAs ("Als Hauptort laden" / "Schließen")
   const loadPrimaryBtn = document.getElementById('mpw-load-primary-btn');
   if (loadPrimaryBtn) {
@@ -341,16 +321,18 @@ export function initLeafletMap() {
   updateMapLayerPill();
 
   // Pan & Zoom Synchronisation
-  let panRenderRaf = null;
+  state.map._panRenderRaf = null;
   state.map.instance.on('move', () => {
+    if (state.activeTab !== 'tab-map') return;
     const wc = document.getElementById('wind-flow-canvas');
     if (wc && state.map.instance) {
       L.DomUtil.setPosition(wc, state.map.instance.containerPointToLayerPoint([0, 0]));
     }
     if (state.map._suppressNextMoveEndRender || state.map.activeOverlay === 'wind') return;
-    if (panRenderRaf) return;
-    panRenderRaf = requestAnimationFrame(() => {
-      panRenderRaf = null;
+    if (state.map._panRenderRaf) return;
+    state.map._panRenderRaf = requestAnimationFrame(() => {
+      state.map._panRenderRaf = null;
+      if (state.activeTab !== 'tab-map') return;
       const spec = getActiveInterpolatedRadarSpec();
       if (spec) {
         WeatherCanvasEngine.render(spec.frame, state.map.activeOverlay, {
@@ -365,6 +347,7 @@ export function initLeafletMap() {
   });
 
   state.map.instance.on('moveend zoomend', () => {
+    if (state.activeTab !== 'tab-map') return;
     syncTopReliefVisibility();
     if (state.map._suppressNextMoveEndRender) return;
     const spec = getActiveInterpolatedRadarSpec();
@@ -492,7 +475,8 @@ export function initLeafletMap() {
           rvFrameA: spec.frameA,
           rvFrameB: spec.frameB,
           morphAlpha: spec.morphAlpha,
-          stationsPreInterpolated: spec.morphAlpha > 0
+          stationsPreInterpolated: spec.morphAlpha > 0,
+          forceRestart: state.map.activeOverlay === 'wind'
         });
       }
       if (resizeDebounce) clearTimeout(resizeDebounce);
@@ -505,7 +489,8 @@ export function initLeafletMap() {
               rvFrameA: debSpec.frameA,
               rvFrameB: debSpec.frameB,
               morphAlpha: debSpec.morphAlpha,
-              stationsPreInterpolated: debSpec.morphAlpha > 0
+              stationsPreInterpolated: debSpec.morphAlpha > 0,
+              forceRestart: state.map.activeOverlay === 'wind'
             });
           }
         }
@@ -678,6 +663,7 @@ export function setMapBaseLayer(baseKey) {
   // Paket 1 Optimierung: keepBuffer auf 3 / 2 reduzieren + updateWhenZooming: false (~65% weniger parallele Kacheln)
   const options = {
     ...conf.options,
+    crossOrigin: 'anonymous',
     keepBuffer: 3,
     updateWhenZooming: false,
     updateWhenIdle: true
@@ -705,7 +691,7 @@ export function setMapBaseLayer(baseKey) {
     const hsPane = state.map.instance.getPane('hillshadePane') ? 'hillshadePane' : 'tilePane';
     const hsLayer = L.tileLayer(conf.hillshadeUrl, {
       pane: hsPane, maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
-      keepBuffer: 2, updateWhenZooming: false, className: 'ms-hillshade-tile'
+      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-hillshade-tile'
     });
     hsLayer.addTo(state.map.instance);
     state.map.hillshadeTileLayer = hsLayer;
@@ -716,7 +702,7 @@ export function setMapBaseLayer(baseKey) {
     const topReliefLayer = L.tileLayer(conf.topReliefUrl, {
       pane: trPane, opacity: resolvedKey === 'osm-dark' ? 0.44 : 0.36,
       maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
-      keepBuffer: 2, updateWhenZooming: false, className: 'ms-top-relief-tile'
+      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-top-relief-tile'
     });
     state.map.topReliefLayer = topReliefLayer;
     syncTopReliefVisibility();
@@ -727,7 +713,7 @@ export function setMapBaseLayer(baseKey) {
     const labelsOptions = {
       pane: lblPane, zIndex: 455, opacity: 0.98, subdomains: ['a', 'b', 'c', 'd'],
       maxNativeZoom: resolvedKey === 'osm-dark' ? 19 : 18, maxZoom: conf.options.maxZoom || 20,
-      keepBuffer: 2, updateWhenZooming: false, className: 'ms-labels-tile'
+      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-labels-tile'
     };
     if (conf.labelsUrl.includes('{r}')) labelsOptions.r = isRetina ? '@2x' : '';
     const labelsLayer = L.tileLayer(conf.labelsUrl, labelsOptions);
@@ -960,15 +946,17 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
         const textShadow = isDarkMap
           ? '0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85)'
           : '0 1px 3px rgba(255, 255, 255, 0.95), 0 0 6px rgba(255, 255, 255, 0.9)';
+        const safeName = escapeHtml(st.name);
+        const safeElev = escapeHtml(st.elevation);
         const m = L.marker([st.lat, st.lon], {
           icon: L.divIcon({
             className: 'custom-weather-icon',
-            html: `<div class="station-mini-chip wind-chip" style="background:transparent; border:none; box-shadow:none; text-shadow:${textShadow};"><span class="smc-name" style="color:${nameCol};">${st.name}</span><span class="smc-val" style="color:${color}; font-weight:800;">${spd} <small style="opacity:0.85;">(${gust})</small></span></div>`,
+            html: `<div class="station-mini-chip wind-chip" style="background:transparent; border:none; box-shadow:none; text-shadow:${textShadow};"><span class="smc-name" style="color:${nameCol};">${safeName}</span><span class="smc-val" style="color:${color}; font-weight:800;">${spd} <small style="opacity:0.85;">(${gust})</small></span></div>`,
             iconSize: null,
             iconAnchor: [24, 10]
           })
         }).addTo(state.map.weatherLayerGroup);
-        m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;"><strong>${st.name} (${st.elevation} m)</strong><br>Wind: <b>${spd} km/h</b> · Böen: <b>${gust} km/h</b> (${dir}°, ${bftClass})</div>`, { direction: 'top', offset: [0, -10] });
+        m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;"><strong>${safeName} (${safeElev} m)</strong><br>Wind: <b>${spd} km/h</b> · Böen: <b>${gust} km/h</b> (${dir}°, ${escapeHtml(bftClass)})</div>`, { direction: 'top', offset: [0, -10] });
         m.on('click', () => inspectMapPoint(st.lat, st.lon));
       });
       markDomMarkersFresh('wind');
@@ -998,7 +986,7 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
               iconAnchor: [12, 12]
             })
           }).addTo(state.map.weatherLayerGroup);
-          m.bindPopup(`<div style="font-family:sans-serif; color:#0f172a; padding:4px;"><strong style="color:${color}; font-size:13px;">⚡ Blitzentladung</strong><br><b>Typ:</b> ${s.type}<br><b>Stromstärke:</b> ${s.intensityKa} kA<br><b>Alter:</b> vor ${s.ageMinutes} Min.<br><b>Distanz:</b> ${s.distKm} km</div>`);
+          m.bindPopup(`<div style="font-family:sans-serif; color:#0f172a; padding:4px;"><strong style="color:${color}; font-size:13px;">⚡ Blitzentladung</strong><br><b>Typ:</b> ${escapeHtml(s.type)}<br><b>Stromstärke:</b> ${escapeHtml(s.intensityKa)} kA<br><b>Alter:</b> vor ${escapeHtml(s.ageMinutes)} Min.<br><b>Distanz:</b> ${escapeHtml(s.distKm)} km</div>`);
         });
       } else {
         stations.forEach(st => {
@@ -1012,7 +1000,7 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
                 iconAnchor: [12, 12]
               })
             }).addTo(state.map.weatherLayerGroup);
-            m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;">⚠️ <strong style="color:#b91c1c;">${st.name} (${relStr})</strong><br>Gewitterrisiko · CAPE: <b>${cape} J/kg</b> · Regen: <b>${st.precip} mm/h</b></div>`, { direction: 'top', offset: [0, -10] });
+            m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;">⚠️ <strong style="color:#b91c1c;">${escapeHtml(st.name)} (${escapeHtml(relStr)})</strong><br>Gewitterrisiko · CAPE: <b>${cape} J/kg</b> · Regen: <b>${st.precip} mm/h</b></div>`, { direction: 'top', offset: [0, -10] });
           }
         });
       }
@@ -1030,14 +1018,16 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
         const c = st.cloudCover !== undefined ? st.cloudCover : 50;
         const icon = c >= 80 ? '☁️' : (c >= 50 ? '⛅' : (c >= 20 ? '🌤️' : '☀️'));
         const desc = c >= 80 ? 'Bedeckt' : (c >= 50 ? 'Wolkig' : (c >= 20 ? 'Heiter' : 'Sonnig'));
+        const safeName = escapeHtml(st.name);
+        const safeElev = escapeHtml(st.elevation);
         const m = L.marker([st.lat, st.lon], {
           icon: L.divIcon({
             className: 'custom-weather-icon',
-            html: `<div class="station-mini-chip cloud-chip"><span>${icon}</span><span class="smc-name">${st.name}</span><span class="smc-val">${c}%</span></div>`,
+            html: `<div class="station-mini-chip cloud-chip"><span>${icon}</span><span class="smc-name">${safeName}</span><span class="smc-val">${c}%</span></div>`,
             iconAnchor: [38, 12]
           })
         }).addTo(state.map.weatherLayerGroup);
-        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${st.name} (${st.elevation} m)</strong><br>${desc} (<b>${c}%</b> Bewölkung)</div>`, { direction: 'top', offset: [0, -10] });
+        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${safeName} (${safeElev} m)</strong><br>${desc} (<b>${c}%</b> Bewölkung)</div>`, { direction: 'top', offset: [0, -10] });
         m.on('click', () => inspectMapPoint(st.lat, st.lon));
       });
       markDomMarkersFresh('clouds');
@@ -1059,14 +1049,16 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
         else if (tVal >= 18) color = '#f97316';
         else if (tVal >= 10) color = '#eab308';
         const isFrost = tVal <= 0;
+        const safeName = escapeHtml(st.name);
+        const safeElev = escapeHtml(st.elevation);
         const m = L.marker([st.lat, st.lon], {
           icon: L.divIcon({
             className: 'custom-weather-icon',
-            html: `<div class="station-mini-chip temp-chip" style="border-color:${color};"><span>${isFrost ? '❄️' : '🌡️'}</span><span class="smc-name">${st.name}</span><span class="smc-val" style="color:${color}; font-weight:800;">${tVal.toFixed(1)}°C</span></div>`,
+            html: `<div class="station-mini-chip temp-chip" style="border-color:${color};"><span>${isFrost ? '❄️' : '🌡️'}</span><span class="smc-name">${safeName}</span><span class="smc-val" style="color:${color}; font-weight:800;">${tVal.toFixed(1)}°C</span></div>`,
             iconAnchor: [42, 12]
           })
         }).addTo(state.map.weatherLayerGroup);
-        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${st.name} (${st.elevation} m)</strong><br>Temperatur: <b>${tVal.toFixed(1)}°C</b> · ${isFrost ? '❄️ Frost' : '💧 Plusgrade'}</div>`, { direction: 'top', offset: [0, -10] });
+        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${safeName} (${safeElev} m)</strong><br>Temperatur: <b>${tVal.toFixed(1)}°C</b> · ${isFrost ? '❄️ Frost' : '💧 Plusgrade'}</div>`, { direction: 'top', offset: [0, -10] });
         m.on('click', () => inspectMapPoint(st.lat, st.lon));
       });
       markDomMarkersFresh('temp');
@@ -1084,14 +1076,15 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
         let color = '#38bdf8', tag = 'Normal';
         if (p >= 1022) { color = '#3b82f6'; tag = '🔵 Hoch H'; }
         else if (p <= 1008) { color = '#ef4444'; tag = '🔴 Tief T'; }
+        const safeName = escapeHtml(st.name);
         const m = L.marker([st.lat, st.lon], {
           icon: L.divIcon({
             className: 'custom-weather-icon',
-            html: `<div class="station-mini-chip pressure-chip" style="border-color:${color};"><span>⏲️</span><span class="smc-name">${st.name}</span><span class="smc-val" style="color:${color}; font-weight:800;">${Math.round(p)} <small>hPa</small></span></div>`,
+            html: `<div class="station-mini-chip pressure-chip" style="border-color:${color};"><span>⏲️</span><span class="smc-name">${safeName}</span><span class="smc-val" style="color:${color}; font-weight:800;">${Math.round(p)} <small>hPa</small></span></div>`,
             iconAnchor: [44, 12]
           })
         }).addTo(state.map.weatherLayerGroup);
-        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${st.name}</strong>: <b>${p.toFixed(1)} hPa QNH</b> (${tag})</div>`, { direction: 'top', offset: [0, -10] });
+        m.bindTooltip(`<div style="color:#0f172a; padding:2px;"><strong>${safeName}</strong>: <b>${p.toFixed(1)} hPa QNH</b> (${tag})</div>`, { direction: 'top', offset: [0, -10] });
         m.on('click', () => inspectMapPoint(st.lat, st.lon));
       });
       markDomMarkersFresh('pressure');
@@ -1129,7 +1122,7 @@ export function startWindCanvas() {
 }
 
 export function stopWindCanvas() {
-  WeatherCanvasEngine.stopAnimation();
+  WeatherCanvasEngine.stopAnimation({ hideCanvas: true });
 }
 
 export function resumeWindCanvasIfActive() {

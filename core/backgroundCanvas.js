@@ -35,8 +35,9 @@ export class BackgroundCanvasEngine {
 
     if (supportsOffscreen && !this.reducedMotion) {
       try {
+        const candidateWorker = new Worker('./background.worker.js');
         const offscreen = this.canvas.transferControlToOffscreen();
-        this.worker = new Worker('./background.worker.js');
+        this.worker = candidateWorker;
         this.worker.onerror = (err) => {
           console.warn('[BackgroundCanvas] Worker runtime error, disabling worker animation:', err);
           if (this.worker) {
@@ -59,6 +60,10 @@ export class BackgroundCanvasEngine {
         this.useWorker = true;
       } catch (e) {
         console.warn('[BackgroundCanvas] OffscreenCanvas transfer failed, falling back to main-thread rendering:', e);
+        if (this.worker) {
+          try { this.worker.terminate(); } catch (_) {}
+          this.worker = null;
+        }
         this.useWorker = false;
       }
     }
@@ -67,13 +72,15 @@ export class BackgroundCanvasEngine {
       this.ctx = this.canvas.getContext('2d', { alpha: true });
       this.particles = [];
       this.stars = [];
-      this.initStars();
-      this.animate = this.animate.bind(this);
-      const hasParticles = (this.currentMode === 'rain' || this.currentMode === 'thunder' || this.currentMode === 'snow');
-      if (!this.reducedMotion && hasParticles) {
-        this.animate();
-      } else {
-        this.renderStaticFrame();
+      if (this.ctx) {
+        this.initStars();
+        this.animate = this.animate.bind(this);
+        const hasParticles = (this.currentMode === 'rain' || this.currentMode === 'thunder' || this.currentMode === 'snow');
+        if (!this.reducedMotion && hasParticles) {
+          this.animate();
+        } else {
+          this.renderStaticFrame();
+        }
       }
     }
 
@@ -89,13 +96,21 @@ export class BackgroundCanvasEngine {
     }
 
     // Handle Window, Orientation & VisualViewport Resize (Adaptive full-screen canvas on iOS PWA)
-    window.addEventListener('resize', () => this.handleResize());
+    this._resizeTimer = null;
+    const scheduleResize = () => {
+      if (this._resizeTimer) clearTimeout(this._resizeTimer);
+      this._resizeTimer = setTimeout(() => {
+        this._resizeTimer = null;
+        this.handleResize();
+      }, 90);
+    };
+    window.addEventListener('resize', scheduleResize, { passive: true });
     window.addEventListener('orientationchange', () => {
       setTimeout(() => this.handleResize(), 80);
       setTimeout(() => this.handleResize(), 260);
     });
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', () => this.handleResize(), { passive: true });
+      window.visualViewport.addEventListener('resize', scheduleResize, { passive: true });
     }
 
     // IntersectionObserver to auto-pause when scrolled out of view
@@ -123,15 +138,25 @@ export class BackgroundCanvasEngine {
   }
 
   handleResize() {
+    const prevW = this.width || 0;
+    const prevH = this.height || 0;
     this.updateDimensions();
+    if (this.width === prevW && this.height === prevH) return;
     if (this.useWorker && this.worker) {
       this.worker.postMessage({
         action: 'resize',
         payload: { width: this.width, height: this.height }
       });
     } else if (this.ctx) {
-      this.initStars();
-      this.setMode(this.currentMode, this.isDay);
+      const isSmallHeightOnly = Math.abs(this.width - prevW) <= 2 && Math.abs(this.height - prevH) <= 120 && Array.isArray(this.stars) && this.stars.length > 0;
+      if (isSmallHeightOnly) {
+        if (this.isPaused || this.reducedMotion || !(this.currentMode === 'rain' || this.currentMode === 'thunder' || this.currentMode === 'snow')) {
+          this.renderStaticFrame();
+        }
+      } else {
+        this.initStars();
+        this.setMode(this.currentMode, this.isDay);
+      }
     }
   }
 

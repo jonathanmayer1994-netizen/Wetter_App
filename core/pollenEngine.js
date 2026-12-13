@@ -183,19 +183,30 @@ export function analyzePollenSeries(hourlyAq, {
   let maxPers24 = -1;
 
   for (let h = idx; h < endH; h++) {
-    const dt = new Date(hourlyAq.time[h]);
-    const hr = isNaN(dt.getTime()) ? (h % 24) : dt.getHours();
+    const rawTime = String(hourlyAq.time[h] || '');
+    const parsedHr = parseInt(rawTime.slice(11, 13), 10);
+    const dt = new Date(rawTime);
+    const hr = Number.isFinite(parsedHr) ? parsedHr : (isNaN(dt.getTime()) ? (h % 24) : dt.getHours());
+    const hPrecip = Number(weatherHourly?.precipitation?.[h]) || 0;
+    const hCode = Number(weatherHourly?.weather_code?.[h]) || 0;
+    const hCape = Number(weatherHourly?.cape?.[h]) || 0;
     let hMaxLevel = 0;
     let hMaxVal = 0;
     let hTopName = '';
 
     for (const spec of POLLEN_SPECIES) {
       if (!selectedSet.has(spec.key)) continue;
-      const v = Math.max(0, Number(hourlyAq[spec.apiField]?.[h]) || 0);
-      const cls = classifySpeciesLevel(spec.key, v, normProf.sensitivity);
-      if (cls.level > hMaxLevel || (cls.level === hMaxLevel && v > hMaxVal)) {
+      const rawV = Math.max(0, Number(hourlyAq[spec.apiField]?.[h]) || 0);
+      const effV = applyAltitudeAndRainPhysics(rawV, {
+        elevation,
+        precipMm: hPrecip,
+        weatherCode: hCode,
+        cape: hCape
+      }).effective;
+      const cls = classifySpeciesLevel(spec.key, effV, normProf.sensitivity);
+      if (cls.level > hMaxLevel || (cls.level === hMaxLevel && effV > hMaxVal)) {
         hMaxLevel = cls.level;
-        hMaxVal = Math.round(v);
+        hMaxVal = Math.round(effV);
         hTopName = spec.name;
       }
     }
@@ -218,7 +229,7 @@ export function analyzePollenSeries(hourlyAq, {
     });
   }
 
-  // 4-Tage-Prognose (gruppiert nach YYYY-MM-DD)
+  // 4-Tage-Prognose (gruppiert nach YYYY-MM-DD, inkl. Höhen- und Regendämpfung)
   const dayBuckets = new Map();
   for (let i = idx; i < hourlyAq.time.length; i++) {
     const dKey = String(hourlyAq.time[i] || '').slice(0, 10);
@@ -227,9 +238,18 @@ export function analyzePollenSeries(hourlyAq, {
       dayBuckets.set(dKey, { dateKey: dKey, maxLevel: 0, maxVal: 0, topName: '' });
     }
     const b = dayBuckets.get(dKey);
+    const dPrecip = Number(weatherHourly?.precipitation?.[i]) || 0;
+    const dCode = Number(weatherHourly?.weather_code?.[i]) || 0;
+    const dCape = Number(weatherHourly?.cape?.[i]) || 0;
     for (const spec of POLLEN_SPECIES) {
       if (!selectedSet.has(spec.key)) continue;
-      const v = Math.round(Math.max(0, Number(hourlyAq[spec.apiField]?.[i]) || 0));
+      const rawV = Math.max(0, Number(hourlyAq[spec.apiField]?.[i]) || 0);
+      const v = Math.round(applyAltitudeAndRainPhysics(rawV, {
+        elevation,
+        precipMm: dPrecip,
+        weatherCode: dCode,
+        cape: dCape
+      }).effective);
       const cls = classifySpeciesLevel(spec.key, v, normProf.sensitivity);
       if (cls.level > b.maxLevel || (cls.level === b.maxLevel && v > b.maxVal)) {
         b.maxLevel = cls.level;

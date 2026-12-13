@@ -8,6 +8,8 @@ import { state } from '../core/state.js';
 import { OFFICIAL_KNOWN_ELEVATIONS } from '../core/constants.js';
 import { AlpineStorage } from '../storage.js';
 import { resilientFetch, escapeHtml } from '../httpClient.js';
+import { haversineDistanceKm } from '../core/domUtils.js';
+export { haversineDistanceKm };
 import { MicroEngine } from '../microEngine.js';
 import { toggleFavoriteLocation } from './favorites.js';
 
@@ -171,14 +173,20 @@ export function renderSpotlightRecentsUI() {
     box.style.display = 'none';
     return;
   }
-  listElem.innerHTML = recents.map(r => `
+  listElem.innerHTML = recents.map(r => {
+    const elevNum = Number(r.elevation);
+    const elevHtml = (r.elevation !== null && r.elevation !== undefined && r.elevation !== '' && Number.isFinite(elevNum))
+      ? `<span style="opacity:0.65; font-size:10px;">${Math.round(elevNum).toLocaleString('de-DE')}m</span>`
+      : '';
+    return `
     <button type="button" class="recent-chip" data-recent="${escapeHtml(r.name)}">
       <span>${r.isMountain ? '🏔️' : '🏙️'}</span>
       <span>${escapeHtml(r.name)}</span>
       ${r.postcode ? `<span class="dd-postcode">${escapeHtml(r.postcode)}</span>` : ''}
-      <span style="opacity:0.65; font-size:10px;">${r.elevation.toLocaleString('de-DE')}m</span>
+      ${elevHtml}
     </button>
-  `).join('');
+  `;
+  }).join('');
   box.style.display = 'flex';
 
   listElem.querySelectorAll('.recent-chip').forEach((btn, idx) => {
@@ -397,28 +405,143 @@ function showIosGpsTipOnce() {
   setTimeout(() => { if (tip.parentNode) tip.remove(); }, 10000);
 }
 
+const GPS_MOVED_THRESHOLD_KM = 2.0;
+let _gpsWatchResolveInFlight = false;
+
+async function resolveGpsLocationDetails(lat, lon, fallback = null) {
+  const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const canReuseFallback =
+    fallback &&
+    Number.isFinite(fallback.elevation) &&
+    haversineDistanceKm(fallback.lat, fallback.lon, lat, lon) < GPS_MOVED_THRESHOLD_KM &&
+    fallback.name &&
+    fallback.name !== 'Mein Standort';
+
+  if (canReuseFallback) {
+    return {
+      ...fallback,
+      lat,
+      lon,
+      isGps: true,
+      updatedAt: Date.now()
+    };
+  }
+
+  let gpsElev = isOfflineNow
+    ? (Number.isFinite(Number(fallback?.elevation)) ? Number(fallback.elevation) : 500)
+    : await fetchElevationPoint(lat, lon);
+  let locationName = 'Mein Standort';
+
+  if (!isOfflineNow) {
+    try {
+      const revData = await resilientFetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=de`,
+        { ttlMs: 24 * 60 * 60 * 1000, persist: true }
+      );
+      const place = revData && (revData.locality || revData.city || revData.principalSubdivision);
+      if (place) {
+        locationName = `Mein Standort (${place})`;
+      }
+    } catch (_) {}
+  }
+
+  return {
+    name: locationName,
+    lat,
+    lon,
+    elevation: gpsElev,
+    isMountain: gpsElev >= 1000,
+    isGps: true,
+    updatedAt: Date.now()
+  };
+}
+
+function persistGpsLocation(locObj) {
+  if (!locObj || !Number.isFinite(locObj.lat) || !Number.isFinite(locObj.lon)) return;
+  AlpineStorage.setMeta('best_weather_last_gps', locObj);
+  AlpineStorage.safeSetItem('best_weather_last_gps', locObj);
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('bestweather:gps-updated', { detail: locObj }));
+  }
+}
+
 function ensureGpsWatch() {
   if (_gpsWatchId !== null || !('geolocation' in navigator) || typeof navigator.geolocation.watchPosition !== 'function') return;
   try {
     _gpsWatchId = navigator.geolocation.watchPosition(
-      (pos) => {
+      async (pos) => {
         const cached = AlpineStorage.safeGetItem('best_weather_last_gps', null);
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
-        const updated = {
-          ...(cached || { name: 'Mein Standort', elevation: 674, isMountain: false }),
-          lat,
-          lon,
-          isGps: true,
-          updatedAt: Date.now()
-        };
-        AlpineStorage.safeSetItem('best_weather_last_gps', updated);
-        AlpineStorage.setMeta('best_weather_last_gps', updated);
+        const distKm = cached ? haversineDistanceKm(cached.lat, cached.lon, lat, lon) : Infinity;
+
+        if (distKm < GPS_MOVED_THRESHOLD_KM && cached?.name && cached.name !== 'Mein Standort') {
+          const refreshed = { ...cached, lat, lon, isGps: true, updatedAt: Date.now() };
+          AlpineStorage.safeSetItem('best_weather_last_gps', refreshed);
+          AlpineStorage.setMeta('best_weather_last_gps', refreshed);
+          return;
+        }
+
+        if (_gpsWatchResolveInFlight) return;
+        _gpsWatchResolveInFlight = true;
+        try {
+          const resolved = await resolveGpsLocationDetails(lat, lon, null);
+          persistGpsLocation(resolved);
+        } finally {
+          _gpsWatchResolveInFlight = false;
+        }
       },
       () => {},
       { enableHighAccuracy: false, maximumAge: 180000, timeout: 15000 }
     );
   } catch (_) {}
+}
+
+/**
+ * Stiller GPS-Abgleich im Hintergrund (nur bei bereits dauerhaft erteilter Freigabe),
+ * aktualisiert best_weather_last_gps für Push & Morgenbericht ohne einen gesuchten Ort im UI zu überschreiben.
+ */
+export async function refreshGpsForPushSilently({ force = false } = {}) {
+  if (!('geolocation' in navigator)) return null;
+  const permState = await getGeolocationPermissionState();
+  if (permState !== 'granted' && !force) return null;
+
+  if (permState === 'granted') {
+    ensureGpsWatch();
+  }
+
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
+          AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
+
+          const cached = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+          const distKm = cached ? haversineDistanceKm(cached.lat, cached.lon, lat, lon) : Infinity;
+          const needsResolve =
+            force ||
+            distKm >= GPS_MOVED_THRESHOLD_KM ||
+            !cached?.name ||
+            cached.name === 'Mein Standort' ||
+            !Number.isFinite(cached?.elevation);
+
+          const updated = needsResolve
+            ? await resolveGpsLocationDetails(lat, lon, distKm < GPS_MOVED_THRESHOLD_KM ? cached : null)
+            : { ...cached, lat, lon, isGps: true, updatedAt: Date.now() };
+
+          persistGpsLocation(updated);
+          resolve(updated);
+        } catch (_) {
+          resolve(null);
+        }
+      },
+      () => resolve(null),
+      { enableHighAccuracy: false, maximumAge: force ? 0 : 120000, timeout: 8000 }
+    );
+  });
 }
 
 async function getGeolocationPermissionState() {
@@ -436,7 +559,6 @@ async function getGeolocationPermissionState() {
 export async function triggerExactGps(options = {}) {
   const isStartup = !!(options && options.isStartup);
   const quickGpsBtn = document.getElementById('quick-gps-btn');
-  const gpsBtn = document.getElementById('gps-btn');
 
   if (!('geolocation' in navigator)) {
     if (!isStartup) {
@@ -494,7 +616,6 @@ export async function triggerExactGps(options = {}) {
       const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
       if (txt) txt.innerText = 'Ermittle... 🛰️';
     }
-    if (gpsBtn) gpsBtn.style.opacity = '0.5';
   }
 
   const wasAlreadyConfirmed = AlpineStorage.safeGetItem('bw_gps_confirmed') === 'true';
@@ -523,48 +644,16 @@ export async function triggerExactGps(options = {}) {
         const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
         if (txt) txt.innerText = 'Standort';
       }
-      if (gpsBtn) gpsBtn.style.opacity = '1';
 
       const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
-      const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
-      const canReuseCachedGps = (isStartup || isOfflineNow) && cachedGps &&
-        Math.abs((cachedGps.lat || 0) - lat) < 0.015 &&
-        Math.abs((cachedGps.lon || 0) - lon) < 0.015 &&
-        Number.isFinite(cachedGps.elevation);
+      const canReuseCached = isStartup && cachedGps &&
+        haversineDistanceKm(cachedGps.lat, cachedGps.lon, lat, lon) < GPS_MOVED_THRESHOLD_KM;
+      const locObj = await resolveGpsLocationDetails(lat, lon, canReuseCached ? cachedGps : null);
 
-      let gpsElev = canReuseCachedGps
-        ? cachedGps.elevation
-        : (isOfflineNow ? (cachedGps?.elevation || 500) : await fetchElevationPoint(lat, lon));
-      let locationName = canReuseCachedGps && cachedGps.name ? cachedGps.name : 'Mein Standort';
+      // In persistent storage (LocalStorage + IndexedDB) sichern & Push-Sync informieren
+      persistGpsLocation(locObj);
 
-      if (!canReuseCachedGps && !isOfflineNow) {
-        try {
-          const revData = await resilientFetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=de`,
-            { ttlMs: 24 * 60 * 60 * 1000, persist: true }
-          );
-          const place = revData && (revData.locality || revData.city || revData.principalSubdivision);
-          if (place) {
-            locationName = `Mein Standort (${place})`;
-          }
-        } catch (_) {}
-      }
-
-      const locObj = {
-        name: locationName,
-        lat: lat,
-        lon: lon,
-        elevation: gpsElev,
-        isMountain: gpsElev >= 1000,
-        isGps: true,
-        updatedAt: Date.now()
-      };
-
-      // In persistent storage (LocalStorage + IndexedDB) sichern für sofortigen Start ohne erneute Abfrage
-      AlpineStorage.setMeta('best_weather_last_gps', locObj);
-      AlpineStorage.safeSetItem('best_weather_last_gps', locObj);
-
-      // Falls der User bereits manuell einen anderen Ort (z. B. Oberstdorf) gesucht hat, niemals beim Start überschreiben!
+      // Falls der User bereits manuell einen anderen Ort (z. B. Oberstdorf) gesucht hat, niemals beim Start im UI überschreiben!
       if (isStartup && state.currentLocation && !state.currentLocation.isGps) {
         return;
       }
@@ -592,7 +681,6 @@ export async function triggerExactGps(options = {}) {
         const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
         if (txt) txt.innerText = 'Standort';
       }
-      if (gpsBtn) gpsBtn.style.opacity = '1';
       console.warn('GPS location notice:', err);
       if (!isStartup) {
         alert('GPS-Standort konnte nicht ermittelt werden. Bitte Standortfreigabe in den Geräteeinstellungen prüfen.');
@@ -611,8 +699,6 @@ export function setupSearch(options = {}) {
   const input = document.getElementById('location-search-input');
   const dropdown = document.getElementById('search-results-dropdown');
   const clearBtn = document.getElementById('clear-search-btn');
-  const gpsBtn = document.getElementById('gps-btn');
-  const unitBtn = document.getElementById('unit-toggle-btn');
 
   if (!input || !dropdown) return;
 
@@ -677,7 +763,7 @@ export function setupSearch(options = {}) {
             row.className = 'dropdown-item';
 
             const nLower = item.name.toLowerCase();
-            let officialElev = Math.round(item.elevation || 500);
+            let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
             let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
 
             if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
@@ -799,7 +885,7 @@ export function setupSearch(options = {}) {
         if (data.results && data.results.length > 0) {
           const item = data.results[0];
           const nLower = item.name.toLowerCase();
-          let officialElev = Math.round(item.elevation || 500);
+          let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
           let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
           if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
             officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
@@ -867,16 +953,11 @@ export function setupSearch(options = {}) {
     }
   });
 
-  if (gpsBtn) {
-    gpsBtn.addEventListener('click', () => triggerExactGps({ isStartup: false }));
-  }
-
   const unitCBtn = document.getElementById('settings-unit-c');
   const unitFBtn = document.getElementById('settings-unit-f');
   const applyUnitSelection = (nextUnit) => {
     state.unit = nextUnit;
     try { localStorage.setItem('best_weather_unit', nextUnit); } catch (_) {}
-    if (unitBtn) unitBtn.innerText = nextUnit === 'celsius' ? '°C' : '°F';
     if (unitCBtn) unitCBtn.classList.toggle('active', nextUnit === 'celsius');
     if (unitFBtn) unitFBtn.classList.toggle('active', nextUnit === 'fahrenheit');
     if (onRenderOverviewCallback) onRenderOverviewCallback();
@@ -885,21 +966,14 @@ export function setupSearch(options = {}) {
     else if (window.renderAdaptiveTab2) window.renderAdaptiveTab2();
     if (window.recomputeSportsTimeline) window.recomputeSportsTimeline();
   };
-  if (unitBtn) unitBtn.innerText = state.unit === 'celsius' ? '°C' : '°F';
   if (unitCBtn) unitCBtn.classList.toggle('active', state.unit === 'celsius');
   if (unitFBtn) unitFBtn.classList.toggle('active', state.unit === 'fahrenheit');
 
   if (unitCBtn) unitCBtn.addEventListener('click', () => applyUnitSelection('celsius'));
   if (unitFBtn) unitFBtn.addEventListener('click', () => applyUnitSelection('fahrenheit'));
-  if (unitBtn) {
-    unitBtn.addEventListener('click', () => {
-      applyUnitSelection(state.unit === 'celsius' ? 'fahrenheit' : 'celsius');
-    });
-  }
 }
 
 export function setupSpotlightAndQuickGps() {
-  const triggerBtn = document.getElementById('spotlight-trigger-btn');
   const quickGpsBtn = document.getElementById('quick-gps-btn');
   const modal = document.getElementById('spotlight-modal-overlay');
   const closeBtn = document.getElementById('spotlight-modal-close');
@@ -946,7 +1020,6 @@ export function setupSpotlightAndQuickGps() {
     modal.style.display = 'none';
     modal.removeEventListener('keydown', trapModalFocus);
     if (debounceTimer) clearTimeout(debounceTimer);
-    if (triggerBtn) triggerBtn.focus({ preventScroll: true });
   }
 
   function renderSpotlightInitial() {
@@ -955,10 +1028,6 @@ export function setupSpotlightAndQuickGps() {
         💡 Tippe Stadt, Berggipfel oder Koordinaten ein oder klicke oben eine Schnellwahl.
       </div>
     `;
-  }
-
-  if (triggerBtn) {
-    triggerBtn.addEventListener('click', openSpotlight);
   }
 
   if (closeBtn) {
@@ -1083,7 +1152,7 @@ export function setupSpotlightAndQuickGps() {
           resultsContainer.innerHTML = '';
           scored.forEach(({ item }, idx) => {
             const nLower = item.name.toLowerCase();
-            let officialElev = Math.round(item.elevation || 500);
+            let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
             let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
             if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
               officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
@@ -1203,15 +1272,17 @@ export function updateNavigationWarningBadges() {
   const sportsDotDesktop = document.getElementById('tab-dot-sports');
 
   const loc = state.currentLocation;
-  const av = (state.microData && state.microData.avalancheReport)
-    ? state.microData.avalancheReport
-    : ((loc && state.weatherData)
-      ? MicroEngine.computeAvalancheReport(loc.lat, loc.lon, loc.elevation, state.weatherData, {
-          ...(state.microData ? state.microData.terrain10m : {}),
-          officialBulletin: state.microData ? state.microData.officialBulletin : null,
-          snowStationData: state.microData ? state.microData.snowStationData : null
-        })
-      : null);
+  const av = (!loc?.isMountain)
+    ? null
+    : ((state.microData && state.microData.avalancheReport)
+      ? state.microData.avalancheReport
+      : (state.weatherData
+        ? MicroEngine.computeAvalancheReport(loc.lat, loc.lon, loc.elevation, state.weatherData, {
+            ...(state.microData ? state.microData.terrain10m : {}),
+            officialBulletin: state.microData ? state.microData.officialBulletin : null,
+            snowStationData: state.microData ? state.microData.snowStationData : null
+          })
+        : null));
 
   const hasMountainWarning = Boolean(loc?.isMountain && av && av.dangerLevel >= 3);
   [mtnDotMobile, mtnDotDesktop].forEach(dot => {

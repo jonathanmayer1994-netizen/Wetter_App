@@ -50,25 +50,32 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   const current = weather.current || {};
   const hourly = weather.hourly || {};
   const daily = weather.daily || {};
-  const dateString = timeInfo.dateString || new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const localTodayFallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const dateString = timeInfo.dateString || localTodayFallback;
+
+  const dIdxRaw = Array.isArray(daily.time) ? daily.time.findIndex(t => String(t).slice(0, 10) === dateString) : -1;
+  const dIdx = dIdxRaw >= 0 ? dIdxRaw : 0;
+  const hDayStartRaw = Array.isArray(hourly.time) ? hourly.time.findIndex(t => String(t).slice(0, 10) === dateString) : -1;
+  const hDayStart = hDayStartRaw >= 0 ? hDayStartRaw : 0;
 
   // 1. Basis: WMO Beschreibung & Temperaturspanne
-  const code = daily.weather_code?.[0] ?? current.weather_code ?? 0;
+  const code = daily.weather_code?.[dIdx] ?? current.weather_code ?? 0;
   let desc = WMO_DESCRIPTIONS[code] || 'Mäßig bewölkt';
-  const maxT = Math.round(daily.temperature_2m_max?.[0] ?? 15);
-  const minT = Math.round(daily.temperature_2m_min?.[0] ?? 5);
+  const maxT = Math.round(daily.temperature_2m_max?.[dIdx] ?? 15);
+  const minT = Math.round(daily.temperature_2m_min?.[dIdx] ?? 5);
 
   // 2. Sonnenstunden & Verteilung über den Tag
-  const rawSunSec = Number(daily.sunshine_duration?.[0] || 0);
+  const rawSunSec = Number(daily.sunshine_duration?.[dIdx] || 0);
   const sunHours = Math.round((rawSunSec / 3600) * 10) / 10;
 
   // Harmonisiere Beschreibung wenn trotz Schnee/Regen/Bedeckt der Tag überwiegend sonnig ist
-  const isPrecipCode = [71, 73, 75, 77, 85, 86, 51, 53, 55, 61, 63, 65, 80, 81].includes(code);
+  const isPrecipCode = [71, 73, 75, 77, 85, 86, 51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code);
   if (sunHours >= 5.0) {
     if (isPrecipCode) {
-      const isSnow = [71, 73, 75, 77, 85, 86].includes(code) || (daily.snowfall_sum?.[0] || 0) > 0;
+      const isSnow = [71, 73, 75, 77, 85, 86].includes(code) || (daily.snowfall_sum?.[dIdx] || 0) > 0;
       const hourlyP = hourly.precipitation || [];
-      const daytimeP = hourlyP.slice(7, 17).reduce((a, b) => a + b, 0);
+      const daytimeP = hourlyP.slice(hDayStart + 7, hDayStart + 17).reduce((a, b) => a + b, 0);
       if (daytimeP < 0.6) {
         desc = isSnow ? 'Sonnig, nachts Schnee' : 'Sonnig, nachts Regen';
       } else {
@@ -81,8 +88,8 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
 
   let sunPhrase = '';
   const clouds = hourly.cloud_cover || [];
-  const morningClouds = clouds.slice(6, 12);
-  const afternoonClouds = clouds.slice(12, 18);
+  const morningClouds = clouds.slice(hDayStart + 6, hDayStart + 12);
+  const afternoonClouds = clouds.slice(hDayStart + 12, hDayStart + 18);
   const avgMorning = morningClouds.length ? morningClouds.reduce((a, b) => a + b, 0) / morningClouds.length : 50;
   const avgAfternoon = afternoonClouds.length ? afternoonClouds.reduce((a, b) => a + b, 0) / afternoonClouds.length : 50;
 
@@ -169,12 +176,33 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   }
 
   const notifId = `briefing-${dateString}`;
+  const rawLocTs = deviceConfig.location?.updatedAt;
+  const parsedLocTs = typeof rawLocTs === 'number' ? rawLocTs : Date.parse(String(rawLocTs || ''));
+  const rawDevTs = deviceConfig.updatedAt;
+  const parsedDevTs = typeof rawDevTs === 'number' ? rawDevTs : Date.parse(String(rawDevTs || ''));
+  const syncedAt = (Number.isFinite(parsedLocTs) && parsedLocTs > 0 ? parsedLocTs : null)
+    || (Number.isFinite(parsedDevTs) && parsedDevTs > 0 ? parsedDevTs : null)
+    || Date.now();
   return {
     id: notifId,
     type: 'briefing',
     title: `📊 Täglicher Bericht — ${locName}`,
     body: `${line1}\n${line2}`,
     tag: `briefing-${dateString}`,
-    data: { url: './', tab: 'tab-overview', type: 'briefing', id: notifId, dateString }
+    data: {
+      url: './',
+      tab: 'tab-overview',
+      type: 'briefing',
+      id: notifId,
+      dateString,
+      locationMode: deviceConfig.rules?.locationMode || 'gps',
+      syncedAt,
+      location: {
+        name: locName,
+        lat: Number.isFinite(Number(deviceConfig.location?.lat)) ? Number(deviceConfig.location.lat) : null,
+        lon: Number.isFinite(Number(deviceConfig.location?.lon)) ? Number(deviceConfig.location.lon) : null,
+        elevation: locElevation
+      }
+    }
   };
 }

@@ -13,6 +13,7 @@ import { selectExactLocation } from '../search.js';
 import { MicroEngine } from '../../microEngine.js';
 import { isMapCurrentlyDark } from '../mapSolar.js';
 import { escapeHtml, resilientFetch } from '../../httpClient.js';
+import { parseOpenMeteoTimeMs } from '../../core/domUtils.js';
 import { WeatherCanvasEngine } from './mapCanvas.js';
 import { ViewportDemStore, ViewportForecastGridStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
@@ -412,10 +413,11 @@ export function getLocationWeatherForFrame(frame) {
   const targetTimeMs = (frame && frame.timestampMs) ? frame.timestampMs : Date.now();
   const isLiveNow = (frame && (frame.isLive || frame.minuteOffset === 0)) || Math.abs(targetTimeMs - Date.now()) < 3 * 60000;
 
+  const tzOffset = state.weatherData?.utc_offset_seconds;
   let idxBefore = 0, idxAfter = 0, fraction = 0, foundRange = false;
   for (let i = 0; i < hourly.time.length - 1; i++) {
-    const t0 = new Date(hourly.time[i]).getTime();
-    const t1 = new Date(hourly.time[i + 1]).getTime();
+    const t0 = parseOpenMeteoTimeMs(hourly.time[i], tzOffset);
+    const t1 = parseOpenMeteoTimeMs(hourly.time[i + 1], tzOffset);
     if (targetTimeMs >= t0 && targetTimeMs <= t1) {
       idxBefore = i; idxAfter = i + 1;
       fraction = t1 > t0 ? (targetTimeMs - t0) / (t1 - t0) : 0;
@@ -426,7 +428,7 @@ export function getLocationWeatherForFrame(frame) {
   if (!foundRange) {
     let bestIdx = 0, minDiff = Infinity;
     for (let i = 0; i < hourly.time.length; i++) {
-      const diff = Math.abs(new Date(hourly.time[i]).getTime() - targetTimeMs);
+      const diff = Math.abs(parseOpenMeteoTimeMs(hourly.time[i], tzOffset) - targetTimeMs);
       if (diff < minDiff) { minDiff = diff; bestIdx = i; }
     }
     idxBefore = bestIdx; idxAfter = bestIdx;

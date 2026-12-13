@@ -128,7 +128,7 @@ export function toggleFavoriteLocation(loc) {
       name: loc.name,
       lat: loc.lat || loc.latitude,
       lon: loc.lon || loc.longitude,
-      elevation: loc.elevation || 500,
+      elevation: Number.isFinite(Number(loc.elevation)) ? Math.round(Number(loc.elevation)) : 500,
       country: loc.country || '',
       regionLabel: loc.regionLabel || '',
       postcode: loc.postcode || '',
@@ -222,7 +222,7 @@ export function renderFavoritesTab() {
   const gpsCard = document.getElementById('favorites-gps-card');
   const gpsSub = document.getElementById('fgc-status-desc');
   if (gpsCard && gpsSub) {
-    const isCurrentGps = state.currentLocation && (state.currentLocation.isGps || state.currentLocation.name.startsWith('Mein Standort'));
+    const isCurrentGps = Boolean(state.currentLocation && (state.currentLocation.isGps || (state.currentLocation.name || '').startsWith('Mein Standort')));
     gpsCard.classList.toggle('active-gps', !!isCurrentGps);
     if (isCurrentGps) {
       gpsSub.innerText = `🟢 Aktiv ausgewählt (${state.currentLocation.name} • ${state.currentLocation.elevation} m) • Tippen zum Aktualisieren`;

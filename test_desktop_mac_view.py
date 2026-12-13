@@ -1,26 +1,14 @@
 import time
 import os
 import sys
-import http.server
-import threading
-
-# Ensure Playwright driver node is on PATH if needed
-node_dir = '/Users/jona/Library/Python/3.9/lib/python/site-packages/playwright/driver'
-if os.path.exists(node_dir) and node_dir not in os.environ.get('PATH', ''):
-    os.environ['PATH'] = f"{node_dir}:{os.environ.get('PATH', '')}"
+import tempfile
 
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_desktop_verification():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server_thread.start()
+    httpd, port = start_test_http_server()
     
     print(f"🚀 Mac Desktop Test Server running on http://127.0.0.1:{port}")
     
@@ -32,12 +20,14 @@ def run_desktop_verification():
             device_scale_factor=2,
             service_workers="block"
         )
+        install_weather_mocks(context)
         page = context.new_page()
 
         print(f"Navigating to http://127.0.0.1:{port} ...")
         page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page.wait_for_function("() => typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#daily-item-0 .daily-interactive-row", timeout=10000)
-        time.sleep(1)
+        time.sleep(0.5)
 
         # ----------------------------------------------------------------------
         # TEST 1: Expanded Day Accordion & 24h-Tagesverlauf on Desktop
@@ -103,8 +93,9 @@ def run_desktop_verification():
         assert scrubber_group.is_visible(), "Scrubber indicator line & dot must be visible in SVG"
         print("  ✓ Scrubber hairline and glowing dot visible on spline")
 
+        out_dir = tempfile.gettempdir()
         # Capture screenshot while hovered
-        page.locator("#daily-item-0").screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/desktop_accordion_hover_hud.png")
+        page.locator("#daily-item-0").screenshot(path=os.path.join(out_dir, "desktop_accordion_hover_hud.png"))
         print("  📸 Captured artifact: desktop_accordion_hover_hud.png")
 
         # Check geometry of 2-column layout
@@ -121,11 +112,11 @@ def run_desktop_verification():
         assert chart_box['height'] < 260, f"Chart card height must be well-proportioned (< 260px), got {chart_box['height']}"
 
         # Capture Desktop screenshot of Overview with 2-Column Accordion
-        page.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/desktop_accordion_perfect.png")
+        page.screenshot(path=os.path.join(out_dir, "desktop_accordion_perfect.png"))
         print("  📸 Captured artifact: desktop_accordion_perfect.png")
 
         # Also capture close-up of accordion element
-        page.locator("#daily-item-0").screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/desktop_accordion_element.png")
+        page.locator("#daily-item-0").screenshot(path=os.path.join(out_dir, "desktop_accordion_element.png"))
         print("  📸 Captured artifact: desktop_accordion_element.png")
 
         # ----------------------------------------------------------------------
@@ -169,7 +160,7 @@ def run_desktop_verification():
             "Done button must not exceed the viewport bottom edge"
 
         # Capture desktop screenshot of Map with Centered Drawer
-        page.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/desktop_map_drawer_perfect.png")
+        page.screenshot(path=os.path.join(out_dir, "desktop_map_drawer_perfect.png"))
         print("  📸 Captured artifact: desktop_map_drawer_perfect.png")
 
         # Click Fertig to verify it works

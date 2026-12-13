@@ -8,6 +8,7 @@ import { state } from '../core/state.js';
 import { VerificationStore, CROWD_CONDITIONS } from '../core/verificationStore.js';
 import { ActualEngine } from '../core/actualEngine.js';
 import { escapeHtml } from '../httpClient.js';
+import { formatTemp, formatTempDelta } from '../core/domUtils.js';
 import { WMO_CODES } from '../core/constants.js';
 
 let onReloadCallback = null;
@@ -65,9 +66,8 @@ export function renderVerificationDashboard() {
   }
 
   // 2. Delta Kacheln Werte
-  const tempSign = liveDelta.tempDelta > 0 ? '+' : '';
   const windSign = liveDelta.windDelta > 0 ? '+' : '';
-  const tempDeltaFormatted = `${tempSign}${liveDelta.tempDelta}°C`;
+  const tempDeltaFormatted = formatTempDelta(liveDelta.tempDelta, { decimals: 1, unit: state.unit, withUnit: true, signed: true });
   const windDeltaFormatted = `${windSign}${liveDelta.windDelta} km/h`;
 
   // 3. WMO Wetterzustand Name (Tag/Nacht-bewusst)
@@ -125,7 +125,7 @@ export function renderVerificationDashboard() {
                 <small>Score</small>
               </div>
               <div class="vmc-meta">
-                <span class="vmc-mae">Ø Abweichung: <b>${m.maeTemp}°C</b></span>
+                <span class="vmc-mae">Ø Abweichung: <b>${formatTempDelta(m.maeTemp, { decimals: 1, unit: state.unit, withUnit: true })}</b></span>
                 <span class="vmc-weight">Dynamisches Gewicht: <b>${Math.round(m.weight * 100)}%</b></span>
               </div>
             </div>
@@ -215,7 +215,7 @@ export function renderVerificationDashboard() {
               <span class="card-tag vfy-live-tag">🟢 KI-Kalibriert</span>
             </div>
             <div class="vs-metrics-pill">
-              <span class="vs-stat-num">Real <b>${liveDelta.actualTemp !== null ? liveDelta.actualTemp : '--'}°</b> vs. Modell <b>${liveDelta.forecastTemp !== null ? liveDelta.forecastTemp : '--'}°</b></span>
+              <span class="vs-stat-num">Real <b>${liveDelta.actualTemp !== null ? formatTemp(liveDelta.actualTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</b> vs. Modell <b>${liveDelta.forecastTemp !== null ? formatTemp(liveDelta.forecastTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</b></span>
               <span class="vt-badge ${Math.abs(liveDelta.tempDelta) <= 1.0 ? 'badge-good' : 'badge-diff'}">Δ ${tempDeltaFormatted}</span>
               ${winnerModel ? `<span class="vs-best-model">· 🏆 ${escapeHtml(winnerModel.name)} (${winnerModel.score}%)</span>` : ''}
             </div>
@@ -244,12 +244,12 @@ export function renderVerificationDashboard() {
             </div>
             <div class="vt-comparison">
               <div class="vt-col">
-                <span class="vt-val-num text-accent">${liveDelta.actualTemp !== null ? liveDelta.actualTemp : '--'}°</span>
+                <span class="vt-val-num text-accent">${liveDelta.actualTemp !== null ? formatTemp(liveDelta.actualTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</span>
                 <span class="vt-val-sub">Real gemessen</span>
               </div>
               <div class="vt-divider">vs</div>
               <div class="vt-col">
-                <span class="vt-val-num text-muted">${liveDelta.forecastTemp !== null ? liveDelta.forecastTemp : '--'}°</span>
+                <span class="vt-val-num text-muted">${liveDelta.forecastTemp !== null ? formatTemp(liveDelta.forecastTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</span>
                 <span class="vt-val-sub">Modell-Prognose</span>
               </div>
             </div>
@@ -443,9 +443,9 @@ export function renderVerificationSVG(history) {
     <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
 
     <!-- Y-Achse Beschriftung -->
-    <text x="${padL - 8}" y="${padT + 4}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="end" font-family="monospace">${maxT}°</text>
-    <text x="${padL - 8}" y="${padT + plotH / 2 + 3}" fill="rgba(255,255,255,0.3)" font-size="9" text-anchor="end" font-family="monospace">${Math.round((maxT + minT) / 2)}°</text>
-    <text x="${padL - 8}" y="${padT + plotH}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="end" font-family="monospace">${minT}°</text>
+    <text x="${padL - 8}" y="${padT + 4}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="end" font-family="monospace">${formatTemp(maxT, { unit: state.unit, withUnit: false })}</text>
+    <text x="${padL - 8}" y="${padT + plotH / 2 + 3}" fill="rgba(255,255,255,0.3)" font-size="9" text-anchor="end" font-family="monospace">${formatTemp((maxT + minT) / 2, { unit: state.unit, withUnit: false })}</text>
+    <text x="${padL - 8}" y="${padT + plotH}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="end" font-family="monospace">${formatTemp(minT, { unit: state.unit, withUnit: false })}</text>
 
     <!-- X-Achse Zeitpunkte -->
     <text x="${padL}" y="${H - 10}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="start">${history[0].hourLabel} (-24h)</text>
@@ -478,18 +478,16 @@ function setupChartHoverTooltip(svg) {
   svg.addEventListener('pointermove', (e) => {
     const dot = e.target.closest('.vfy-interactive-dot');
     if (dot) {
-      const time = dot.dataset.time;
-      const actual = dot.dataset.actual;
-      const forecast = dot.dataset.forecast;
-      const diff = parseFloat(dot.dataset.diff);
-      const sign = diff > 0 ? '+' : '';
+      const actualNum = parseFloat(dot.dataset.actual);
+      const fcNum = dot.dataset.forecast !== 'null' ? parseFloat(dot.dataset.forecast) : null;
+      const diffNum = parseFloat(dot.dataset.diff);
 
       tooltip.style.display = 'block';
       tooltip.innerHTML = `
-        <strong>⏱️ ${time} Uhr</strong>
-        <div>Gemessen (Ist): <b style="color:#30d158;">${actual}°C</b></div>
-        <div>Prognose (Soll): <b style="color:#0a84ff;">${forecast !== 'null' ? forecast + '°C' : '--'}</b></div>
-        <div style="margin-top:2px; font-size:11px;">Abweichung: <b style="color:${Math.abs(diff) <= 0.8 ? '#30d158' : '#ffd166'}">${sign}${diff}°C</b></div>
+        <strong>⏱️ ${escapeHtml(time)} Uhr</strong>
+        <div>Gemessen (Ist): <b style="color:#30d158;">${formatTemp(actualNum, { decimals: 1, unit: state.unit, withUnit: true })}</b></div>
+        <div>Prognose (Soll): <b style="color:#0a84ff;">${fcNum !== null ? formatTemp(fcNum, { decimals: 1, unit: state.unit, withUnit: true }) : '--'}</b></div>
+        <div style="margin-top:2px; font-size:11px;">Abweichung: <b style="color:${Math.abs(diffNum) <= 0.8 ? '#30d158' : '#ffd166'}">${formatTempDelta(diffNum, { decimals: 1, unit: state.unit, withUnit: true, signed: true })}</b></div>
       `;
 
       const rect = svg.getBoundingClientRect();

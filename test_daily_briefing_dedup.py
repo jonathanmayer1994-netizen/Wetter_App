@@ -173,46 +173,53 @@ def run_tests():
                 const { saveNotification, getNotifications, markNotificationAsRead, clearAllNotifications } = await import('./features/notification-store.js');
                 await clearAllNotifications();
 
-                // 1. Simuliere die 4 Benachrichtigungen von heute morgen (07:11, 08:10, 08:10, 09:09)
+                const now = new Date();
+                const y = now.getFullYear();
+                const m = String(now.getMonth() + 1).padStart(2, '0');
+                const d = String(now.getDate()).padStart(2, '0');
+                const todayStr = `${y}-${m}-${d}`;
+                const baseTs = Date.now() - 4 * 3600 * 1000;
+
+                // 1. Simuliere die 4 Benachrichtigungen (alle innerhalb der letzten 24h)
                 await saveNotification({
-                    id: 'briefing_2026-11-24_0711',
+                    id: `briefing_${todayStr}_0711`,
                     title: '📊 Täglicher Bericht — Mein Standort (Durach)',
                     body: 'Sonnig, nachts Schnee • -2° bis 2°C • ☀️ 6h Sonne',
                     type: 'briefing',
-                    tag: 'briefing-2026-11-24',
-                    timestamp: new Date('2026-11-24T07:11:00').getTime(),
+                    tag: `briefing-${todayStr}`,
+                    timestamp: baseTs,
                     read: false,
-                    data: { dateString: '2026-11-24' }
+                    data: { dateString: todayStr }
                 });
                 await saveNotification({
-                    id: 'briefing_2026-11-24_0810_1',
+                    id: `briefing_${todayStr}_0810_1`,
                     title: '📊 Täglicher Bericht — Mein Standort (Durach)',
                     body: 'Raureifnebel • -2° bis 2°C • ☀️ 6h Sonne',
                     type: 'briefing',
-                    tag: 'briefing-2026-11-24',
-                    timestamp: new Date('2026-11-24T08:10:00').getTime(),
+                    tag: `briefing-${todayStr}`,
+                    timestamp: baseTs + 3600 * 1000,
                     read: false,
-                    data: { dateString: '2026-11-24' }
+                    data: { dateString: todayStr }
                 });
                 await saveNotification({
-                    id: 'briefing_2026-11-24_0810_2',
+                    id: `briefing_${todayStr}_0810_2`,
                     title: '📊 Täglicher Bericht — Mein Standort (Durach)',
                     body: 'Raureifnebel • -2° bis 2°C • ☀️ 6h Sonne',
                     type: 'briefing',
-                    tag: 'briefing-2026-11-24',
-                    timestamp: new Date('2026-11-24T08:10:01').getTime(),
+                    tag: `briefing-${todayStr}`,
+                    timestamp: baseTs + 3600 * 1000 + 1000,
                     read: false,
-                    data: { dateString: '2026-11-24' }
+                    data: { dateString: todayStr }
                 });
                 await saveNotification({
-                    id: 'briefing_2026-11-24_0909',
+                    id: `briefing_${todayStr}_0909`,
                     title: '📊 Täglicher Bericht — Mein Standort (Durach)',
                     body: 'Raureifnebel • -2° bis 2°C • ☀️ 6h Sonne',
                     type: 'briefing',
-                    tag: 'briefing-2026-11-24',
-                    timestamp: new Date('2026-11-24T09:09:00').getTime(),
+                    tag: `briefing-${todayStr}`,
+                    timestamp: baseTs + 7200 * 1000,
                     read: false,
-                    data: { dateString: '2026-11-24' }
+                    data: { dateString: todayStr }
                 });
 
                 const results = [];
@@ -225,7 +232,7 @@ def run_tests():
                 });
                 results.push({
                     name: 'Kept the latest update (09:09 Uhr)',
-                    pass: list[0]?.id === 'briefing_2026-11-24_0909'
+                    pass: list[0]?.id === `briefing_${todayStr}_0909`
                 });
 
                 // 2. Als gelesen markieren
@@ -238,11 +245,11 @@ def run_tests():
 
                 // 3. Simuliere erneutes Eintreffen eines Pushes mit selber ID: read-Status darf NICHT überschrieben werden!
                 await saveNotification({
-                    id: 'briefing_2026-11-24_0909',
+                    id: `briefing_${todayStr}_0909`,
                     title: '📊 Täglicher Bericht — Mein Standort (Durach)',
                     body: 'Raureifnebel • -2° bis 2°C • ☀️ 6h Sonne',
                     type: 'briefing',
-                    tag: 'briefing-2026-11-24',
+                    tag: `briefing-${todayStr}`,
                     timestamp: Date.now(),
                     read: false
                 });

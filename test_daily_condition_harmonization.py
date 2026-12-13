@@ -37,6 +37,7 @@ def run_harmonization_tests():
         
         page.goto(f"http://127.0.0.1:{port}/index.html")
         page.wait_for_selector("#hero-location-name", timeout=10000)
+        page.wait_for_function("typeof window.MicroEngine !== 'undefined'", timeout=10000)
         
         print("\n--- TEST: Daily Weather Condition & Sunshine Harmonization ---")
         

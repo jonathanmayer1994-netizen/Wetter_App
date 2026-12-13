@@ -8,6 +8,7 @@ import { MicroEngine } from '../microEngine.js';
 import { state } from '../core/state.js';
 import { WMO_CODES } from '../core/constants.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
+import { formatTemp, formatTempDelta, getTempUnitSymbol } from '../core/domUtils.js';
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots } from '../core/nowcastEngine.js';
 import { RainViewerRadarStore } from './map/mapStores.js';
 import { updateFavStarUI } from './favorites.js';
@@ -39,12 +40,16 @@ export function getTodayDailyIndex(daily) {
   return { idx: daily.time.length - 1, todayKey, isExactToday: false, isAllPast: true };
 }
 
-export function getClosestHourlyIndex(hourly, nowMs = Date.now()) {
+export function getClosestHourlyIndex(hourly, nowMs = Date.now(), utcOffsetSeconds = state.weatherData?.utc_offset_seconds) {
   if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) return 0;
+  const hasOffset = typeof utcOffsetSeconds === 'number' && Number.isFinite(utcOffsetSeconds);
   let bestIdx = 0;
   let minDiff = Infinity;
   for (let i = 0; i < hourly.time.length; i++) {
-    const tMs = new Date(hourly.time[i]).getTime();
+    const raw = String(hourly.time[i] || '');
+    const tMs = (hasOffset && raw && !/Z$|[+-]\d{2}:\d{2}$/.test(raw))
+      ? Date.parse(`${raw.length === 16 ? `${raw}:00` : raw}Z`) - utcOffsetSeconds * 1000
+      : new Date(raw).getTime();
     if (!Number.isFinite(tMs)) continue;
     const diff = Math.abs(tMs - nowMs);
     if (diff < minDiff) {
@@ -56,13 +61,13 @@ export function getClosestHourlyIndex(hourly, nowMs = Date.now()) {
 }
 
 export function getDayHourlyStartIndex(dateKey, rawDayIdx, hourly) {
-  const defaultIdx = rawDayIdx * 24;
+  const defaultIdx = Math.max(0, rawDayIdx * 24);
   if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) return defaultIdx;
   const key = String(dateKey || '').slice(0, 10);
   const matched = hourly.time.findIndex(t => String(t).slice(0, 10) === key);
   if (matched >= 0) {
     const firstHour = parseInt(String(hourly.time[matched]).slice(11, 13), 10);
-    return Number.isFinite(firstHour) && firstHour > 0 ? matched - firstHour : matched;
+    return Number.isFinite(firstHour) && firstHour > 0 ? Math.max(0, matched - firstHour) : matched;
   }
   return Math.min(defaultIdx, Math.max(0, hourly.time.length - 1));
 }
@@ -73,6 +78,35 @@ export function getDayHourlyStartIndex(dateKey, rawDayIdx, hourly) {
  * (z. B. wenn NWP-Modelle WMO-Code 3 "Bedeckt" wegen harmloser hoher Schleierwolken ausgeben,
  * obwohl 45-60 Minuten heller Sonnenschein gemessen/prognostiziert werden).
  */
+export function getInversionFogStatus(
+  weatherData = state.weatherData,
+  microData = state.microData,
+  location = state.currentLocation,
+  verification = state.actualVerification
+) {
+  const cur = weatherData?.current;
+  const isInversionActive = Boolean(microData?.atmosphere?.inversionActive);
+  const invTopMeters = microData?.atmosphere?.inversionTopMeters || 1450;
+  const orographicInsights = Array.isArray(verification?.orographicInsights)
+    ? verification.orographicInsights
+    : [];
+  const curRh = cur?.relative_humidity_2m ?? 0;
+  const curCode = cur?.weather_code ?? 0;
+  const hasInversionFog = orographicInsights.some(
+    (i) => i.type === 'inversion_fog_detected' || i.type === 'webcam_inversion_groundtruth'
+  ) || (isInversionActive && (curRh >= 80 || curCode <= 2));
+  const elev = location?.elevation ?? 500;
+  const isMountainSummitAboveFog = Boolean(location?.isMountain && elev >= (invTopMeters - 50));
+  const isInversionFogUnderCap = Boolean(hasInversionFog && !isMountainSummitAboveFog && elev <= invTopMeters);
+  return {
+    isInversionActive,
+    invTopMeters,
+    hasInversionFog,
+    isMountainSummitAboveFog,
+    isInversionFogUnderCap
+  };
+}
+
 export function getHarmonizedHourlyCondition({
   code = 0,
   sunSec = 0,
@@ -80,12 +114,14 @@ export function getHarmonizedHourlyCondition({
   pop = 0,
   cloudCover = null,
   isDay = true,
-  temp = 10
+  temp = 10,
+  isFog = false
 }) {
   const sunMin = isDay ? Math.round(Math.max(0, Math.min(60, (sunSec || 0) / 60))) : 0;
   const hasPrecip = (precip >= 0.08) || (pop >= 65 && precip > 0.02);
   const isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86 || (hasPrecip && temp <= 1.0);
   const isThunder = code >= 95;
+  const isWmoFog = code === 45 || code === 48 || isFog;
 
   let icon = isDay ? '☀️' : '🌙';
   let label = isDay ? 'Sonnig' : 'Klar';
@@ -115,6 +151,9 @@ export function getHarmonizedHourlyCondition({
       icon = isDay ? '🌦️' : '🌧️';
       label = 'Leichter Regen';
     }
+  } else if (isWmoFog) {
+    icon = '🌫️';
+    label = code === 48 ? 'Raureifnebel' : (isFog ? 'Hochnebel' : 'Nebel');
   } else {
     // Trocken (kein Niederschlag)
     if (isDay) {
@@ -252,11 +291,7 @@ export function updateLocationHeaderUI() {
     }
   }
 
-  // Feature 2A: Suchleiste & Spotlight Text aktualisieren
-  const spotlightText = document.getElementById('spotlight-trigger-text');
-  if (spotlightText) {
-    spotlightText.innerText = `${loc.isMountain ? '🏔️' : '🏙️'} ${loc.name} (${loc.elevation.toLocaleString('de-DE')} m) • Suchen...`;
-  }
+  // Suchleiste Placeholder sicherstellen
   const searchInput = document.getElementById('location-search-input');
   if (searchInput) {
     searchInput.placeholder = 'Ort oder Berg suchen';
@@ -380,7 +415,11 @@ export function renderOverviewTab() {
 
   const isDay = cur.is_day === 1;
   const code = WMO_CODES[cur.weather_code] || WMO_CODES[0];
-  const theme = isDay ? code.theme : code.themeNight;
+  const invFog = getInversionFogStatus(w, m, state.currentLocation, state.actualVerification);
+  const rawTheme = isDay ? code.theme : code.themeNight;
+  const theme = (invFog.isInversionFogUnderCap && !(cur.precipitation >= 0.05 || (cur.weather_code >= 51 && cur.weather_code <= 99)))
+    ? 'fog'
+    : rawTheme;
 
   const targetThemeClass = `weather-${theme}`;
   if (!document.documentElement.classList.contains(targetThemeClass)) {
@@ -488,15 +527,7 @@ export function renderOverviewTab() {
     }
   } else {
     // Prüfe auf Inversions-Hochnebel (Allgäu / Voralpen Kaltluftsee)
-    const isInversionActive = (m && m.atmosphere && m.atmosphere.inversionActive);
-    const invTopMeters = (m && m.atmosphere && m.atmosphere.inversionTopMeters) ? m.atmosphere.inversionTopMeters : 1450;
-    const invTopStr = invTopMeters.toLocaleString('de-DE');
-    const orographicInsights = state.actualVerification && Array.isArray(state.actualVerification.orographicInsights)
-      ? state.actualVerification.orographicInsights : [];
-    const hasInversionFog = orographicInsights.some(i => i.type === 'inversion_fog_detected' || i.type === 'webcam_inversion_groundtruth') ||
-      (isInversionActive && (cur.relative_humidity_2m >= 80 || cur.weather_code <= 2));
-
-    const isMountainSummitAboveFog = state.currentLocation.isMountain && state.currentLocation.elevation >= (invTopMeters - 50);
+    const { isInversionActive, invTopMeters, hasInversionFog, isMountainSummitAboveFog } = invFog;
 
     if (hasInversionFog || (isInversionActive && isMountainSummitAboveFog)) {
       if (!isMountainSummitAboveFog && state.currentLocation.elevation <= invTopMeters) {
@@ -667,7 +698,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
         action: () => {
           switchTab('tab-mountain');
           setTimeout(() => {
-            const card = document.getElementById('avalanche-danger-card') || document.getElementById('avalanche-report-card');
+            const card = document.getElementById('avalanche-danger-card');
             if (card) card.scrollIntoView({ behavior: 'smooth' });
           }, 100);
         }
@@ -929,6 +960,9 @@ function getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, minuteOffs
     if (minuteOffset < 0 && typeof cur.wind_speed_10m === 'number') {
       wind = Math.round(cur.wind_speed_10m * anchorW + wind * (1 - anchorW));
     }
+    if (Math.abs(minuteOffset) <= 30 && precip < 0.05 && (cur.weather_code === 45 || cur.weather_code === 48)) {
+      code = cur.weather_code;
+    }
   }
 
   // Radar-Vektor-Nowcast (0..90 Min.) koppeln — aber echtes minutely_15 nicht mit trockenem Basis-Nullwert überschreiben
@@ -992,7 +1026,7 @@ function getExactHourlyLlbBadge(ptDate) {
   return `<div class="hourly-llb-pill" style="background:${meta.color};color:${meta.textColor};" title="Exakter offizieller Lawinenlagebericht (${escapeHtml(av.stationAgency)}): Stufe ${meta.level}/5 (${escapeHtml(meta.label)})">Lawine ${meta.level}/5</div>`;
 }
 
-function createHourlyItemElement(pt, label, tag, typeClass) {
+function createHourlyItemElement(pt, label, tag, typeClass, isFog = false) {
   const item = document.createElement('div');
   item.className = `hourly-item ${typeClass || ''}`;
   
@@ -1004,7 +1038,8 @@ function createHourlyItemElement(pt, label, tag, typeClass) {
     pop: pt.pop,
     cloudCover: pt.cloudCover,
     isDay: pt.isDay,
-    temp: pt.temp
+    temp: pt.temp,
+    isFog
   });
   const timeClock = pt.timestamp ? `${String(pt.timestamp.getHours()).padStart(2, '0')}:${String(pt.timestamp.getMinutes()).padStart(2, '0')}` : '';
 
@@ -1059,6 +1094,7 @@ export function renderHourlySlider(hourly) {
   const currentClosestIdx = getClosestHourlyIndex(hourly, nowMs);
 
   const isHighRes = (state.overviewHourlyMode !== 'hourly');
+  const { isInversionFogUnderCap } = getInversionFogStatus();
   const fragment = document.createDocumentFragment();
 
   if (isHighRes) {
@@ -1066,13 +1102,13 @@ export function renderHourlySlider(hourly) {
     const pastOffsets = [-60, -45, -30, -15];
     pastOffsets.forEach(m => {
       const pt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, m);
-      const item = createHourlyItemElement(pt, `Vor ${Math.abs(m)}m`, '15m', 'past');
+      const item = createHourlyItemElement(pt, `Vor ${Math.abs(m)}m`, '15m', 'past', isInversionFogUnderCap);
       fragment.appendChild(item);
     });
 
     // 2. JETZT (0m)
     const nowPt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, 0);
-    const nowItem = createHourlyItemElement(nowPt, 'Jetzt', null, 'now');
+    const nowItem = createHourlyItemElement(nowPt, 'Jetzt', null, 'now', isInversionFogUnderCap);
     nowItem.classList.add('current-now');
     fragment.appendChild(nowItem);
 
@@ -1082,7 +1118,7 @@ export function renderHourlySlider(hourly) {
       const pt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, m);
       const tag = (m === 60) ? '1h' : '5m';
       const label = (m === 60) ? '+1 Std.' : `+${m}m`;
-      const item = createHourlyItemElement(pt, label, tag, 'next5m');
+      const item = createHourlyItemElement(pt, label, tag, 'next5m', isInversionFogUnderCap);
       fragment.appendChild(item);
     });
 
@@ -1093,7 +1129,7 @@ export function renderHourlySlider(hourly) {
       const h = Math.floor(m / 60);
       const restM = m % 60;
       const label = restM ? `+${h}h${restM}m` : `+${h}h`;
-      const item = createHourlyItemElement(pt, label, '15m', 'future15m');
+      const item = createHourlyItemElement(pt, label, '15m', 'future15m', isInversionFogUnderCap);
       fragment.appendChild(item);
     });
 
@@ -1113,7 +1149,8 @@ export function renderHourlySlider(hourly) {
       const isDay = (hourly.is_day && hourly.is_day[idx] !== undefined)
         ? hourly.is_day[idx] === 1
         : (t.getHours() >= 6 && t.getHours() <= 20);
-      const harm = getHarmonizedHourlyCondition({ code, sunSec, precip, pop, cloudCover, isDay, temp: hourly.temperature_2m[idx] });
+      const isFog = isInversionFogUnderCap && h <= 6 && !isDay;
+      const harm = getHarmonizedHourlyCondition({ code, sunSec, precip, pop, cloudCover, isDay, temp: hourly.temperature_2m[idx], isFog });
       const wind = hourly.wind_speed_10m ? Math.round(hourly.wind_speed_10m[idx]) : '--';
 
       let metricText = '';
@@ -1177,7 +1214,8 @@ export function renderHourlySlider(hourly) {
       const isDay = (hourly.is_day && hourly.is_day[i] !== undefined)
         ? hourly.is_day[i] === 1
         : (t.getHours() >= 6 && t.getHours() <= 20);
-      const harm = getHarmonizedHourlyCondition({ code, sunSec, precip, pop, cloudCover, isDay, temp: rawT });
+      const isFog = isInversionFogUnderCap && Math.abs(i - currentClosestIdx) <= 3;
+      const harm = getHarmonizedHourlyCondition({ code, sunSec, precip, pop, cloudCover, isDay, temp: rawT, isFog });
       const windSource = (isNow && curForNow && typeof curForNow.wind_speed_10m === 'number')
         ? curForNow.wind_speed_10m
         : (hourly.wind_speed_10m ? hourly.wind_speed_10m[i] : null);
@@ -1799,27 +1837,29 @@ export function setupDayChartScrubber(chartCard, data) {
   }
 
   const svgWrap = chartCard.querySelector('.day-chart-svg-wrap') || svg;
+  if (svgWrap._scrubberAbort) {
+    try { svgWrap._scrubberAbort.abort(); } catch (_) {}
+  }
+  const ac = new AbortController();
+  svgWrap._scrubberAbort = ac;
+  const sigOpt = { signal: ac.signal };
 
-  svgWrap.addEventListener('pointermove', handlePointer);
-  svgWrap.addEventListener('pointerdown', handlePointer);
-  svgWrap.addEventListener('mousemove', handlePointer);
-  svgWrap.addEventListener('touchmove', handlePointer, { passive: true });
+  svgWrap.addEventListener('pointermove', handlePointer, sigOpt);
+  svgWrap.addEventListener('pointerdown', handlePointer, sigOpt);
+  svgWrap.addEventListener('touchmove', handlePointer, { passive: true, signal: ac.signal });
 
   svgWrap.addEventListener('pointerleave', () => {
     resetTimer = setTimeout(resetScrub, 1200);
-  });
-  svgWrap.addEventListener('mouseleave', () => {
-    resetTimer = setTimeout(resetScrub, 1200);
-  });
+  }, sigOpt);
   svgWrap.addEventListener('pointerup', () => {
     resetTimer = setTimeout(resetScrub, 1500);
-  });
+  }, sigOpt);
   svgWrap.addEventListener('touchend', () => {
     resetTimer = setTimeout(resetScrub, 1500);
-  });
+  }, sigOpt);
   svgWrap.addEventListener('pointercancel', () => {
     resetTimer = setTimeout(resetScrub, 600);
-  });
+  }, sigOpt);
 }
 
 export function render10DayForecast(daily, hourly) {
@@ -2471,8 +2511,7 @@ export function renderMultiModelComparison() {
   const ecPrecip = document.getElementById('ecmwf-precip-val');
   const ecWind = document.getElementById('ecmwf-wind-val');
   if (ecTemp && mm.ecmwf.currentTemp !== null) {
-    const t = Math.round(convertTemp(mm.ecmwf.currentTemp));
-    ecTemp.innerText = `${t > 0 ? '+' : ''}${t}°C`;
+    ecTemp.innerText = formatTemp(mm.ecmwf.currentTemp, { unit: state.unit, withUnit: true, signed: true });
   }
   if (ecPrecip) ecPrecip.innerText = `${mm.ecmwf.precip24h} mm`;
   if (ecWind) ecWind.innerText = `${mm.ecmwf.maxWind24h} km/h`;
@@ -2481,8 +2520,7 @@ export function renderMultiModelComparison() {
   const gfsPrecip = document.getElementById('gfs-precip-val');
   const gfsWind = document.getElementById('gfs-wind-val');
   if (gfsTemp && mm.gfs.currentTemp !== null) {
-    const t = Math.round(convertTemp(mm.gfs.currentTemp));
-    gfsTemp.innerText = `${t > 0 ? '+' : ''}${t}°C`;
+    gfsTemp.innerText = formatTemp(mm.gfs.currentTemp, { unit: state.unit, withUnit: true, signed: true });
   }
   if (gfsPrecip) gfsPrecip.innerText = `${mm.gfs.precip24h} mm`;
   if (gfsWind) gfsWind.innerText = `${mm.gfs.maxWind24h} km/h`;
@@ -2495,7 +2533,7 @@ export function renderMultiModelComparison() {
 
   if (mm.ecmwf.currentTemp !== null && mm.gfs.currentTemp !== null) {
     const dTemp = Math.abs(mm.ecmwf.currentTemp - mm.gfs.currentTemp);
-    if (deltaTemp) deltaTemp.innerText = `Δ ${dTemp.toFixed(1)} °C`;
+    if (deltaTemp) deltaTemp.innerText = `Δ ${formatTempDelta(dTemp, { decimals: 1, unit: state.unit, withUnit: true })}`;
   }
   const dPrecip = Math.abs(mm.ecmwf.precip24h - mm.gfs.precip24h);
   if (deltaPrecip) deltaPrecip.innerText = `Δ ${dPrecip.toFixed(1)} mm`;
@@ -3143,10 +3181,10 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
 
     const minDP = Math.round(convertTemp(Math.min(...hoursDewPoint)));
     const maxDP = Math.round(convertTemp(Math.max(...hoursDewPoint)));
-    document.getElementById('modal-dew-point').innerText = `Taupunkt: ${minDP}° bis ${maxDP}°C`;
+    document.getElementById('modal-dew-point').innerText = `Taupunkt: ${minDP}° bis ${maxDP}${getTempUnitSymbol(state.unit)}`;
   } else {
     document.getElementById('modal-humidity-range').innerText = '65% – 85%';
-    document.getElementById('modal-dew-point').innerText = 'Taupunkt: 7°C';
+    document.getElementById('modal-dew-point').innerText = `Taupunkt: ${formatTemp(7, { unit: state.unit, withUnit: true })}`;
   }
 
   // Astronomische Zeiten für Tag/Nacht-Erkennung
@@ -3189,13 +3227,14 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     let cardExtraClass = '';
     let metricSpan = '';
 
+    const globalHIdx = dayStartHourIdx + h;
     const modalPhaseMeta = MicroEngine.getPrecipPhaseMeta({
       tempC: hoursTemp[h] ?? 5,
-      rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[h] : 88,
+      rhPct: hourly.relative_humidity_2m ? (hourly.relative_humidity_2m[globalHIdx] ?? 88) : 88,
       precipMm: hPrecip,
-      snowCm: hourly.snowfall ? (hourly.snowfall[h] || 0) : 0,
+      snowCm: hourly.snowfall ? (hourly.snowfall[globalHIdx] || 0) : 0,
       elevation: state.currentLocation?.elevation ?? 500,
-      freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[h] : null,
+      freezingLevelM: hourly.freezing_level_height ? (hourly.freezing_level_height[globalHIdx] ?? null) : null,
       wCode: hCode || 0
     });
 
@@ -3250,6 +3289,8 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     const partGusts = [];
     const partRH = [];
     const partDP = [];
+    const partCodes = [];
+    const partClouds = [];
 
     for (let h = part.startH; h < part.endH; h++) {
       if (hoursTemp[h] !== undefined) partTemps.push(hoursTemp[h]);
@@ -3262,6 +3303,9 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
       if (hoursGusts[h] !== undefined) partGusts.push(hoursGusts[h]);
       if (hoursHumidity[h] !== undefined) partRH.push(hoursHumidity[h]);
       if (hoursDewPoint[h] !== undefined) partDP.push(hoursDewPoint[h]);
+      if (hoursCode[h] !== undefined) partCodes.push(hoursCode[h]);
+      const hCloud = (hourly && hourly.cloud_cover) ? hourly.cloud_cover[dayStartHourIdx + h] : undefined;
+      if (typeof hCloud === 'number') partClouds.push(hCloud);
     }
 
     const avgT = partTemps.length ? Math.round(convertTemp(partTemps.reduce((a, b) => a + b, 0) / partTemps.length)) : 10;
@@ -3291,8 +3335,24 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
         partLabel = 'Regnerisch';
       }
     } else if (isNightPart) {
-      partIcon = '🌙';
-      partLabel = 'Klar';
+      const hasNightFogCode = partCodes.some((c) => c === 45 || c === 48);
+      const isTodayInversionFog = isToday && getInversionFogStatus().isInversionFogUnderCap;
+      if (hasNightFogCode || isTodayInversionFog) {
+        partIcon = '🌫️';
+        partLabel = isTodayInversionFog ? 'Hochnebel' : 'Nebel';
+      } else {
+        const avgNightCloud = partClouds.length ? (partClouds.reduce((a, b) => a + b, 0) / partClouds.length) : 10;
+        if (avgNightCloud <= 30) {
+          partIcon = '🌙';
+          partLabel = 'Klar';
+        } else if (avgNightCloud <= 75) {
+          partIcon = '☁️';
+          partLabel = 'Teils bewölkt';
+        } else {
+          partIcon = '☁️';
+          partLabel = 'Bedeckt';
+        }
+      }
     } else {
       if (sunHoursPart >= 2.5) {
         partIcon = '☀️';
@@ -3312,14 +3372,15 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     let rainHtml = '';
     if (partPrecipSum > 0.05) {
       const midH = Math.floor((part.startH + part.endH) / 2);
+      const globalMidIdx = dayStartHourIdx + midH;
       const partMeta = MicroEngine.getPrecipPhaseMeta({
         tempC: hoursTemp[midH] ?? 5,
-        rhPct: hourly.relative_humidity_2m ? hourly.relative_humidity_2m[midH] : 88,
+        rhPct: hourly.relative_humidity_2m ? (hourly.relative_humidity_2m[globalMidIdx] ?? 88) : 88,
         precipMm: partPrecipSum,
-        snowCm: hourly.snowfall ? (hourly.snowfall[midH] || 0) : 0,
+        snowCm: hourly.snowfall ? (hourly.snowfall[globalMidIdx] || 0) : 0,
         elevation: state.currentLocation?.elevation ?? 500,
-        freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[midH] : null,
-        wCode: (hourly.weather_code && hourly.weather_code[midH]) || 0
+        freezingLevelM: hourly.freezing_level_height ? (hourly.freezing_level_height[globalMidIdx] ?? null) : null,
+        wCode: (hourly.weather_code && hourly.weather_code[globalMidIdx]) || 0
       });
       rainHtml = `${partMeta.icon} ${maxPop}% (${partPrecipSum.toFixed(1)} mm)`;
     } else if (!isNightPart && sunHoursPart >= 0.5) {
@@ -3330,16 +3391,17 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
 
     const box = document.createElement('div');
     box.className = 'day-part-box';
+    const unitSym = getTempUnitSymbol(state.unit);
     box.innerHTML = `
       <div class="dp-name">${part.name}</div>
       <div style="font-size: 10px; color: var(--text-tertiary);">${part.timeRange}</div>
       <div class="dp-icon">${partIcon}</div>
       <div style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">${partLabel}</div>
-      <div class="dp-temp">${avgT}°C</div>
-      <div class="dp-apparent">Gefühlt ${avgApp}°C</div>
+      <div class="dp-temp">${avgT}${unitSym}</div>
+      <div class="dp-apparent">Gefühlt ${avgApp}${unitSym}</div>
       <div class="dp-rain" style="margin-top: 4px;">${rainHtml}</div>
       <div class="dp-wind">💨 ${maxWind} km/h • Böen ${maxGust}</div>
-      <div style="font-size: 10px; color: var(--text-tertiary); margin-top: 2px;">💧 ${avgRH}% • TP ${avgDP}°C</div>
+      <div style="font-size: 10px; color: var(--text-tertiary); margin-top: 2px;">💧 ${avgRH}% • TP ${avgDP}${unitSym}</div>
     `;
     partsContainer.appendChild(box);
   }
@@ -3472,7 +3534,7 @@ export function generateOutdoorRecommendations(daily, hourly, dayIndex, loc) {
   } else if (rainSum > 3 || pop >= 70) {
     bikeEl.innerHTML = `Feuchte Straßen und Spritzwasser. Schutzbleche, Bremsweg anpassen und reflektierende Signalbekleidung tragen.`;
   } else if (maxT >= 12 && maxT <= 22) {
-    bikeEl.innerHTML = `Ideales Ausdauertemperatur-Fenster (${maxT}°C). Trockener Untergrund und angenehmer Fahrtwind. Beste Bedingungen für Grundlageneinheiten.`;
+    bikeEl.innerHTML = `Ideales Ausdauertemperatur-Fenster (${formatTemp(maxT, { unit: state.unit, withUnit: true })}). Trockener Untergrund und angenehmer Fahrtwind. Beste Bedingungen für Grundlageneinheiten.`;
   } else {
     bikeEl.innerHTML = `Normale Trainingsbedingungen. Je nach Tagesabschnitt die wärmeren Mittags- oder Nachmittagsstunden nutzen.`;
   }
@@ -3484,7 +3546,7 @@ export function generateOutdoorRecommendations(daily, hourly, dayIndex, loc) {
   } else if (maxT <= 14) {
     layerAdvice = `Zwiebelprinzip: Atmungsaktives Longsleeve + Midlayer (Fleece/Weste). Für windige Abschnitte leichte Windjacke griffbereit halten.`;
   } else if (maxT <= 23) {
-    layerAdvice = `Kurzarm-Funktionsshirt mit leichter Übergangsjacke für morgens (${minT}°C) und abends.`;
+    layerAdvice = `Kurzarm-Funktionsshirt mit leichter Übergangsjacke für morgens (${formatTemp(minT, { unit: state.unit, withUnit: true })}) und abends.`;
   } else {
     layerAdvice = `Leichte, hoch atmungsaktive Sommerbekleidung. UV-Kopfbedeckung und Sonnenschutzcreme.`;
   }
@@ -3823,10 +3885,10 @@ export function renderBentoGrid(cur, daily, hourly) {
   // 5. Feuchte, Taupunkt & Kondensationsrisiko
   const hum = getHumidityAndDewPoint(cur, hourly, curHourIdx);
   document.getElementById('humidity-val').innerText = `${hum.rh}%`;
-  document.getElementById('dew-point-sub').innerText = `Taupunkt: ${hum.dewPoint.toFixed(1)}°C`;
+  document.getElementById('dew-point-sub').innerText = `Taupunkt: ${formatTemp(hum.dewPoint, { decimals: 1, unit: state.unit, withUnit: true })}`;
   const condHintEl = document.getElementById('condensation-risk-hint');
   if (condHintEl) {
-    condHintEl.innerText = `Spread ${hum.spread.toFixed(1)}°C • Risiko: ${hum.riskShort}`;
+    condHintEl.innerText = `Spread ${formatTempDelta(hum.spread, { decimals: 1, unit: state.unit, withUnit: true })} • Risiko: ${hum.riskShort}`;
   }
 
   // 6. Luftdruck & echte 3h-Tendenz

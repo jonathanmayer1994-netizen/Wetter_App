@@ -11,6 +11,13 @@ const LAST_GPS_KEY = 'best_weather_last_gps';
 const cachedGpsLocation = AlpineStorage.safeGetItem(LAST_GPS_KEY, null);
 
 export const state = {
+  isOfflineMode: typeof navigator !== 'undefined' && navigator.onLine === false,
+  offlineMeta: null,
+  lastWeatherLoadedAt: 0,
+  lastWeatherDayKey: '',
+  previousTab: null,
+  nowcastRadarEnabled: true,
+  nowcastGpxEnabled: true,
   currentLocation: cachedGpsLocation || { ...DEFAULT_FALLBACK_LOCATION, isGps: false },
   weatherData: null,
   microData: null,
@@ -97,7 +104,10 @@ export const state = {
     skitourSpeedKmH: 3.5,
     skitourDescentKmH: 25.0,
     pauseMinutes: 0,
-    startDateStr: new Date().toISOString().slice(0, 10),
+    startDateStr: (() => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    })(),
     startTimeStr: '08:00',
     waypointFilter: 'all',
     activeTour: 'nebelhorn-oberstdorf',

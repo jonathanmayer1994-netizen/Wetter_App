@@ -41,10 +41,19 @@ export function clearGPXFromMap() {
   if (gpxMapPolylineOutline && state.map.instance) state.map.instance.removeLayer(gpxMapPolylineOutline);
   if (gpxStartMarker && state.map.instance) state.map.instance.removeLayer(gpxStartMarker);
   if (gpxEndMarker && state.map.instance) state.map.instance.removeLayer(gpxEndMarker);
+  if (state.map._sportsMirrorLayer && state.map.instance) {
+    try { state.map.instance.removeLayer(state.map._sportsMirrorLayer); } catch (_) {}
+  }
   gpxMapPolyline = null;
   gpxMapPolylineOutline = null;
   gpxStartMarker = null;
   gpxEndMarker = null;
+  activeGPXData = null;
+  if (state.sports) state.sports.parsedGPX = null;
+  if (state.map) {
+    state.map._sportsMirrorLayer = null;
+    state.map._syncedSportsTrackId = null;
+  }
 
   const tourBanner = document.getElementById('gpx-active-tour-banner');
   if (tourBanner) tourBanner.style.display = 'none';
@@ -57,7 +66,6 @@ export function clearGPXFromMap() {
 }
 
 export function setupGPXInspector() {
-  const openBtn = document.getElementById('gpx-open-btn');
   const modal = document.getElementById('gpx-modal-overlay');
   const closeBtn = document.getElementById('gpx-modal-close');
   const browseBtn = document.getElementById('gpx-browse-btn');
@@ -69,17 +77,6 @@ export function setupGPXInspector() {
   const gatbCloseBtn = document.getElementById('gatb-close-btn');
   if (gatbCloseBtn) {
     gatbCloseBtn.addEventListener('click', clearGPXFromMap);
-  }
-
-  if (openBtn && modal) {
-    openBtn.addEventListener('click', () => {
-      modal.style.display = 'flex';
-      // Standardmäßig sofort Tour laden, falls noch keine geladen ist
-      if (!activeGPXData) {
-        const sample = MicroEngine.getSampleGPXTrack('hausberg-ballern');
-        processGPXTrack(sample.xml, sample.name);
-      }
-    });
   }
 
   const closeActionBtn = document.getElementById('gpx-modal-close-action');
@@ -213,7 +210,11 @@ export function setupGPXInspector() {
       });
       gpxEndMarker = L.marker([pEnd.lat, pEnd.lon], { icon: endIcon, zIndexOffset: 3000 }).addTo(state.map.instance);
 
-      // 4. Interaktives Tooltip entlang der Strecke beim Bewegen über den Track
+      // 4. Interaktives Tooltip entlang der Strecke beim Bewegen über den Track (einmalig binden)
+      gpxMapPolyline.bindTooltip('', {
+        sticky: true,
+        className: 'gpx-track-tooltip'
+      });
       gpxMapPolyline.on('mousemove', (e) => {
         let closest = activeGPXData.points[0];
         let minDist = Infinity;
@@ -224,10 +225,7 @@ export function setupGPXInspector() {
             closest = pt;
           }
         }
-        gpxMapPolyline.bindTooltip(`📍 ${closest.ele} m • Distanz: ${closest.distFromStartKm ? closest.distFromStartKm.toFixed(1) + ' km' : ''}`, {
-          sticky: true,
-          className: 'gpx-track-tooltip'
-        }).openTooltip();
+        gpxMapPolyline.setTooltipContent(`📍 ${closest.ele} m • Distanz: ${closest.distFromStartKm ? closest.distFromStartKm.toFixed(1) + ' km' : ''}`);
       });
 
       // 5. Aktives Tour-Banner auf der Karte einblenden
@@ -388,8 +386,6 @@ export function updateSportsStartTime(newDateStr, newTimeStr) {
   const parsedMs = new Date(fullIso).getTime();
   if (!isNaN(parsedMs)) {
     state.sports.startTimeMs = parsedMs;
-    const legacyInput = document.getElementById('sports-start-time');
-    if (legacyInput) legacyInput.value = fullIso;
   }
   recomputeSportsTimeline();
 }
@@ -458,11 +454,6 @@ export function setAthleteCategory(cat) {
   if (cat !== 'skitour' && state.sports.slopeLayerGroup && state.sports.map) {
     state.sports.map.removeLayer(state.sports.slopeLayerGroup);
   }
-
-  // Synchronisiere versteckte Legacy-Pills für Tests
-  document.querySelectorAll('.sport-pill').forEach(sp => {
-    sp.classList.toggle('active', sp.dataset.sport === state.sports.sportType);
-  });
 
   syncSubSportUI();
   updateSportPaceBadges();
@@ -809,45 +800,6 @@ export function setupSportsTab() {
     });
   }
 
-  // 5. LEGACY KOMPATIBILITÄT: datetime-local & Alte Sportarten-Pills für Tests
-  const startTimeInput = document.getElementById('sports-start-time');
-  if (startTimeInput) {
-    startTimeInput.value = formatLocalDatetime(new Date());
-    startTimeInput.addEventListener('change', () => {
-      if (startTimeInput.value) {
-        state.sports.startTimeMs = new Date(startTimeInput.value).getTime();
-        recomputeSportsTimeline();
-      }
-    });
-  }
-
-  const legacySportButtons = document.querySelectorAll('.sport-pill, .sport-type-btn');
-  legacySportButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      legacySportButtons.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.sports.sportType = btn.dataset.sport;
-      if (btn.dataset.sport === 'road_bike' || btn.dataset.sport === 'gravel_mtb') {
-        state.sports.category = 'bike';
-      } else {
-        state.sports.category = 'mountain';
-      }
-      updateSportPaceBadges();
-      recomputeSportsTimeline();
-    });
-  });
-
-  const legacyFitnessPills = document.querySelectorAll('.fitness-pill');
-  legacyFitnessPills.forEach(btn => {
-    btn.addEventListener('click', () => {
-      legacyFitnessPills.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.sports.fitnessLevel = btn.dataset.fitness;
-      updateSportPaceBadges();
-      recomputeSportsTimeline();
-    });
-  });
-
   // Meilenstein / Wegpunkt Filter (Alle, Warnungen, Pässe & Gipfel)
   const wptFilterPills = document.querySelectorAll('.swt-filter-pill');
   wptFilterPills.forEach(btn => {
@@ -1102,45 +1054,6 @@ export function setupSportsTab() {
     });
   }
 
-  // Interaktiver Klick & Drag auf SVG-Höhenprofil
-  const chartWrapper = document.getElementById('sports-chart-wrapper');
-  if (chartWrapper) {
-    let isDraggingChart = false;
-    const handleChartScrub = (clientX) => {
-      if (!state.sports.timeline) return;
-      const rect = chartWrapper.getBoundingClientRect();
-      const clickX = clientX - rect.left;
-      const pct = Math.max(0, Math.min(1, clickX / rect.width));
-      const km = pct * state.sports.timeline.totalDistanceKm;
-      if (routeSlider) {
-        routeSlider.value = Math.round(pct * 100);
-      }
-      updateSportsScrubber(km);
-      if (state.sports.trackingActive) {
-        updateInFlightProgress(km);
-      }
-    };
-
-    chartWrapper.addEventListener('pointerdown', e => {
-      isDraggingChart = true;
-      try { chartWrapper.setPointerCapture(e.pointerId); } catch (_) { }
-      handleChartScrub(e.clientX);
-    });
-    chartWrapper.addEventListener('pointermove', e => {
-      if (isDraggingChart) {
-        handleChartScrub(e.clientX);
-      }
-    });
-    const stopChartDrag = (e) => {
-      if (isDraggingChart) {
-        isDraggingChart = false;
-        try { chartWrapper.releasePointerCapture(e.pointerId); } catch (_) { }
-      }
-    };
-    chartWrapper.addEventListener('pointerup', stopChartDrag);
-    chartWrapper.addEventListener('pointercancel', stopChartDrag);
-  }
-
   // 1-Touch Alpine Cockpit Station Chips
   const chipStart = document.getElementById('cockpit-chip-start');
   const chipPeak = document.getElementById('cockpit-chip-peak');
@@ -1391,13 +1304,29 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
   const dailyVars = 'sunrise,sunset,daylight_duration';
   const currentVars = 'temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall,snow_depth,cloud_cover';
 
-  // Offiziellen Lawinenlagebericht (gesamter Alpenraum CAAMLv6) + 5-Netz-Live-Schneepegel + GeoSphere AROME 1 km + 2D DEM parallel anfragen
+  const cacheRouteForecastPkg = (key, val) => {
+    const store = state.sports.cachedForecasts;
+    if (key in store) delete store[key];
+    const keys = Object.keys(store);
+    while (keys.length >= 10) {
+      const oldest = keys.shift();
+      if (oldest !== undefined) delete store[oldest];
+    }
+    store[key] = val;
+  };
+
+  // Offiziellen Lawinenlagebericht (gesamter Alpenraum CAAMLv6) + 5-Netz-Live-Schneepegel + GeoSphere AROME 1 km + 2D DEM parallel anfragen (bei Radtour Lawinen/Schnee überspringen!)
+  const isBikeCat = state.sports?.category === 'bike';
   const modelStrategy = MicroEngine.getRegionalModelPriority(peakPt.lat, peakPt.lon, peakPt.ele || 1800);
   const omModelsList = Array.isArray(modelStrategy?.modelsToQuery) ? modelStrategy.modelsToQuery.filter(Boolean) : [];
   const modelsQuery = omModelsList.length > 0 ? `&models=${omModelsList.join(',')}` : '';
 
-  const officialPromise = MicroEngine.fetchOfficialAvalancheBulletin(peakPt.lat, peakPt.lon).catch(() => null);
-  const snowStationPromise = MicroEngine.fetchNearbySnowStation(peakPt.lat, peakPt.lon, startPt.ele, peakPt.ele).catch(() => null);
+  const officialPromise = isBikeCat
+    ? Promise.resolve(null)
+    : MicroEngine.fetchOfficialAvalancheBulletin(peakPt.lat, peakPt.lon).catch(() => null);
+  const snowStationPromise = isBikeCat
+    ? Promise.resolve(null)
+    : MicroEngine.fetchNearbySnowStation(peakPt.lat, peakPt.lon, startPt.ele, peakPt.ele).catch(() => null);
   const arome1kmPromise = modelStrategy?.useGeosphere1km
     ? MicroEngine.fetchGeosphereArome1km(peakPt.lat, peakPt.lon, { forceRefresh }).catch(() => null)
     : Promise.resolve(null);
@@ -1465,7 +1394,7 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
           alpineModelMeta: peakBlended._alpineModelMeta || null,
           fetchedAtMs: Date.now()
         };
-        state.sports.cachedForecasts[cacheKey] = pkg;
+        cacheRouteForecastPkg(cacheKey, pkg);
         return pkg;
       }
     }
@@ -1500,7 +1429,7 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
         alpineModelMeta: blended._alpineModelMeta || null,
         fetchedAtMs: Date.now()
       };
-      state.sports.cachedForecasts[cacheKey] = pkg;
+      cacheRouteForecastPkg(cacheKey, pkg);
       return pkg;
     }
   } catch (err) {
@@ -1598,7 +1527,7 @@ function getGpxWorkerSingleton() {
   if (_gpxWorkerSingleton) return _gpxWorkerSingleton;
   if (typeof Worker === 'undefined') return null;
   try {
-    _gpxWorkerSingleton = new Worker('./gpx.worker.js');
+    _gpxWorkerSingleton = new Worker('./gpx.worker.js', { type: 'module' });
     _gpxWorkerSingleton.onmessage = (e) => {
       const { id, status, data } = e.data || {};
       const entry = _gpxWorkerPending.get(id);
@@ -1672,10 +1601,6 @@ export async function loadAndComputeSportsTour(gpxXml, tourName) {
     state.sports.map.removeLayer(state.sports.completedRouteLine);
     state.sports.completedRouteLine = null;
   }
-  const resetBtn = document.getElementById('sports-reset-progress-btn');
-  if (resetBtn) resetBtn.style.display = 'none';
-  const summaryBar = document.getElementById('sltp-in-flight-summary');
-  if (summaryBar) summaryBar.style.display = 'none';
 
   const startPt = parsed.points[0];
   const forecastPkg = await fetchHourlyForRoute(startPt.lat, startPt.lon, parsed, false);
@@ -1812,8 +1737,8 @@ export function renderSkitourDashboard(timeline) {
     titleEl.innerText = `Stufe ${av.dangerLevel} (${av.dangerTitle.replace(/^[0-9]\s*-\s*/, '')}) • Vormittags Stufe ${av.morningDangerLevel}, nachmittags Stufe ${av.afternoonDangerLevel}`;
   }
   if (elevEl) {
-    const windNote = av.windFromSector ? ` • Kammwind aus ${av.windFromSector} (Lee: ${av.primarySector || 'NO'})` : '';
-    elevEl.innerHTML = `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong> • Kernproblem: <strong>${av.problems[0] ? av.problems[0].name : 'Triebschnee'}</strong>${windNote}`;
+    const windNote = av.windFromSector ? ` • Kammwind aus ${escapeHtml(av.windFromSector)} (Lee: ${escapeHtml(av.primarySector || 'NO')})` : '';
+    elevEl.innerHTML = `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong> • Kernproblem: <strong>${av.problems[0] ? escapeHtml(av.problems[0].name) : 'Triebschnee'}</strong>${windNote}`;
   }
   if (patternEl && av.dangerPattern) {
     patternEl.innerText = `⚠️ ${av.dangerPattern.name}`;
@@ -2703,109 +2628,13 @@ export function renderSportsElevationProfile(timeline) {
   if (peakLabel) peakLabel.innerText = `Gipfel ${Math.round(timeline.maxElevationM)}m`;
   if (finishLabel) finishLabel.innerText = `Ziel ${timeline.totalDistanceKm.toFixed(1)} km`;
 
+  const peakPt = (timeline.timedPoints && timeline.timedPoints.length > 0)
+    ? timeline.timedPoints.reduce((best, p) => (p.ele > best.ele ? p : best), timeline.timedPoints[0])
+    : null;
   const peakMs = timeline.milestones ? timeline.milestones.find(m => m.ele === timeline.maxElevationM) : null;
-  timeline.peakKm = peakMs ? peakMs.distFromStartKm : (timeline.totalDistanceKm / 2);
+  timeline.peakKm = peakPt ? peakPt.distFromStartKm : (peakMs ? peakMs.distFromStartKm : (timeline.totalDistanceKm / 2));
 
   renderSportsMapElevationProfile(timeline);
-
-  const svg = document.getElementById('sports-elevation-svg');
-  if (!svg) return;
-
-  const W = 900;
-  const H = 220;
-  const padL = 42;
-  const padR = 16;
-  const padT = 18;
-  const padB = 28;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const pts = timeline.timedPoints || [];
-  const count = pts.length;
-  if (count === 0) return;
-  const totalDist = Math.max(0.1, timeline.totalDistanceKm || 0.1);
-  const minZ = Math.floor((timeline.minElevationM ?? 400) - 25);
-  const maxZ = Math.ceil((timeline.maxElevationM ?? 1000) + 25);
-  const rangeZ = Math.max(10, maxZ - minZ);
-  const getX = dKm => padL + (dKm / totalDist) * plotW;
-  const getY = ele => padT + plotH - ((ele - minZ) / rangeZ) * plotH;
-
-  const lineCoords = [];
-  const completedCoords = [];
-  const curKm = timeline.currentProgressKm || 0;
-
-  for (let i = 0; i < count; i++) {
-    const x = getX(pts[i].distFromStartKm);
-    const y = getY(pts[i].ele);
-    const ptStr = `${x.toFixed(1)},${y.toFixed(1)}`;
-    lineCoords.push(ptStr);
-    if (timeline.inFlight && pts[i].distFromStartKm <= curKm) {
-      completedCoords.push(ptStr);
-    }
-  }
-
-  const polyBottomLeft = `${padL},${padT + plotH}`;
-  const polyBottomRight = `${(padL + plotW).toFixed(1)},${padT + plotH}`;
-  const fillPoly = `${polyBottomLeft} ${lineCoords.join(' ')} ${polyBottomRight}`;
-
-  // Milestone Markers on SVG Profile
-  const isSkitour = timeline.category === 'skitour';
-  let milestoneSVGElements = '';
-  timeline.milestones.forEach((m, idx) => {
-    const mx = getX(m.distFromStartKm);
-    const my = getY(m.ele);
-    const isPeak = m.ele === timeline.maxElevationM;
-    const isCompleted = !!m.isCompleted;
-    const dotFill = isCompleted
-      ? '#30d158'
-      : (isSkitour && m.avalancheColor ? m.avalancheColor : (isPeak ? '#ffd166' : '#00e5ff'));
-    const eawsText = (isSkitour && m.avalancheLevel) ? ` ⚠️${m.avalancheLevel}` : '';
-
-    milestoneSVGElements += `
-      <g class="svg-milestone-pin ${isCompleted ? 'pin-completed' : ''}" data-km="${m.distFromStartKm}" ${isCompleted ? 'style="opacity: 0.45;"' : ''}>
-        <title>${escapeHtml(m.label || '')} • ${m.tempC}°C${isSkitour && m.avalancheLevel ? ` • Lawinenstufe ${m.avalancheLevel}/5 (${m.avalancheLabel})` : ''}</title>
-        <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${isPeak ? 5.5 : 4.2}" fill="${dotFill}" stroke="#ffffff" stroke-width="1.8" />
-        <text x="${mx.toFixed(1)}" y="${(my - 12).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.8))">
-          ${isCompleted ? '✓ ' : ''}${m.weatherIcon} ${m.tempC}°${eawsText}
-        </text>
-      </g>
-    `;
-  });
-
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="sports-profile-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.45" />
-        <stop offset="65%" stop-color="#0a84ff" stop-opacity="0.20" />
-        <stop offset="100%" stop-color="#051525" stop-opacity="0.05" />
-      </linearGradient>
-    </defs>
-
-    <!-- Achsenlinien & Höhenraster -->
-    <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.18)" stroke-width="1" />
-    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.18)" stroke-width="1" />
-    <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4" />
-
-    <!-- Höhen-Achsenbeschriftung -->
-    <text x="${padL - 8}" y="${padT + 5}" fill="rgba(255,255,255,0.6)" font-size="10" text-anchor="end" font-family="monospace">${maxZ}m</text>
-    <text x="${padL - 8}" y="${padT + plotH / 2 + 3}" fill="rgba(255,255,255,0.4)" font-size="9" text-anchor="end" font-family="monospace">${Math.round((maxZ + minZ) / 2)}m</text>
-    <text x="${padL - 8}" y="${padT + plotH}" fill="rgba(255,255,255,0.6)" font-size="10" text-anchor="end" font-family="monospace">${minZ}m</text>
-
-    <!-- Distanz-Achsenbeschriftung -->
-    <text x="${padL}" y="${H - 12}" fill="rgba(255,255,255,0.6)" font-size="10" text-anchor="start">0 km (Start)</text>
-    <text x="${W - padR}" y="${H - 12}" fill="rgba(255,255,255,0.6)" font-size="10" text-anchor="end">${totalDist.toFixed(1)} km (Ziel)</text>
-
-    <!-- Gefülltes Höhenprofil -->
-    <polygon points="${fillPoly}" fill="url(#sports-profile-grad)" />
-    <polyline points="${lineCoords.join(' ')}" fill="none" stroke="#00e5ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-    ${completedCoords.length > 1 ? `<polyline points="${completedCoords.join(' ')}" fill="none" stroke="#30d158" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-
-    <!-- Meilensteine & Wetter-Symbole -->
-    ${milestoneSVGElements}
-
-    <!-- Dynamischer Scrubber-Positionsstrich & Cursor-Punkt -->
-    <line id="svg-scrubber-line" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#ffd166" stroke-width="2" stroke-dasharray="3 3" opacity="0.9" />
-    <circle id="svg-scrubber-dot" cx="${padL}" cy="${getY(pts[0].ele)}" r="6" fill="#ffd166" stroke="#ffffff" stroke-width="2" />
-  `;
 }
 
 function getProfileSegmentStyle(pt, gradPct, category) {
@@ -3736,7 +3565,7 @@ export function renderSportsMap(timeline) {
               <span class="ms-time">${m.arrivalTimeStr ? m.arrivalTimeStr.replace(' Uhr', '') : ''}</span>
             </div>
             <div class="sm-ref-sub">
-              <span class="sm-cond">${isPeak ? '🏔️ ' : ''}${m.weatherCondition}</span>
+              <span class="sm-cond">${isPeak ? '🏔️ ' : ''}${escapeHtml(m.weatherCondition)}</span>
               <span class="sm-dot">•</span>
               <span class="sm-wind">💨 ${m.windKmH} km/h</span>
               ${m.precipMm > 0 ? `<span class="sm-dot">•</span><span class="sm-rain" style="color:${pMeta.color};">${pMeta.icon} ${m.precipMm.toFixed(1)}mm</span>` : ''}
@@ -3754,14 +3583,14 @@ export function renderSportsMap(timeline) {
     const marker = L.marker([m.lat, m.lon], { icon: mIcon, zIndexOffset: isPeak ? 2000 : 1000 }).addTo(state.sports.map);
     marker.bindPopup(`
       <div class="sports-map-popup-card">
-        <div class="smp-title">${isPeak ? '🏔️ ' : '📍 '}${m.label} (${m.distFromStartKm.toFixed(1)} km)</div>
-        <div class="smp-meta">⏱️ Durchgang: <b>${m.arrivalTimeStr}</b> • Höhe: <b>${Math.round(m.ele)} m</b></div>
+        <div class="smp-title">${isPeak ? '🏔️ ' : '📍 '}${escapeHtml(m.label)} (${m.distFromStartKm.toFixed(1)} km)</div>
+        <div class="smp-meta">⏱️ Durchgang: <b>${escapeHtml(m.arrivalTimeStr)}</b> • Höhe: <b>${Math.round(m.ele)} m</b></div>
         <hr class="smp-divider">
         <div class="smp-grid">
-          <div>${m.weatherIcon} <b>${m.weatherCondition}</b></div>
+          <div>${m.weatherIcon} <b>${escapeHtml(m.weatherCondition)}</b></div>
           <div>🌡️ Temperatur: <b>${m.tempC}°C</b> (Gefühlt ${m.feltTempC}°C)</div>
           <div>💨 Wind: <b>${m.windKmH} km/h</b> (Böen ${m.gustsKmH} km/h)</div>
-          ${m.relWindBadge ? `<div class="smp-wind-badge">${m.relWindBadge}</div>` : ''}
+          ${m.relWindBadge ? `<div class="smp-wind-badge">${escapeHtml(m.relWindBadge)}</div>` : ''}
           <div>${pMeta.icon} Niederschlag: <b>${m.precipMm.toFixed(1)} mm</b> (${m.popPercent}%)</div>
           ${m.isSnow ? '<div class="smp-snow-badge">❄️ Frost / Schneelage möglich</div>' : ''}
           ${getPopupEawsRow(m)}
@@ -4093,34 +3922,6 @@ export function updateSportsScrubber(km, opts = {}) {
   if (chipPeak) chipPeak.classList.toggle('active', isPeak && !isStart && !isEnd);
   if (chipFinish) chipFinish.classList.toggle('active', isEnd);
 
-  // Altes Schwebendes HUD-Badge ausblenden (wird durch Capsule sauber ersetzt)
-  const hud = document.getElementById('sports-hud-badge');
-  if (hud) {
-    hud.style.display = 'none';
-  }
-
-  // SVG Scrubber Strich & Punkt bewegen
-  const svgLine = document.getElementById('svg-scrubber-line');
-  const svgDot = document.getElementById('svg-scrubber-dot');
-  if (svgLine && svgDot) {
-    const padL = 50;
-    const padT = 35;
-    const padB = 40;
-    const plotW = 900 - padL - 35;
-    const plotH = 240 - padT - padB;
-    const minZ = Math.max(0, timeline.minElevationM - 80);
-    const maxZ = timeline.maxElevationM + 80;
-    const rangeZ = Math.max(20, maxZ - minZ);
-
-    const x = padL + (clampedKm / totalDist) * plotW;
-    const y = padT + plotH - ((closestPt.ele - minZ) / rangeZ) * plotH;
-
-    svgLine.setAttribute('x1', x.toFixed(1));
-    svgLine.setAttribute('x2', x.toFixed(1));
-    svgDot.setAttribute('cx', x.toFixed(1));
-    svgDot.setAttribute('cy', y.toFixed(1));
-  }
-
   // Map Marker + Live-Mini-Badge synchronisieren
   if (state.sports.scrubberMarker) {
     state.sports.scrubberMarker.setLatLng([closestPt.lat, closestPt.lon]);
@@ -4229,6 +4030,10 @@ export function updateSportsScrubber(km, opts = {}) {
     const isActive = rIdx === closestMsIdx;
     row.classList.toggle('active-waypoint', isActive);
   });
+}
+
+if (typeof window !== 'undefined') {
+  window.recomputeSportsTimeline = recomputeSportsTimeline;
 }
 
 

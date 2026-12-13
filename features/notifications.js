@@ -14,6 +14,7 @@ import { AlpineStorage } from '../storage.js';
 import { state } from '../core/state.js';
 import { escapeHtml, validateHttpsUrl } from '../core/domUtils.js';
 import { recommendStormBoostCron } from '../core/nowcastEngine.js';
+import { haversineDistanceKm, refreshGpsForPushSilently } from './search.js';
 import {
   saveNotification,
   getNotifications,
@@ -44,7 +45,9 @@ const STORAGE_KEYS = {
 };
 
 export const DEVICE_VAR_PREFIX = 'WEATHER_PUSH_DEV_';
+export const LOCATION_VAR_PREFIX = 'WEATHER_PUSH_LOC_';
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PUSH_LOCATION_MOVE_KM = 2.0;
 
 export const SCHEDULE_PRESETS = {
   eco: {
@@ -92,6 +95,8 @@ const DEFAULT_CONFIG = {
   quietHoursEnd: 6,
   bypassQuietHoursOnSevere: true,
   locationMode: 'gps',
+  fixedLocation: null,
+  lastSyncedGps: null,
   lastSyncAt: 0
 };
 
@@ -157,17 +162,84 @@ export function getOrCreateDeviceUuid() {
   return freshUuid;
 }
 
+function deriveUuidVariableKey(prefix, deviceUuid = getOrCreateDeviceUuid()) {
+  const cleanHex = String(deviceUuid || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  if (cleanHex.length !== 32) {
+    const fallbackHex = getOrCreateDeviceUuid().replace(/-/g, '').toUpperCase();
+    return `${prefix}${fallbackHex}`;
+  }
+  return `${prefix}${cleanHex}`;
+}
+
 /**
  * Leitet den konfliktfreien GitLab CI-Variablennamen ausschließlich aus der anonymen UUID ab.
  * Format: WEATHER_PUSH_DEV_<32 HEX CHARS> (strictly ^[A-Z0-9_]+$, 0 Gerätedaten).
  */
 export function getDeviceVariableKey(deviceUuid = getOrCreateDeviceUuid()) {
-  const cleanHex = String(deviceUuid || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
-  if (cleanHex.length !== 32) {
-    const fallbackHex = getOrCreateDeviceUuid().replace(/-/g, '').toUpperCase();
-    return `${DEVICE_VAR_PREFIX}${fallbackHex}`;
+  return deriveUuidVariableKey(DEVICE_VAR_PREFIX, deviceUuid);
+}
+
+/**
+ * Begleitende Standort-Variable für iPhone-Kurzbefehle (überschreibt nur Lat/Lon, nie Regeln/Subscription).
+ */
+export function getDeviceLocationVariableKey(deviceUuid = getOrCreateDeviceUuid()) {
+  return deriveUuidVariableKey(LOCATION_VAR_PREFIX, deviceUuid);
+}
+
+/**
+ * Liefert den maßgeblichen Push-Standort abhängig vom gewählten Modus ('gps' vs 'fixed').
+ * Im GPS-Modus wird ein manuell gesuchter Urlaubs-/Bergort NIEMALS als Push-Ziel missbraucht,
+ * sobald ein echter GPS-Fix vorliegt.
+ */
+export function getEffectivePushLocation() {
+  const mode = currentConfig.locationMode === 'fixed' ? 'fixed' : 'gps';
+  const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+  const curLoc = state.currentLocation;
+
+  if (mode === 'fixed') {
+    const chosen = (currentConfig.fixedLocation && Number.isFinite(currentConfig.fixedLocation.lat))
+      ? currentConfig.fixedLocation
+      : curLoc;
+    if (chosen && Number.isFinite(chosen.lat) && Number.isFinite(chosen.lon)) {
+      return {
+        name: chosen.name || 'Mein Standort',
+        lat: Number(chosen.lat),
+        lon: Number(chosen.lon),
+        elevation: Number(chosen.elevation) || 674,
+        source: 'fixed',
+        updatedAt: chosen.updatedAt || Date.now()
+      };
+    }
   }
-  return `${DEVICE_VAR_PREFIX}${cleanHex}`;
+
+  // GPS-Modus: Bevorzuge frischesten echten GPS-Fix (aus currentLocation wenn isGps, sonst best_weather_last_gps)
+  const validCurGps = curLoc && curLoc.isGps && Number.isFinite(curLoc.lat) && Number.isFinite(curLoc.lon) ? curLoc : null;
+  const validCachedGps = cachedGps && Number.isFinite(cachedGps.lat) && Number.isFinite(cachedGps.lon) ? cachedGps : null;
+
+  const bestGps = (validCurGps && (!validCachedGps || (validCurGps.updatedAt || 0) >= (validCachedGps.updatedAt || 0)))
+    ? validCurGps
+    : validCachedGps;
+
+  if (bestGps) {
+    return {
+      name: bestGps.name || 'Mein Standort',
+      lat: Number(bestGps.lat),
+      lon: Number(bestGps.lon),
+      elevation: Number(bestGps.elevation) || 674,
+      source: 'gps',
+      updatedAt: bestGps.updatedAt || Date.now()
+    };
+  }
+
+  // Erst-Fallback solange der Nutzer noch nie GPS erlaubt hat
+  return {
+    name: curLoc?.name || 'Kempten (Allgäu)',
+    lat: Number(curLoc?.lat) || 47.7267,
+    lon: Number(curLoc?.lon) || 10.3168,
+    elevation: Number(curLoc?.elevation) || 674,
+    source: 'fallback',
+    updatedAt: Date.now()
+  };
 }
 
 export function urlBase64ToUint8Array(base64String) {
@@ -556,6 +628,7 @@ export function loadNotificationState() {
 
 export function saveNotificationState() {
   AlpineStorage.safeSetItem(STORAGE_KEYS.CONFIG, currentConfig);
+  AlpineStorage.setMeta('bw_push_location_mode', currentConfig.locationMode === 'fixed' ? 'fixed' : 'gps').catch(() => {});
   AlpineStorage.safeSetItem(STORAGE_KEYS.GITLAB, currentGitLab);
   if (currentOAuth) {
     AlpineStorage.safeSetItem(STORAGE_KEYS.OAUTH, currentOAuth);
@@ -637,14 +710,24 @@ export async function selfHealPushSubscription() {
     }
 
     if (sub) {
+      // Im GPS-Modus im Hintergrund einen stillen GPS-Fix abholen (überschreibt keinen gesuchten Ort im UI)
+      if ((currentConfig.locationMode || 'gps') === 'gps') {
+        await refreshGpsForPushSilently().catch(() => null);
+      }
       const freshSubJson = sub.toJSON();
       const currentEndpoint = currentSubscription?.endpoint || '';
       const freshEndpoint = freshSubJson?.endpoint || '';
+      const effectiveLoc = getEffectivePushLocation();
 
       const endpointChanged = currentEndpoint !== freshEndpoint;
       const keysChanged = JSON.stringify(currentSubscription?.keys || {}) !== JSON.stringify(freshSubJson?.keys || {});
-      const locKey = `${state.currentLocation?.name || ''}:${Number(state.currentLocation?.lat || 0).toFixed(2)},${Number(state.currentLocation?.lon || 0).toFixed(2)}`;
-      const locationChanged = Boolean(currentConfig.lastSyncedLocKey && currentConfig.lastSyncedLocKey !== locKey);
+      const prevGps = currentConfig.lastSyncedGps;
+      const distKm = (prevGps && Number.isFinite(prevGps.lat) && Number.isFinite(prevGps.lon))
+        ? haversineDistanceKm(prevGps.lat, prevGps.lon, effectiveLoc.lat, effectiveLoc.lon)
+        : 0;
+      const locKey = `${effectiveLoc.name}:${effectiveLoc.lat.toFixed(2)},${effectiveLoc.lon.toFixed(2)}`;
+      const locationChanged = (distKm >= PUSH_LOCATION_MOVE_KM) ||
+        Boolean(currentConfig.lastSyncedLocKey && currentConfig.lastSyncedLocKey !== locKey);
       const staleSync = (Date.now() - (currentGitLab.lastSyncAt || 0)) > 12 * 60 * 60 * 1000;
 
       if (endpointChanged || keysChanged || !currentConfig.enabled || locationChanged || staleSync) {
@@ -652,6 +735,12 @@ export async function selfHealPushSubscription() {
         currentSubscription = freshSubJson;
         currentConfig.enabled = true;
         currentConfig.lastSyncedLocKey = locKey;
+        currentConfig.lastSyncedGps = {
+          lat: effectiveLoc.lat,
+          lon: effectiveLoc.lon,
+          name: effectiveLoc.name,
+          updatedAt: effectiveLoc.updatedAt || Date.now()
+        };
         saveNotificationState();
         updateUIElements();
 
@@ -729,7 +818,8 @@ export async function sendLocalTestPush() {
   }
 
   const reg = await navigator.serviceWorker.ready;
-  const locName = state.currentLocation?.name || 'Kempten (Allgäu)';
+  const effLoc = getEffectivePushLocation();
+  const locName = effLoc.name || state.currentLocation?.name || 'Kempten (Allgäu)';
   const currentTemp = state.weatherData?.current?.temperature_2m !== undefined
     ? `${Math.round(state.weatherData.current.temperature_2m)}°C`
     : '12°C';
@@ -784,6 +874,8 @@ export function buildDeviceSyncPayload() {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
   } catch {}
 
+  const effectiveLoc = getEffectivePushLocation();
+
   return {
     schemaVersion: 2,
     deviceId: deviceUuid,
@@ -811,23 +903,33 @@ export function buildDeviceSyncPayload() {
     schedulePreset: currentGitLab.schedulePreset || 'eco',
     pollenProfile: state.pollenProfile || { enabled: true, allergens: ['alder', 'birch', 'grass', 'mugwort', 'ragweed'], sensitivity: 'normal' },
     location: {
-      name: state.currentLocation?.name || 'Kempten (Allgäu)',
-      lat: state.currentLocation?.lat || 47.7267,
-      lon: state.currentLocation?.lon || 10.3168,
-      elevation: state.currentLocation?.elevation || 674,
-      timezone
+      name: effectiveLoc.name,
+      lat: effectiveLoc.lat,
+      lon: effectiveLoc.lon,
+      elevation: effectiveLoc.elevation,
+      timezone,
+      source: effectiveLoc.source,
+      updatedAt: effectiveLoc.updatedAt || Date.now()
     },
-    favorites: (state.favorites || []).map(f => ({
-      name: f.name,
-      lat: f.lat,
-      lon: f.lon,
-      elevation: f.elevation || 500,
-      country: f.country || '',
-      isMountain: Boolean(f.isMountain)
-    })),
     vapidPublicKey: DEFAULT_VAPID_PUBLIC_KEY,
     updatedAt: new Date().toISOString()
   };
+}
+
+let _cachedDefaultBranch = null;
+async function getEffectiveProjectDefaultBranch(projectId) {
+  if (_cachedDefaultBranch) return _cachedDefaultBranch;
+  try {
+    const res = await gitlabApiFetch(`/projects/${encodeURIComponent(projectId)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.default_branch) {
+        _cachedDefaultBranch = String(data.default_branch);
+        return _cachedDefaultBranch;
+      }
+    }
+  } catch (_) {}
+  return 'main';
 }
 
 /**
@@ -904,6 +1006,15 @@ export async function syncToGitLab() {
     : 'GitLab CI aktiv & synchronisiert';
   currentGitLab.lastSyncAt = Date.now();
   currentConfig.lastSyncAt = Date.now();
+  if (configPayload?.location) {
+    currentConfig.lastSyncedLocKey = `${configPayload.location.name}:${Number(configPayload.location.lat).toFixed(2)},${Number(configPayload.location.lon).toFixed(2)}`;
+    currentConfig.lastSyncedGps = {
+      lat: configPayload.location.lat,
+      lon: configPayload.location.lon,
+      name: configPayload.location.name,
+      updatedAt: configPayload.location.updatedAt || Date.now()
+    };
+  }
   saveNotificationState();
   updateUIElements();
 
@@ -949,7 +1060,8 @@ export async function triggerGitLabPipeline(variables = []) {
   }
 
   const encodedId = encodeURIComponent(projectId);
-  const body = { ref: 'main' };
+  const defaultBranch = await getEffectiveProjectDefaultBranch(projectId);
+  const body = { ref: defaultBranch };
   if (Array.isArray(variables) && variables.length > 0) {
     body.variables = variables;
   }
@@ -1015,11 +1127,12 @@ export async function createOrUpdateGitLabSchedule() {
     ? recommendStormBoostCron(state.weatherData.hourly, new Date().getHours())
     : { shouldBoost: false };
   const effectiveCron = boost.shouldBoost ? boost.recommendedCron : preset.cron;
+  const defaultBranch = await getEffectiveProjectDefaultBranch(projectId);
   const schedulePayload = {
     description: boost.shouldBoost
       ? `Best Weather Push Dispatcher (STORM-BOOST • CAPE ${boost.maxCape})`
       : `Best Weather Push Dispatcher (${presetKey.toUpperCase()})`,
-    ref: 'main',
+    ref: defaultBranch,
     cron: effectiveCron,
     cron_timezone: timezone,
     active: true
@@ -1193,7 +1306,7 @@ function updateUIElements() {
     if (support.isIOS && !support.isStandalone) {
       supportHint.style.display = 'block';
       supportHint.innerHTML = '📱 <strong>iOS Hinweis:</strong> Füge die App über das Teilen-Symbol <span style="font-size:1.1em">⎋</span> zu deinem <strong>Home-Bildschirm</strong> hinzu, um native Push-Mitteilungen auf dem Sperrbildschirm zu empfangen.';
-    } else if (Notification.permission === 'denied') {
+    } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
       supportHint.style.display = 'block';
       supportHint.innerHTML = '⚠️ <strong>Berechtigung verweigert:</strong> Benachrichtigungen wurden im Browser blockiert. Bitte in den Browser-/Systemeinstellungen aktivieren.';
     } else {
@@ -1309,9 +1422,61 @@ function updateUIElements() {
     uuidLabel.title = `Anonyme Geräte-UUID: ${deviceUuid}`;
   }
 
+  updatePushLocationUI();
   updateRuleCardDimming();
   updateTimelineVisualizer();
   updatePresetCards();
+}
+
+export function updatePushLocationUI() {
+  const mode = currentConfig.locationMode === 'fixed' ? 'fixed' : 'gps';
+  const btnGps = document.getElementById('notif-loc-mode-gps');
+  const btnFixed = document.getElementById('notif-loc-mode-fixed');
+  const btnUseFixed = document.getElementById('notif-use-current-as-fixed-btn');
+  const btnRefreshGps = document.getElementById('notif-refresh-gps-sync-btn');
+  const nameEl = document.getElementById('notif-push-loc-name');
+  const metaEl = document.getElementById('notif-push-loc-meta');
+
+  if (btnGps) {
+    btnGps.classList.toggle('is-selected', mode === 'gps');
+    btnGps.setAttribute('aria-checked', mode === 'gps' ? 'true' : 'false');
+  }
+  if (btnFixed) {
+    btnFixed.classList.toggle('is-selected', mode === 'fixed');
+    btnFixed.setAttribute('aria-checked', mode === 'fixed' ? 'true' : 'false');
+  }
+  if (btnUseFixed) btnUseFixed.style.display = mode === 'fixed' ? '' : 'none';
+  if (btnRefreshGps) btnRefreshGps.style.display = mode === 'gps' ? '' : 'none';
+
+  const effLoc = getEffectivePushLocation();
+  if (nameEl) {
+    const prefix = mode === 'fixed' ? '📌 Fester Ort: ' : (effLoc.source === 'gps' ? '🛰️ ' : '📍 ');
+    nameEl.innerText = `${prefix}${effLoc.name} (${Math.round(effLoc.elevation)} m)`;
+  }
+  if (metaEl) {
+    if (mode === 'fixed') {
+      metaEl.innerText = 'Morgenbericht & Alarme bleiben fest an diesem Ort, unabhängig von deinen Bewegungen.';
+    } else if (effLoc.source === 'gps') {
+      const agoMin = effLoc.updatedAt ? Math.max(0, Math.round((Date.now() - effLoc.updatedAt) / 60000)) : null;
+      const agoStr = agoMin === null ? '' : (agoMin < 2 ? ' • GPS gerade eben aktualisiert' : ` • GPS vor ${agoMin} Min.`);
+      metaEl.innerText = `Aktiver GPS-Standort${agoStr}. Gesuchte Orte überschreiben diesen Standort nicht.`;
+    } else {
+      metaEl.innerText = 'Noch kein dauerhafter GPS-Fix gespeichert — tippe auf „Jetzt aktualisieren“ oder erlaube Standortzugriff.';
+    }
+  }
+
+  // Kurzbefehl-URL & JSON-Template aktuell halten
+  const locVarEl = document.getElementById('notif-shortcut-var-name');
+  const urlEl = document.getElementById('notif-shortcut-url');
+  const bodyEl = document.getElementById('notif-shortcut-body');
+  if (locVarEl || urlEl || bodyEl) {
+    const locVarKey = getDeviceLocationVariableKey();
+    const host = (currentGitLab.host || 'https://gitlab.com').replace(/\/+$/, '');
+    const pid = encodeURIComponent(getEffectiveProjectId() || '<PROJEKT_ID>');
+    if (locVarEl) locVarEl.innerText = locVarKey;
+    if (urlEl) urlEl.innerText = `${host}/api/v4/projects/${pid}/variables/${locVarKey}`;
+    if (bodyEl) bodyEl.innerText = '{"value":"{\\"lat\\":<Breitengrad>,\\"lon\\":<Längengrad>}"}';
+  }
 }
 
 function populateNotificationFormFromState() {
@@ -1475,8 +1640,10 @@ export async function updateHeaderUnreadBadge() {
         navigator.clearAppBadge().catch(() => {});
       }
     }
+    return count;
   } catch (_) {
     if (dot) dot.style.display = 'none';
+    return 0;
   }
 }
 
@@ -1486,21 +1653,9 @@ export async function updateHeaderUnreadBadge() {
 export async function renderNotificationFeed(highlightId = null) {
   const listEl = document.getElementById('notif-feed-list');
   const emptyEl = document.getElementById('notif-feed-empty');
-  const tabCounter = document.getElementById('notif-tab-counter');
   if (!listEl) return;
 
   const notifications = await getNotifications();
-  const unreadCount = notifications.filter(n => !n.read).length;
-
-  if (tabCounter) {
-    if (unreadCount > 0) {
-      tabCounter.innerText = String(unreadCount);
-      tabCounter.style.display = 'inline-block';
-    } else {
-      tabCounter.style.display = 'none';
-    }
-  }
-
   await updateHeaderUnreadBadge();
 
   if (notifications.length === 0) {
@@ -1539,8 +1694,7 @@ export async function renderNotificationFeed(highlightId = null) {
       if (id) {
         await markNotificationAsRead(id);
         card.classList.remove('is-unread');
-        await updateHeaderUnreadBadge();
-        const unreadsLeft = await getUnreadNotificationCount();
+        const unreadsLeft = await updateHeaderUnreadBadge();
         if (tabCounter) {
           if (unreadsLeft > 0) {
             tabCounter.innerText = String(unreadsLeft);
@@ -1588,6 +1742,10 @@ export function openNotificationModal(targetView = null) {
   updateUnsavedIndicator();
 
   const viewToOpen = targetView || currentActiveView || 'feed';
+  if (viewToOpen === 'settings') {
+    switchNotificationView('settings');
+    return;
+  }
   switchNotificationView(viewToOpen);
 
   modal.style.display = 'flex';
@@ -1660,6 +1818,11 @@ export function initNotifications() {
       if (document.visibilityState === 'visible') {
         selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
       }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      selfHealPushSubscription().catch(err => console.debug('Online-Sync Notice:', err.message));
     });
   }
 
@@ -1782,17 +1945,108 @@ export function initNotifications() {
     });
   }
 
+  const copyTextWithFeedback = async (btn, text, promptLabel) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      const orig = btn.innerText;
+      btn.innerText = '✓ Kopiert';
+      setTimeout(() => { btn.innerText = orig; }, 1800);
+    } catch {
+      prompt(promptLabel, text);
+    }
+  };
+
   const copyRedirectBtn = document.getElementById('notif-copy-redirect-btn');
   if (copyRedirectBtn) {
-    copyRedirectBtn.addEventListener('click', async () => {
-      const uri = getOAuthRedirectUri();
+    copyRedirectBtn.addEventListener('click', () => copyTextWithFeedback(copyRedirectBtn, getOAuthRedirectUri(), 'Redirect URI kopieren:'));
+  }
+
+  const copyShortcutUrlBtn = document.getElementById('notif-copy-shortcut-url-btn');
+  if (copyShortcutUrlBtn) {
+    copyShortcutUrlBtn.addEventListener('click', () => {
+      const urlText = document.getElementById('notif-shortcut-url')?.innerText || '';
+      copyTextWithFeedback(copyShortcutUrlBtn, urlText, 'Kurzbefehl-URL kopieren:');
+    });
+  }
+
+  const copyShortcutBodyBtn = document.getElementById('notif-copy-shortcut-body-btn');
+  if (copyShortcutBodyBtn) {
+    copyShortcutBodyBtn.addEventListener('click', () => {
+      const bodyText = document.getElementById('notif-shortcut-body')?.innerText || '';
+      copyTextWithFeedback(copyShortcutBodyBtn, bodyText, 'JSON-Body kopieren:');
+    });
+  }
+
+  // Push-Standort Modus ('gps' vs 'fixed') & Sofort-Sync
+  const setLocationMode = async (mode, { useCurrentLocation = false } = {}) => {
+    currentConfig.locationMode = mode === 'fixed' ? 'fixed' : 'gps';
+    if (currentConfig.locationMode === 'fixed' && state.currentLocation && (useCurrentLocation || !currentConfig.fixedLocation)) {
+      currentConfig.fixedLocation = { ...state.currentLocation, updatedAt: Date.now() };
+    }
+    if (currentConfig.locationMode === 'gps' && !AlpineStorage.safeGetItem('best_weather_last_gps', null)) {
+      await refreshGpsForPushSilently().catch(() => null);
+    }
+    saveNotificationState();
+    updatePushLocationUI();
+    if (currentConfig.enabled && getGitLabAuthMode() !== 'disconnected') {
+      syncToGitLab().catch(err => console.debug('Location-Mode Sync Info:', err.message));
+    }
+  };
+
+  document.getElementById('notif-loc-mode-gps')?.addEventListener('click', () => setLocationMode('gps'));
+  document.getElementById('notif-loc-mode-fixed')?.addEventListener('click', () => setLocationMode('fixed'));
+  document.getElementById('notif-use-current-as-fixed-btn')?.addEventListener('click', () => setLocationMode('fixed', { useCurrentLocation: true }));
+
+  const refreshGpsBtn = document.getElementById('notif-refresh-gps-sync-btn');
+  if (refreshGpsBtn) {
+    refreshGpsBtn.addEventListener('click', async () => {
+      refreshGpsBtn.disabled = true;
+      refreshGpsBtn.innerText = '⏳ Ermittle GPS...';
       try {
-        await navigator.clipboard.writeText(uri);
-        copyRedirectBtn.innerText = '✓ Kopiert';
-        setTimeout(() => { copyRedirectBtn.innerText = '📋 Kopieren'; }, 1800);
-      } catch {
-        prompt('Redirect URI kopieren:', uri);
+        const gpsLoc = await refreshGpsForPushSilently({ force: true });
+        if (!gpsLoc) {
+          refreshGpsBtn.innerText = '⚠️ GPS nicht verfügbar';
+          return;
+        }
+        currentConfig.locationMode = 'gps';
+        saveNotificationState();
+        updatePushLocationUI();
+        if (getGitLabAuthMode() !== 'disconnected') {
+          await syncToGitLab();
+          refreshGpsBtn.innerText = '✓ GPS synchronisiert!';
+        } else {
+          refreshGpsBtn.innerText = '✓ GPS aktualisiert!';
+        }
+      } catch (err) {
+        alert('GPS-Aktualisierung fehlgeschlagen: ' + err.message);
+        refreshGpsBtn.innerText = '🛰️ Jetzt aktualisieren';
+      } finally {
+        setTimeout(() => {
+          refreshGpsBtn.disabled = false;
+          refreshGpsBtn.innerText = '🛰️ Jetzt aktualisieren';
+        }, 2200);
       }
+    });
+  }
+
+  let _gpsSyncDebounceTimer = null;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('bestweather:gps-updated', (e) => {
+      const loc = e?.detail;
+      if (!loc || (currentConfig.locationMode || 'gps') !== 'gps') return;
+      updatePushLocationUI();
+      if (!currentConfig.enabled || getGitLabAuthMode() === 'disconnected') return;
+
+      const prev = currentConfig.lastSyncedGps;
+      const movedKm = (prev && Number.isFinite(prev.lat) && Number.isFinite(prev.lon))
+        ? haversineDistanceKm(prev.lat, prev.lon, loc.lat, loc.lon)
+        : Infinity;
+      if (movedKm < PUSH_LOCATION_MOVE_KM) return;
+
+      if (_gpsSyncDebounceTimer) clearTimeout(_gpsSyncDebounceTimer);
+      _gpsSyncDebounceTimer = setTimeout(() => {
+        syncToGitLab().catch(err => console.debug('Auto GPS Sync Info:', err.message));
+      }, 2500);
     });
   }
 
@@ -2011,14 +2265,12 @@ export function initNotifications() {
   });
 
   // View Switcher & Toolbar Actions
-  const tabFeedBtn = document.getElementById('notif-tab-feed-btn');
   const tabSettingsBtn = document.getElementById('notif-tab-settings-btn');
   const gotoSettingsBtn = document.getElementById('notif-goto-settings-btn');
   const emptySettingsLink = document.getElementById('nfe-settings-link');
   const markReadBtn = document.getElementById('notif-feed-mark-read-btn');
   const clearFeedBtn = document.getElementById('notif-feed-clear-btn');
 
-  if (tabFeedBtn) tabFeedBtn.addEventListener('click', () => switchNotificationView('feed'));
   if (tabSettingsBtn) tabSettingsBtn.addEventListener('click', () => switchNotificationView('settings'));
   if (gotoSettingsBtn) gotoSettingsBtn.addEventListener('click', () => switchNotificationView('settings'));
   if (emptySettingsLink) emptySettingsLink.addEventListener('click', () => switchNotificationView('settings'));
@@ -2110,6 +2362,8 @@ window.getGitLabAuthMode = getGitLabAuthMode;
 window.getActiveBackendMode = getActiveBackendMode;
 window.getPushDeviceUuid = getOrCreateDeviceUuid;
 window.getPushDeviceVariableKey = () => getDeviceVariableKey(getOrCreateDeviceUuid());
+window.getPushDeviceLocationVariableKey = () => getDeviceLocationVariableKey(getOrCreateDeviceUuid());
+window.getEffectivePushLocation = getEffectivePushLocation;
 window.buildDeviceSyncPayload = buildDeviceSyncPayload;
 window.startGitLabOAuthLogin = startGitLabOAuthLogin;
 window.disconnectGitLabOAuth = disconnectGitLabOAuth;

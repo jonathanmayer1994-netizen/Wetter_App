@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.2';
-const CACHE_NAME = `best-weather-v2.68.2-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.3';
+const CACHE_NAME = `best-weather-v2.68.3-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
@@ -19,6 +19,7 @@ const MAX_STATIC_TILES = 320;
 const MAX_TERRARIUM_TILES = 64;
 const MAX_RADAR_TILES = 80;
 const MAX_API_ENTRIES = 30;
+const API_CACHE_TTL_MS = 30 * 60 * 1000;
 const STATIC_TILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RADAR_TILE_TTL_MS = 45 * 60 * 1000;
 
@@ -37,7 +38,7 @@ const STATIC_ASSETS = [
   './background.worker.js',
   './physics.worker.js',
   './core/telemetryEngine.js',
-  './core/logger.js',
+  './core/alpinePhysics.js',
   './core/dailyReportEngine.js',
   './core/offlinePackManager.js',
   './core/domUtils.js',
@@ -55,7 +56,7 @@ const STATIC_ASSETS = [
   './core/pollenEngine.js',
   './core/solarEngine.js',
   './core/scrollOptimizer.js',
-  './features/meteogram/meteogramCanvas.js',
+  './data/sample-tours.js',
   './features/overview.js',
   './features/mountain.js',
   './features/sports.js',
@@ -150,10 +151,10 @@ async function putTileCacheWithQuota(cacheName, maxTiles, req, res) {
   } catch (_) { }
 }
 
-function isTileFresh(res, ttlMs) {
+function isTileFresh(res, ttlMs, requireHeader = false) {
   if (!res) return false;
   const cachedAt = Number(res.headers && res.headers.get('x-bw-cached-at'));
-  if (!Number.isFinite(cachedAt) || cachedAt <= 0) return true;
+  if (!Number.isFinite(cachedAt) || cachedAt <= 0) return !requireHeader;
   return (Date.now() - cachedAt) < ttlMs;
 }
 
@@ -169,8 +170,8 @@ async function fetchWithTimeout(url, opts = {}, timeoutMs = 4500) {
 
 async function precacheAssetList(urls) {
   const cache = await caches.open(CACHE_NAME);
-  for (let i = 0; i < urls.length; i += 2) {
-    const chunk = urls.slice(i, i + 2);
+  for (let i = 0; i < urls.length; i += 4) {
+    const chunk = urls.slice(i, i + 4);
     await Promise.allSettled(
       chunk.map(async (asset) => {
         try {
@@ -319,7 +320,7 @@ function createOfflineFallbackPageResponse() {
 }
 
 async function precacheFreshAssets() {
-  await precacheAssetList(CORE_PRECACHE_ASSETS);
+  await precacheAssetList(STATIC_ASSETS);
 }
 
 self.addEventListener('message', (event) => {
@@ -357,13 +358,7 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
-    }).then(() => self.clients.claim()).then(() => {
-      // Warm remaining offline assets in background without delaying SW activation or saturating sockets
-      const remaining = STATIC_ASSETS.filter((a) => !CORE_PRECACHE_ASSETS.includes(a));
-      setTimeout(() => {
-        precacheAssetList(remaining).catch(() => { });
-      }, 600);
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
@@ -420,7 +415,7 @@ self.addEventListener('fetch', (event) => {
         }
         const netPromise = fetch(req).then((networkRes) => {
           if (networkRes && networkRes.status === 200) {
-            putTileCacheWithQuota(TERRARIUM_TILE_CACHE_NAME, MAX_TERRARIUM_TILES, req, networkRes.clone());
+            event.waitUntil(putTileCacheWithQuota(TERRARIUM_TILE_CACHE_NAME, MAX_TERRARIUM_TILES, req, networkRes.clone()));
           }
           return networkRes;
         }).catch(() => cached || new Response(null, { status: 504, statusText: 'Offline Terrarium Tile Not Cached' }));
@@ -445,7 +440,7 @@ self.addEventListener('fetch', (event) => {
         }
         const netPromise = fetch(req).then((networkRes) => {
           if (networkRes && networkRes.status === 200) {
-            putTileCacheWithQuota(STATIC_TILE_CACHE_NAME, MAX_STATIC_TILES, req, networkRes.clone());
+            event.waitUntil(putTileCacheWithQuota(STATIC_TILE_CACHE_NAME, MAX_STATIC_TILES, req, networkRes.clone()));
           }
           return networkRes;
         }).catch(() => cached || new Response(null, { status: 504, statusText: 'Offline Static Tile Not Cached' }));
@@ -466,7 +461,7 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((networkRes) => {
           if (networkRes && networkRes.status === 200) {
-            putTileCacheWithQuota(RADAR_TILE_CACHE_NAME, MAX_RADAR_TILES, req, networkRes.clone());
+            event.waitUntil(putTileCacheWithQuota(RADAR_TILE_CACHE_NAME, MAX_RADAR_TILES, req, networkRes.clone()));
           }
           return networkRes;
         })
@@ -480,8 +475,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // A2. Meteorological APIs: Fast-Race Network (max 2.5s) mit Instant-Cache-Fallback & JSON-Error
+  // A2. Meteorological APIs: Fast-Race Network (max 2.5s) mit TTL-geprüftem Cache-Fallback & 404/500-Schutz
   if (isMeteorologicalAPI) {
+    const isForced = url.searchParams.has('forceRefresh') || url.searchParams.has('_bw_cb');
     const raceApi = new Promise((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(() => {
@@ -493,13 +489,19 @@ self.addEventListener('fetch', (event) => {
 
       fetch(req)
         .then((networkRes) => {
+          if (networkRes && networkRes.status === 200) {
+            event.waitUntil(putTileCacheWithQuota(API_CACHE_NAME, MAX_API_ENTRIES, req, networkRes.clone()));
+          }
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            if (networkRes && networkRes.status === 200) {
-              putTileCacheWithQuota(API_CACHE_NAME, MAX_API_ENTRIES, req, networkRes.clone());
+            if (networkRes && (networkRes.ok || networkRes.status === 429)) {
+              resolve(networkRes);
+            } else {
+              const err = new Error(`SW_API_BAD_STATUS_${networkRes ? networkRes.status : 'ERR'}`);
+              err.response = networkRes;
+              reject(err);
             }
-            resolve(networkRes);
           }
         })
         .catch((err) => {
@@ -512,10 +514,15 @@ self.addEventListener('fetch', (event) => {
     });
 
     event.respondWith(
-      raceApi.catch(async () => {
-        const apiCache = await caches.open(API_CACHE_NAME);
-        const cached = (await apiCache.match(req)) || (await caches.match(req));
-        if (cached) return cached;
+      raceApi.catch(async (raceErr) => {
+        if (!isForced) {
+          const apiCache = await caches.open(API_CACHE_NAME);
+          const cached = (await apiCache.match(req)) || (await caches.match(req));
+          if (cached && isTileFresh(cached, API_CACHE_TTL_MS, true)) {
+            return cached;
+          }
+        }
+        if (raceErr && raceErr.response) return raceErr.response;
         return new Response(JSON.stringify({ offline: true, error: 'Offline im Alpingebiet (Kein Netzempfang)' }), {
           status: 503,
           statusText: 'Service Unavailable',
@@ -542,9 +549,12 @@ self.addEventListener('fetch', (event) => {
     const networkFetchPromise = fetch(bustUrl, { cache: 'no-store' }).then((networkRes) => {
       if (networkRes && networkRes.status === 200) {
         const clone = networkRes.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)));
+        return networkRes;
       }
-      return networkRes;
+      const err = new Error(`SW_HTTP_${networkRes ? networkRes.status : 'NET'}`);
+      err.response = networkRes;
+      throw err;
     });
 
     // Fast-Race Promise: Max. 1200ms Timeout bei instabilem Netz / Funkloch wenn Cache existiert
@@ -590,7 +600,11 @@ self.addEventListener('fetch', (event) => {
               new Promise((_, rej) => setTimeout(() => rej(new Error('SW_SLOW_NETWORK_TIMEOUT')), 6500))
             ]);
             if (slowRes) return slowRes;
-          } catch (_) { }
+          } catch (slowErr) {
+            if (slowErr && slowErr.response) return slowErr.response;
+          }
+        } else if (raceErr && raceErr.response) {
+          return raceErr.response;
         }
         const acceptsHtml = req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname.endsWith('/') || (req.headers.get('accept') || '').includes('text/html');
         if (acceptsHtml) {
@@ -614,8 +628,10 @@ self.addEventListener('fetch', (event) => {
         .then((networkRes) => {
           if (networkRes && networkRes.status === 200) {
             const clone = networkRes.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)));
+            return networkRes;
           }
+          if (cachedRes) return cachedRes;
           return networkRes;
         })
         .catch(async () => {
@@ -765,6 +781,121 @@ async function markNotifReadInIndexedDB(id) {
 // NATIVE WEB PUSH NOTIFICATIONS (iOS 16.4+ APNs & macOS Notification Center)
 // =============================================================================
 
+const ALPINE_IDB_NAME = 'BestWeatherAlpineDB';
+
+async function readAlpineMetaFromIDB(key) {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(ALPINE_IDB_NAME);
+      let abortedUpgrade = false;
+      req.onupgradeneeded = () => {
+        abortedUpgrade = true;
+        try { req.transaction?.abort(); } catch (_) {}
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        if (abortedUpgrade || !db.objectStoreNames.contains('meta')) {
+          try { db.close(); } catch (_) {}
+          resolve(null);
+          return;
+        }
+        try {
+          const tx = db.transaction(['meta'], 'readonly');
+          const g = tx.objectStore('meta').get(key);
+          const closeDb = () => { try { db.close(); } catch (_) {} };
+          tx.oncomplete = closeDb;
+          tx.onabort = closeDb;
+          tx.onerror = closeDb;
+          g.onsuccess = () => resolve(g.result ? g.result.value : null);
+          g.onerror = () => resolve(null);
+        } catch (_) {
+          try { db.close(); } catch (_) {}
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+function swHaversineKm(lat1, lon1, lat2, lon2) {
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return 0;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const SW_WMO_LABELS = {
+  0: 'Klarer Himmel', 1: 'Überwiegend klar', 2: 'Teilweise bewölkt', 3: 'Bedeckt',
+  45: 'Nebel', 48: 'Raureifnebel', 51: 'Leichter Nieselregen', 53: 'Mäßiger Nieselregen',
+  55: 'Dichter Nieselregen', 61: 'Leichter Regen', 63: 'Mäßiger Regen', 65: 'Starker Regen',
+  71: 'Leichter Schnee', 73: 'Mäßiger Schneefall', 75: 'Starker Schneefall',
+  80: 'Regenschauer', 81: 'Mäßige Regenschauer', 82: 'Heftige Regenschauer',
+  85: 'Schneeschauer', 86: 'Starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Schweres Unwetter'
+};
+
+async function refreshBriefingIfNewerLocalGps(payload, notifRecord, notificationOptions) {
+  try {
+    const [localGps, mode] = await Promise.race([
+      Promise.all([
+        readAlpineMetaFromIDB('best_weather_last_gps'),
+        readAlpineMetaFromIDB('bw_push_location_mode')
+      ]),
+      new Promise((res) => setTimeout(() => res([null, null]), 400))
+    ]);
+
+    if (mode === 'fixed' || payload.data?.locationMode === 'fixed') return;
+    if (!localGps || !Number.isFinite(Number(localGps.lat)) || !Number.isFinite(Number(localGps.lon))) return;
+
+    const payloadSyncedAt = Number(payload.data?.syncedAt) || 0;
+    const localUpdatedAt = Number(localGps.updatedAt) || 0;
+    if (localUpdatedAt <= payloadSyncedAt) return;
+
+    const srvLoc = payload.data?.location;
+    if (srvLoc && Number.isFinite(Number(srvLoc.lat)) && Number.isFinite(Number(srvLoc.lon))) {
+      const dist = swHaversineKm(Number(srvLoc.lat), Number(srvLoc.lon), Number(localGps.lat), Number(localGps.lon));
+      if (dist < 3.0) return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2400);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${localGps.lat}&longitude=${localGps.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,precipitation_probability_max&timezone=auto&forecast_days=1`;
+    let res;
+    try {
+      res = await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res || !res.ok) return;
+
+    const w = await res.json();
+    const d = w.daily || {};
+    const c = w.current || {};
+    const code = d.weather_code?.[0] ?? c.weather_code ?? 0;
+    const desc = SW_WMO_LABELS[code] || 'Wechselhaft';
+    const minT = Math.round(d.temperature_2m_min?.[0] ?? c.temperature_2m ?? 0);
+    const maxT = Math.round(d.temperature_2m_max?.[0] ?? c.temperature_2m ?? 5);
+    const sunH = Math.round(((Number(d.sunshine_duration?.[0] || 0)) / 3600) * 10) / 10;
+    const pop = Math.round(Number(d.precipitation_probability_max?.[0] || 0));
+    const locName = localGps.name || 'Mein Standort';
+
+    notifRecord.title = `📊 Täglicher Bericht — ${locName}`;
+    notifRecord.body = `${desc} • ${minT}° bis ${maxT}°C • ${sunH >= 4 ? `☀️ ${sunH}h Sonne` : (sunH >= 1 ? `⛅ ${sunH}h Sonne` : '☁️ Kaum Sonne')}\n💧 ${pop}% Regenrisiko • Aktualisiert für deinen Standort`;
+    notifRecord.data.location = {
+      name: locName,
+      lat: Number(localGps.lat),
+      lon: Number(localGps.lon),
+      elevation: Number(localGps.elevation) || Math.round(Number(w.elevation) || 500)
+    };
+    notificationOptions.body = notifRecord.body;
+    notificationOptions.data = notifRecord.data;
+  } catch (_) {}
+}
+
 self.addEventListener('push', (event) => {
   let payload = {};
   if (event.data) {
@@ -786,7 +917,8 @@ self.addEventListener('push', (event) => {
   const tag = String(payload.tag || 'best-weather-alert');
   const notifType = payload.type || payload.data?.type || (tag.includes('briefing') ? 'briefing' : tag.includes('storm') ? 'storm' : tag.includes('frost') ? 'frost' : tag.includes('extreme') ? 'extreme' : 'alert');
   const isBriefing = notifType === 'briefing' || tag.includes('briefing');
-  const notifId = payload.id || (isBriefing && tag ? tag : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const hasSemanticTag = Boolean(tag && tag !== 'best-weather-alert');
+  const notifId = payload.id || (hasSemanticTag ? tag : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   // Prüfe Plattform: iOS WebKit nutzt für Web-Clip-PWA-Benachrichtigungen automatisch das Homescreen-Icon.
   // Das Übergeben von externen/relativen Bild-URLs während des Reconnect-Fensters aus dem Flugmodus
@@ -846,29 +978,34 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       // 1. iOS WebKit userVisibleOnly:true Garantie — jedes Push-Event MUSS showNotification() aufrufen!
-      // Bei bereits gelesenem Tagesbericht wird renotify deaktiviert, aber niemals still abgebrochen.
-      let alreadyReadBriefing = false;
-      if (isBriefing) {
+      // Bei bereits vorhandenem Duplikat (gleicher Tag / gelesener Bericht) werden renotify & Ton stummgeschaltet.
+      let existingRecord = null;
+      if (hasSemanticTag || isBriefing) {
         try {
-          const existing = await getNotifFromIndexedDB(notifId);
-          if (existing && existing.read) {
-            alreadyReadBriefing = true;
-          }
+          existingRecord = await getNotifFromIndexedDB(notifId);
         } catch (_) { }
       }
-      if (alreadyReadBriefing) {
+      const isDuplicateDelivery = Boolean(
+        existingRecord &&
+        ((isBriefing && existingRecord.read) ||
+         (existingRecord.title === title && existingRecord.body === body && (Date.now() - (existingRecord.timestamp || 0)) < 6 * 60 * 60 * 1000))
+      );
+      if (isDuplicateDelivery) {
         notificationOptions.renotify = false;
         notificationOptions.silent = true;
+        notifRecord.read = Boolean(existingRecord.read);
+      } else if (isBriefing) {
+        await refreshBriefingIfNewerLocalGps(payload, notifRecord, notificationOptions);
       }
 
       // 2. ZUERST sofortige Anzeige im Sperrbildschirm & Notification Center
       try {
-        await self.registration.showNotification(title, notificationOptions);
+        await self.registration.showNotification(notifRecord.title, notificationOptions);
       } catch (err) {
         console.warn('showNotification mit primären Optionen fehlgeschlagen, starte ultra-minimalen Fallback:', err);
         try {
-          await self.registration.showNotification(title, {
-            body,
+          await self.registration.showNotification(notifRecord.title, {
+            body: notifRecord.body,
             tag: notifId,
             renotify: true,
             data: notificationOptions.data

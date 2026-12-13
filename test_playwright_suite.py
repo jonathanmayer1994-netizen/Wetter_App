@@ -4,7 +4,18 @@ import threading
 import time
 import os
 import sys
+import tempfile
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks
+
+def open_mocked_page(browser, url, **ctx_kwargs):
+    ctx = browser.new_context(service_workers="block", **ctx_kwargs)
+    install_weather_mocks(ctx)
+    p = ctx.new_page()
+    p._pw_ctx = ctx
+    p.goto(url, wait_until="domcontentloaded")
+    p.wait_for_function("typeof window.switchTab === 'function'", timeout=10000)
+    return p
 
 def run_tests():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -54,12 +65,11 @@ def run_tests():
         # TEST SUITE 1: DESKTOP NAVIGATION, LAYOUT & SPACING
         # =====================================================================
         print("\n--- SUITE 1: Desktop Navigation, Layout & Spacing ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
         page.wait_for_selector("#hero-location-name", timeout=10000)
         
         report("Initial location loaded without unhandled JS exceptions", len(page_errors) == 0, str(page_errors))
@@ -69,30 +79,28 @@ def run_tests():
         main_box = page.locator(".main-container").bounding_box()
         report("Main container has valid bounding box and width", main_box is not None and main_box["width"] > 700)
         
-        # Test all 6 desktop tabs switching
+        # Test all 5 desktop tabs switching
         tabs = [
             ("tab-mountain", "tab-mountain"),
             ("tab-sports", "tab-sports"),
             ("tab-map", "tab-map"),
-            ("tab-favorites", "tab-favorites"),
-            ("tab-networks", "tab-networks"),
+            ("tab-settings", "tab-settings"),
             ("tab-overview", "tab-overview")
         ]
         
         for tab_attr, expected_pane_id in tabs:
-            page.locator(f"[data-tab='{tab_attr}']").first.click(force=True)
+            page.locator(f".main-tab-bar .tab-btn[data-tab='{tab_attr}']").first.click(force=True)
             page.wait_for_timeout(200)
             is_active = page.eval_on_selector(f"#{expected_pane_id}", "el => el.classList.contains('active')")
             report(f"Desktop tab button '{tab_attr}' activates #{expected_pane_id}", is_active)
             
-        page.close()
+        page._pw_ctx.close()
         
         # =====================================================================
         # TEST SUITE 2: MOBILE BOTTOM NAVIGATION (iOS / TOUCH SCREENS)
         # =====================================================================
         print("\n--- SUITE 2: Mobile Bottom Navigation & Responsive Layout ---")
-        mobile_page = browser.new_page(viewport={"width": 390, "height": 844})
-        mobile_page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        mobile_page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 390, "height": 844})
         mobile_page.wait_for_selector("#mobile-bottom-nav", timeout=10000)
         
         mbn_visible = mobile_page.is_visible("#mobile-bottom-nav")
@@ -102,8 +110,7 @@ def run_tests():
             ("tab-mountain", "tab-mountain"),
             ("tab-sports", "tab-sports"),
             ("tab-map", "tab-map"),
-            ("tab-favorites", "tab-favorites"),
-            ("tab-networks", "tab-networks"),
+            ("tab-settings", "tab-settings"),
             ("tab-overview", "tab-overview")
         ]
         for tab_attr, expected_pane_id in mbn_tabs:
@@ -144,14 +151,13 @@ def run_tests():
             recollapsed = mobile_page.evaluate('() => document.querySelectorAll("#daily-forecast-list .daily-extended-item.is-collapsed").length')
             report("Clicking 'Weniger Tage anzeigen' collapses back cleanly to 3-day view", recollapsed == init_collapsed)
 
-        mobile_page.close()
-
+        mobile_page._pw_ctx.close()
+        
         # =====================================================================
         # TEST SUITE 3: ADAPTIVE DYNAMIC TAB 2 NAMING (BERG VS. STADT)
         # =====================================================================
         print("\n--- SUITE 3: Adaptive Tab 2 Dynamic Labeling ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.wait_for_selector("#hero-location-name", timeout=10000)
         
         # Initially in Munich (City)
@@ -179,16 +185,15 @@ def run_tests():
         page.wait_for_selector(".altitude-tier-card", timeout=12000)
         tiers_count = page.locator(".altitude-tier-card").count()
         report("Altitude level tiers are rendered", tiers_count >= 3)
-        page.screenshot(path="mountain_weather_screenshot.png")
+        page.screenshot(path=os.path.join(tempfile.gettempdir(), "mountain_weather_screenshot.png"))
         
-        page.close()
-
+        page._pw_ctx.close()
+        
         # =====================================================================
         # TEST SUITE 4: HEADER SEARCH INPUT, AUTOCOMPLETE, PRESETS & RECENTS
         # =====================================================================
         print("\n--- SUITE 4: Header Search Input, Autocomplete, Presets & Recents ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.wait_for_selector("#location-search-input", timeout=10000)
         
         # Test focus shows presets and recent searches dropdown
@@ -222,14 +227,13 @@ def run_tests():
         input_val = page.input_value("#location-search-input")
         report("Clear search button clears input field", input_val == "")
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 5: APPLE SPOTLIGHT SEARCH MODAL (CMD+K)
         # =====================================================================
         print("\n--- SUITE 5: Apple Spotlight Search Modal (⌘K) ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         # Open Spotlight via ⌘K keyboard shortcut
         page.keyboard.press("Meta+k")
         page.wait_for_timeout(300)
@@ -242,14 +246,13 @@ def run_tests():
         modal_visible_after_esc = page.is_visible("#spotlight-modal-overlay")
         report("Pressing Escape closes Spotlight modal", not modal_visible_after_esc)
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 6: KOMPAKT- VS. EXPERTEN-MODUS TOGGLE & LOCALSTORAGE
         # =====================================================================
         print("\n--- SUITE 6: Kompakt- vs. Experten-Modus Toggle ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.wait_for_selector("#expert-mode-toggle-btn", timeout=10000)
         
         # Check initial state: container should be hidden
@@ -268,8 +271,9 @@ def run_tests():
         )
         report("Clicking expert toggle reveals ECMWF vs GFS & Air Quality analysis", not container_hidden_after_click)
         
-        arrow_text = page.inner_text("#emb-arrow")
-        report("Toggle arrow changes to expanded (▴)", "▴" in arrow_text)
+        is_expanded = page.get_attribute("#expert-mode-toggle-btn", "aria-expanded")
+        arrow_visible = page.is_visible("#emb-arrow")
+        report("Toggle button sets aria-expanded=true cleanly", is_expanded == "true" and arrow_visible)
         
         # Click again to collapse
         page.click("#expert-mode-toggle-btn")
@@ -279,14 +283,13 @@ def run_tests():
         )
         report("Clicking expert toggle again collapses section cleanly", container_hidden_after_collapse)
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 7: HAZARD ALERT BANNER INTEGRITY
         # =====================================================================
         print("\n--- SUITE 7: Top Priority Hero Hazard Alert Banner ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.wait_for_selector("#hero-location-name", timeout=10000)
         try:
             page.wait_for_function("() => document.getElementById('hero-temp') && document.getElementById('hero-temp').innerText.includes('°')", timeout=5000)
@@ -329,14 +332,13 @@ def run_tests():
         page.wait_for_timeout(200)
         report("Closing day-detail-modal returns to overview cleanly", not page.is_visible("#day-detail-modal"))
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 8: 48H RADAR TIMELINE & COLLAPSIBLE CONTROLS
         # =====================================================================
         print("\n--- SUITE 8: 48h Radar Timeline & Map Overlay ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.click(".tab-btn[data-tab='tab-map']")
         page.wait_for_timeout(800)
         
@@ -372,15 +374,16 @@ def run_tests():
 
         page.click(".map-overlay-btn[data-overlay='precip']", force=True) # back to precip
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
-        # TEST SUITE 9: DATA SOURCES & NETWORKS (TAB 5)
+        # TEST SUITE 9: DATA SOURCES & NETWORKS (VIA SETTINGS -> NETWORKS)
         # =====================================================================
         print("\n--- SUITE 9: Data Sources & Transparency Dashboard ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
-        page.click(".tab-btn[data-tab='tab-networks']")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
+        page.click(".main-tab-bar .tab-btn[data-tab='tab-settings']")
+        page.wait_for_timeout(200)
+        page.click("#settings-open-networks-btn")
         page.wait_for_timeout(400)
         
         sources_card = page.is_visible(".networks-card")
@@ -389,17 +392,16 @@ def run_tests():
         nav_chips = page.query_selector_all(".sources-nav-btn")
         report("Quick jump category chips present", len(nav_chips) >= 7)
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
-        # TEST SUITE 10: FAVORITES & PERSISTENCE
+        # TEST SUITE 10: FAVORITES, SETTINGS & PULL-TO-REFRESH
         # =====================================================================
-        print("\n--- SUITE 10: Favorites Management & Empty State Presets ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
+        print("\n--- SUITE 10: Favorites Management & Settings Verification ---")
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page.wait_for_selector("#fav-toggle-btn", timeout=10000)
         
-        # Check initial favorite state for München (defaults to favorited)
+        # Check initial favorite state for München
         initial_fav = page.eval_on_selector("#fav-toggle-btn", "el => el.classList.contains('favorited')")
         # Toggle favorite
         page.click("#fav-toggle-btn")
@@ -413,48 +415,33 @@ def run_tests():
         restored = page.eval_on_selector("#fav-toggle-btn", "el => el.classList.contains('favorited')")
         report("Toggling favorite button again restores favorite status", restored == initial_fav)
         
-        # Ensure at least 1 favorite exists before testing Favorites tab display
+        # Ensure at least 1 favorite exists
         if not restored:
             page.click("#fav-toggle-btn")
             page.wait_for_timeout(200)
 
-        # Switch to favorites tab
-        page.click(".tab-btn[data-tab='tab-favorites']")
-        page.wait_for_timeout(300)
-        fav_cards = page.query_selector_all(".favorite-card, .preset-fav-chip")
-        report("Favorite locations appear in Favorites tab", len(fav_cards) >= 1)
+        fav_chips = page.query_selector_all(".ofs-pill")
+        report("Favorite quick pills render in strip", len(fav_chips) >= 1)
 
-        # Verify clunky manual GSheets card is completely removed from tab view
-        ugly_card = page.query_selector(".gsheets-sync-card")
-        report("Clunky manual Google Sheets card cleanly removed from Favorites tab", ugly_card is None)
-
-        # Verify minimalist Cloud-Sync status bar is present
-        cs_bar = page.is_visible("#cloud-sync-status-bar")
-        report("Minimalist Apple-grade Cloud-Sync status bar visible", cs_bar)
-
-        # Verify Cloud-Sync modal opens via config cog button and closes cleanly
-        page.click("#cloud-sync-config-btn")
+        page.click(".main-tab-bar .tab-btn[data-tab='tab-settings']")
         page.wait_for_timeout(200)
-        report("Cloud-Sync settings modal opens on config button click", page.is_visible("#cloud-sync-modal"))
-        page.click("#cloud-sync-modal-close")
-        page.wait_for_timeout(200)
-        report("Cloud-Sync settings modal closes cleanly", not page.is_visible("#cloud-sync-modal"))
+        offline_sec = page.is_visible("#settings-sec-offline")
+        report("Standalone Offline Modus section visible in Settings tab", offline_sec)
 
         # Verify Pull-Down-to-Refresh indicator in DOM
         ptr = page.query_selector("#pull-to-refresh")
         report("Pull-Down-to-Refresh indicator present in DOM", ptr is not None)
         
-        page.close()
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 11: 2D LEAFLET MULTI-LAYER & 48H MODELL-RADAR KARTE
         # =====================================================================
         print("\n--- SUITE 11: 2D Leaflet Multi-Layer & 48h Radar Map (In App) ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 850})
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 850})
         page_errors = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
         page.click(".tab-btn[data-tab='tab-map']")
         page.wait_for_timeout(1000)
         
@@ -472,15 +459,16 @@ def run_tests():
         page.wait_for_timeout(200)
         report("Map Layer Drawer opens on pill tap", page.is_visible("#map-layer-drawer"))
         
-        # Test Quick Actions in Drawer
-        page.click("#mld-recenter-btn")
-        page.wait_for_timeout(150)
-        report("Map recenter to location (🎯) operates smoothly", True)
-        page.click("#map-layer-pill")
-        page.wait_for_timeout(150)
-        page.click("#mld-alps-btn")
-        page.wait_for_timeout(150)
-        report("Map Alps overview (🏔️) button operates smoothly", True)
+        # Close drawer before clicking recenter FAB, then re-open for base/overlay tests
+        if page.is_visible("#map-layer-drawer"):
+            page.click("#map-layer-done-btn")
+            page.wait_for_timeout(150)
+
+        # Test Recenter FAB on Map
+        if page.is_visible("#ms-fab-recenter"):
+            page.click("#ms-fab-recenter")
+            page.wait_for_timeout(150)
+        report("Map recenter action operates smoothly", True)
         
         # Verify Base Map Layers (re-open drawer)
         if not page.is_visible("#map-layer-drawer"):
@@ -612,20 +600,19 @@ def run_tests():
         report("Point Weather Card shows Zugspitze elevation", "2962" in pw_elev_zugspitze)
 
         report("Zero unhandled JS exceptions during 2D Leaflet operations", len(page_errors) == 0, str(page_errors))
-        page.screenshot(path="app_map_tab_screenshot.png")
-        page.close()
+        page.screenshot(path=os.path.join(tempfile.gettempdir(), "app_map_tab_screenshot.png"))
+        page._pw_ctx.close()
 
         # =====================================================================
         # TEST SUITE 12: EXHAUSTIVE INTERACTIVE BUTTON INTEGRITY (ZERO ERRORS)
         # =====================================================================
         print("\n--- SUITE 12: Exhaustive Interactive Button Integrity Across All Tabs ---")
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport={"width": 1280, "height": 900})
         suite12_errors = []
         page.on("pageerror", lambda err: suite12_errors.append(str(err)))
         
-        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
         page.wait_for_selector("#hero-location-name", timeout=10000)
-        time.sleep(1)
+        time.sleep(0.5)
 
         def close_active_modals():
             page.evaluate("""() => {
@@ -635,13 +622,18 @@ def run_tests():
                 });
             }""")
 
-        # 1. Header controls
-        init_unit = page.inner_text("#unit-toggle-btn")
-        page.click("#unit-toggle-btn")
+        # 1. Settings unit toggle (°C/°F) & Header controls
+        page.click(".main-tab-bar .tab-btn[data-tab='tab-settings']")
+        page.wait_for_timeout(150)
+        page.click("#settings-unit-f")
         page.wait_for_timeout(100)
-        new_unit = page.inner_text("#unit-toggle-btn")
-        page.click("#unit-toggle-btn")
-        report("Header unit toggle (°C/°F) switches units cleanly", init_unit != new_unit)
+        f_active = page.eval_on_selector("#settings-unit-f", "el => el.classList.contains('active')")
+        page.click("#settings-unit-c")
+        page.wait_for_timeout(100)
+        c_active = page.eval_on_selector("#settings-unit-c", "el => el.classList.contains('active')")
+        report("Settings unit toggle (°C/°F) switches units cleanly", f_active and c_active)
+        page.click(".main-tab-bar .tab-btn[data-tab='tab-overview']")
+        page.wait_for_timeout(150)
 
         page.click("#fav-toggle-btn")
         page.wait_for_timeout(100)
@@ -743,17 +735,19 @@ def run_tests():
         page.wait_for_timeout(50)
         report("Separate Date & Time selection presets update tour start cleanly", True)
 
-        for s in ["road_bike", "gravel_mtb", "trailrun", "hiking"]:
-            page.eval_on_selector(f".sport-pill[data-sport='{s}']", "el => el.click()")
-            page.wait_for_timeout(100)
-            is_act = page.eval_on_selector(f".sport-pill[data-sport='{s}']", "el => el.classList.contains('active')")
-            report(f"Sport discipline pill '{s}' activates cleanly", is_act)
+        page.locator("#sport-cat-bike").click(force=True)
+        for s in ["road_bike", "gravel_mtb", "e_bike"]:
+            page.locator(f"#sss-pills-bike .sss-pill[data-subsport='{s}']").click(force=True)
+            page.wait_for_timeout(80)
+            is_act = page.eval_on_selector(f"#sss-pills-bike .sss-pill[data-subsport='{s}']", "el => el.classList.contains('active')")
+            report(f"Sport sub-discipline pill '{s}' activates cleanly", is_act)
 
-        for fl in ["easy", "sporty", "pro", "normal"]:
-            page.eval_on_selector(f".fitness-pill[data-fitness='{fl}']", "el => el.click()")
-            page.wait_for_timeout(100)
-            is_act = page.eval_on_selector(f".fitness-pill[data-fitness='{fl}']", "el => el.classList.contains('active')")
-            report(f"Fitness pace pill '{fl}' activates cleanly", is_act)
+        page.locator("#sport-cat-mountain").click(force=True)
+        for s in ["hiking", "via_ferrata", "trailrun", "high_alpine"]:
+            page.locator(f"#sss-pills-mountain .sss-pill[data-subsport='{s}']").click(force=True)
+            page.wait_for_timeout(80)
+            is_act = page.eval_on_selector(f"#sss-pills-mountain .sss-pill[data-subsport='{s}']", "el => el.classList.contains('active')")
+            report(f"Mountain sub-discipline pill '{s}' activates cleanly", is_act)
 
         # Prominent top GPX upload & 2 Demo Presets (1 Berg, 1 Rad)
         upload_visible = page.is_visible("#sports-upload-card") and page.is_visible("#sports-browse-btn")
@@ -761,11 +755,11 @@ def run_tests():
 
         # Test the 2 Demos (Berg & Rad)
         # 1. Berg-Demo
-        page.locator(".sports-route-preset[data-tour='nebelhorn-oberstdorf']").click()
+        page.locator(".sports-route-preset[data-tour='hausberg-ballern']").click()
         page.wait_for_timeout(350)
         is_berg_cat = page.eval_on_selector("#sport-cat-mountain", "el => el.classList.contains('active')")
         hero_title_berg = page.inner_text("#sports-active-tour-title")
-        report("Sports Route Preset 'Berg: Nebelhorn' loads and activates category 'Berge'", is_berg_cat and "Nebelhorn" in hero_title_berg)
+        report("Sports Route Preset 'Berg: Hausberg' loads and activates category 'Berge'", is_berg_cat and "Hausberg" in hero_title_berg)
 
         # 2. Rad-Demo
         page.locator(".sports-route-preset[data-tour='allgaeu-radtour']").click()
@@ -857,21 +851,10 @@ def run_tests():
         page.wait_for_timeout(100)
         report("Radar timeline scrubber operates smoothly", True)
 
-        # 6. Favorites Tab & Networks Tab
-        page.locator(".tab-btn[data-tab='tab-favorites']").click(force=True)
+        # 6. Settings & Networks Tab
+        page.locator(".main-tab-bar .tab-btn[data-tab='tab-settings']").click(force=True)
         page.wait_for_timeout(200)
-        fav_items = page.eval_on_selector_all(".favorite-card, .preset-fav-chip", "els => els.map(el => el.innerText.trim())")
-        if len(fav_items) == 0 and page.is_visible("#add-current-favorite-btn"):
-            page.click("#add-current-favorite-btn")
-            page.wait_for_timeout(200)
-            fav_items = page.eval_on_selector_all(".favorite-card, .preset-fav-chip", "els => els.map(el => el.innerText.trim())")
-        report("Favorites tab displays locations or preset chips", len(fav_items) > 0 or page.is_visible("#add-current-favorite-btn"))
-        if fav_items:
-            page.locator(".favorite-card, .preset-fav-chip").first.click()
-            page.wait_for_timeout(300)
-            report("Clicking favorite item executes without errors", True)
-
-        page.locator(".tab-btn[data-tab='tab-networks']").click(force=True)
+        page.click("#settings-open-networks-btn")
         page.wait_for_timeout(200)
         chips = page.eval_on_selector_all(".sources-quick-chip", "els => els.map(el => el.innerText.trim())")
         for i in range(min(3, len(chips))):
@@ -885,9 +868,9 @@ def run_tests():
         # TEST SUITE 13: LAYOUT SPACING, BOUNDING BOXES & OVERFLOW PREVENTION
         # =====================================================================
         print("\n--- SUITE 13: Comprehensive UI Layout, Bounding Box Spacing & Zero Overflow ---")
-        all_tabs = ["tab-overview", "tab-mountain", "tab-sports", "tab-map", "tab-favorites", "tab-networks"]
+        all_tabs = ["tab-overview", "tab-mountain", "tab-sports", "tab-map", "tab-settings"]
         for t in all_tabs:
-            page.locator(f".tab-btn[data-tab='{t}']").click(force=True)
+            page.locator(f".main-tab-bar .tab-btn[data-tab='{t}']").click(force=True)
             page.wait_for_timeout(200)
             box = page.locator(f"#{t}").bounding_box()
             has_valid_box = box is not None and box["width"] > 700 and box["height"] > 200
@@ -910,9 +893,8 @@ def run_tests():
             ("iPhone 15 Pro Max 430px", {"width": 430, "height": 932}),
         ]
         for label, vp in iphone_viewports:
-            ipage = browser.new_page(viewport=vp, is_mobile=True, has_touch=True)
-            ipage.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
-            ipage.wait_for_timeout(1200)
+            ipage = open_mocked_page(browser, f"http://127.0.0.1:{port}/index.html", viewport=vp, is_mobile=True, has_touch=True)
+            ipage.wait_for_timeout(500)
 
             # 1. Overview Bento Cards zero clipping
             bento_ok = ipage.evaluate("""() => {
@@ -958,8 +940,10 @@ def run_tests():
                 ipage.click("#map-mobile-close-btn")
                 ipage.wait_for_timeout(200)
 
-            # 3. Networks tab routing badge zero clipping
-            ipage.locator(".mbn-btn[data-tab='tab-networks']").click()
+            # 3. Networks tab routing badge zero clipping (opened via Settings)
+            ipage.locator(".mbn-btn[data-tab='tab-settings']").click()
+            ipage.wait_for_timeout(200)
+            ipage.click("#settings-open-networks-btn")
             ipage.wait_for_timeout(250)
             net_ok = ipage.evaluate("""() => {
                 const badge = document.getElementById('active-routing-badge');
@@ -969,9 +953,9 @@ def run_tests():
             }""")
             report(f"{label}: Networks routing badge wraps cleanly inside card", net_ok)
 
-            ipage.close()
+            ipage._pw_ctx.close()
 
-        page.close()
+        page._pw_ctx.close()
         browser.close()
 
     httpd.shutdown()

@@ -170,14 +170,23 @@ self.onmessage = function (e) {
     initStars();
     setMode(currentMode, isDay);
   } else if (action === 'resize') {
+    const prevW = width;
+    const prevH = height;
     width = payload.width;
     height = payload.height;
     if (canvas) {
       canvas.width = width;
       canvas.height = height;
     }
-    initStars();
-    setMode(currentMode, isDay);
+    const isSmallHeightOnly = Math.abs(width - prevW) <= 2 && Math.abs(height - prevH) <= 120 && stars.length > 0;
+    if (isSmallHeightOnly) {
+      if (isPaused || reducedMotion || !(currentMode === 'rain' || currentMode === 'thunder' || currentMode === 'snow')) {
+        renderStaticFrame();
+      }
+    } else {
+      initStars();
+      setMode(currentMode, isDay);
+    }
   } else if (action === 'setMode') {
     setMode(payload.theme, payload.isDay);
   } else if (action === 'pause') {

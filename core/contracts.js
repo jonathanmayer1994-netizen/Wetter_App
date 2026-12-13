@@ -26,14 +26,19 @@ export function validateLocation(raw) {
     return { ...DEFAULT_FALLBACK_LOCATION };
   }
 
-  const lat = typeof raw.lat === 'number' && !isNaN(raw.lat) ? Math.max(-90, Math.min(90, raw.lat)) : DEFAULT_FALLBACK_LOCATION.lat;
-  const lon = typeof raw.lon === 'number' && !isNaN(raw.lon) ? Math.max(-180, Math.min(180, raw.lon)) : DEFAULT_FALLBACK_LOCATION.lon;
-  const elevation = typeof raw.elevation === 'number' && !isNaN(raw.elevation) ? Math.round(raw.elevation) : DEFAULT_FALLBACK_LOCATION.elevation;
+  const rawLat = typeof raw.lat === 'number' ? raw.lat : Number(raw.latitude);
+  const rawLon = typeof raw.lon === 'number' ? raw.lon : Number(raw.longitude);
+  const lat = Number.isFinite(rawLat) ? Math.max(-90, Math.min(90, rawLat)) : DEFAULT_FALLBACK_LOCATION.lat;
+  const lon = Number.isFinite(rawLon) ? Math.max(-180, Math.min(180, rawLon)) : DEFAULT_FALLBACK_LOCATION.lon;
+  const rawElev = Number(raw.elevation);
+  const elevation = (raw.elevation !== null && raw.elevation !== undefined && Number.isFinite(rawElev))
+    ? Math.round(rawElev)
+    : DEFAULT_FALLBACK_LOCATION.elevation;
   const name = typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : 'Unbekannter Ort';
   const country = typeof raw.country === 'string' ? raw.country : '';
   const isMountain = Boolean(raw.isMountain !== undefined ? raw.isMountain : elevation >= 1100);
 
-  return {
+  const validated = {
     name,
     lat,
     lon,
@@ -41,6 +46,13 @@ export function validateLocation(raw) {
     country,
     isMountain
   };
+  if (raw.isGps !== undefined) validated.isGps = Boolean(raw.isGps);
+  if (raw.postcode) validated.postcode = String(raw.postcode);
+  if (raw.regionLabel) validated.regionLabel = String(raw.regionLabel);
+  if (Number.isFinite(Number(raw.updatedAt))) validated.updatedAt = Number(raw.updatedAt);
+  if (raw.source) validated.source = String(raw.source);
+  if (raw.isAutoDetect !== undefined) validated.isAutoDetect = Boolean(raw.isAutoDetect);
+  return validated;
 }
 
 /**
@@ -70,23 +82,25 @@ export function validateCurrentWeather(cur) {
     };
   }
 
+  const num = (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb;
+  const temp2m = num(cur.temperature_2m, 12.0);
   return {
-    temperature_2m: typeof cur.temperature_2m === 'number' && !isNaN(cur.temperature_2m) ? cur.temperature_2m : 12.0,
-    apparent_temperature: typeof cur.apparent_temperature === 'number' && !isNaN(cur.apparent_temperature) ? cur.apparent_temperature : (cur.temperature_2m || 12.0),
-    relative_humidity_2m: typeof cur.relative_humidity_2m === 'number' ? Math.max(0, Math.min(100, cur.relative_humidity_2m)) : 60,
+    temperature_2m: temp2m,
+    apparent_temperature: num(cur.apparent_temperature, temp2m),
+    relative_humidity_2m: Math.max(0, Math.min(100, num(cur.relative_humidity_2m, 60))),
     is_day: cur.is_day === 0 ? 0 : 1,
-    precipitation: typeof cur.precipitation === 'number' ? Math.max(0, cur.precipitation) : 0,
-    rain: typeof cur.rain === 'number' ? Math.max(0, cur.rain) : 0,
-    showers: typeof cur.showers === 'number' ? Math.max(0, cur.showers) : 0,
-    snowfall: typeof cur.snowfall === 'number' ? Math.max(0, cur.snowfall) : 0,
-    weather_code: typeof cur.weather_code === 'number' && !isNaN(cur.weather_code) ? cur.weather_code : 0,
-    cloud_cover: typeof cur.cloud_cover === 'number' ? Math.max(0, Math.min(100, cur.cloud_cover)) : 30,
-    pressure_msl: typeof cur.pressure_msl === 'number' ? cur.pressure_msl : 1013.2,
-    surface_pressure: typeof cur.surface_pressure === 'number' ? cur.surface_pressure : 955.0,
-    wind_speed_10m: typeof cur.wind_speed_10m === 'number' ? Math.max(0, cur.wind_speed_10m) : 12.0,
-    wind_direction_10m: typeof cur.wind_direction_10m === 'number' ? (cur.wind_direction_10m + 360) % 360 : 240,
-    wind_gusts_10m: typeof cur.wind_gusts_10m === 'number' ? Math.max(0, cur.wind_gusts_10m) : 18.0,
-    uv_index: typeof cur.uv_index === 'number' ? Math.max(0, cur.uv_index) : 3.0
+    precipitation: Math.max(0, num(cur.precipitation, 0)),
+    rain: Math.max(0, num(cur.rain, 0)),
+    showers: Math.max(0, num(cur.showers, 0)),
+    snowfall: Math.max(0, num(cur.snowfall, 0)),
+    weather_code: num(cur.weather_code, 0),
+    cloud_cover: Math.max(0, Math.min(100, num(cur.cloud_cover, 30))),
+    pressure_msl: num(cur.pressure_msl, 1013.2),
+    surface_pressure: num(cur.surface_pressure, 955.0),
+    wind_speed_10m: Math.max(0, num(cur.wind_speed_10m, 12.0)),
+    wind_direction_10m: ((num(cur.wind_direction_10m, 240) % 360) + 360) % 360,
+    wind_gusts_10m: Math.max(0, num(cur.wind_gusts_10m, 18.0)),
+    uv_index: Math.max(0, num(cur.uv_index, 3.0))
   };
 }
 
@@ -101,23 +115,28 @@ export function validateHourlyWeather(hourly) {
   }
 
   const length = hourly.time.length;
-  const sanitizeArray = (arr, defaultValue = 0) => {
+  const sanitizeArray = (arr, defaultValue = 0, zeroLeading = false) => {
     if (!Array.isArray(arr)) return new Array(length).fill(defaultValue);
-    let lastValid = null;
-    for (let i = 0; i < arr.length; i++) {
-      if (typeof arr[i] === 'number' && !isNaN(arr[i])) {
-        lastValid = arr[i];
-        break;
+    let lastValid = defaultValue;
+    if (!zeroLeading) {
+      for (let i = 0; i < arr.length; i++) {
+        if (typeof arr[i] === 'number' && Number.isFinite(arr[i])) {
+          lastValid = arr[i];
+          break;
+        }
       }
     }
-    if (lastValid === null) lastValid = defaultValue;
-    return arr.map(v => {
-      if (typeof v === 'number' && !isNaN(v)) {
+    const out = new Array(length);
+    for (let i = 0; i < length; i++) {
+      const v = arr[i];
+      if (typeof v === 'number' && Number.isFinite(v)) {
         lastValid = v;
-        return v;
+        out[i] = v;
+      } else {
+        out[i] = zeroLeading ? defaultValue : lastValid;
       }
-      return lastValid;
-    });
+    }
+    return out;
   };
 
   const sanitizeIsDay = (arr) => {
@@ -139,9 +158,9 @@ export function validateHourlyWeather(hourly) {
     apparent_temperature: sanitizeArray(hourly.apparent_temperature, 10.0),
     relative_humidity_2m: sanitizeArray(hourly.relative_humidity_2m, 60),
     dew_point_2m: sanitizeArray(hourly.dew_point_2m, 3.0),
-    precipitation: sanitizeArray(hourly.precipitation, 0),
-    precipitation_probability: sanitizeArray(hourly.precipitation_probability, 0),
-    weather_code: sanitizeArray(hourly.weather_code, 0),
+    precipitation: sanitizeArray(hourly.precipitation, 0, true),
+    precipitation_probability: sanitizeArray(hourly.precipitation_probability, 0, true),
+    weather_code: sanitizeArray(hourly.weather_code, 0, true),
     wind_speed_10m: sanitizeArray(hourly.wind_speed_10m, 10.0),
     wind_direction_10m: sanitizeArray(hourly.wind_direction_10m, 180),
     wind_gusts_10m: sanitizeArray(hourly.wind_gusts_10m, 15.0),

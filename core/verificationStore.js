@@ -33,7 +33,15 @@ export const VerificationStore = {
   /**
    * Normalisiert Zeitstempel auf volle Stunden (ISO String "YYYY-MM-DDTHH:00:00Z")
    */
-  normalizeHourKey(timeVal) {
+  normalizeHourKey(timeVal, utcOffsetSeconds = null) {
+    if (typeof timeVal === 'string') {
+      const s = timeVal.trim();
+      const hasZone = /Z$|[+-]\d{2}:\d{2}$/.test(s);
+      if (!hasZone && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) && Number.isFinite(utcOffsetSeconds)) {
+        const ms = Date.parse(`${s.slice(0, 13)}:00:00Z`) - Number(utcOffsetSeconds) * 1000;
+        if (!isNaN(ms)) return new Date(ms).toISOString();
+      }
+    }
     const d = new Date(timeVal);
     if (isNaN(d.getTime())) return new Date().toISOString().slice(0, 13) + ':00:00.000Z';
     d.setMinutes(0, 0, 0);
@@ -43,7 +51,7 @@ export const VerificationStore = {
   /**
    * Speichert Vorhersage-Snapshots (was die Modelle für diese Stunden berechnet haben)
    */
-  saveForecastSnapshots(lat, lon, elevation, hourlyData, modelBreakdown = null) {
+  saveForecastSnapshots(lat, lon, elevation, hourlyData, modelBreakdown = null, utcOffsetSeconds = null) {
     if (!hourlyData || !Array.isArray(hourlyData.time)) return;
     const locKey = this.getLocationKey(lat, lon);
     const storeKey = `${FORECAST_PREFIX}${locKey}`;
@@ -53,9 +61,10 @@ export const VerificationStore = {
 
     const nowIso = new Date().toISOString();
     const count = Math.min(48, hourlyData.time.length);
+    const mmTimes = Array.isArray(modelBreakdown?.hourlyTime) ? modelBreakdown.hourlyTime : null;
 
     for (let i = 0; i < count; i++) {
-      const hourKey = this.normalizeHourKey(hourlyData.time[i]);
+      const hourKey = this.normalizeHourKey(hourlyData.time[i], utcOffsetSeconds);
       const temp = hourlyData.temperature_2m ? hourlyData.temperature_2m[i] : null;
       const wind = hourlyData.wind_speed_10m ? hourlyData.wind_speed_10m[i] : null;
       const gusts = hourlyData.wind_gusts_10m ? hourlyData.wind_gusts_10m[i] : null;
@@ -63,13 +72,13 @@ export const VerificationStore = {
       const pop = hourlyData.precipitation_probability ? hourlyData.precipitation_probability[i] : 0;
       const code = hourlyData.weather_code ? hourlyData.weather_code[i] : 0;
 
-      // Zusätzliche modellspezifische Werte falls vorhanden
+      // Unterstütze sowohl legacy .models als auch das echte validateMultiModel-Schema (.regional, .ecmwf, .gfs)
       const modelDetail = {};
       if (modelBreakdown && modelBreakdown.models) {
         Object.keys(modelBreakdown.models).forEach((mKey) => {
           const m = modelBreakdown.models[mKey];
           if (m && m.hourly && m.hourly.time) {
-            const mIdx = m.hourly.time.findIndex(t => this.normalizeHourKey(t) === hourKey);
+            const mIdx = m.hourly.time.findIndex(t => this.normalizeHourKey(t, utcOffsetSeconds) === hourKey);
             if (mIdx >= 0) {
               modelDetail[mKey] = {
                 temp: m.hourly.temperature_2m ? m.hourly.temperature_2m[mIdx] : null,
@@ -79,14 +88,33 @@ export const VerificationStore = {
             }
           }
         });
+      } else if (modelBreakdown && mmTimes) {
+        const mIdx = mmTimes.findIndex(t => this.normalizeHourKey(t, utcOffsetSeconds) === hourKey);
+        if (mIdx >= 0) {
+          const mapModel = [
+            ['icon_d2', modelBreakdown.regional],
+            ['ecmwf', modelBreakdown.ecmwf],
+            ['gfs', modelBreakdown.gfs]
+          ];
+          for (const [mKey, mObj] of mapModel) {
+            if (mObj && Array.isArray(mObj.hourlyTemp)) {
+              modelDetail[mKey] = {
+                temp: typeof mObj.hourlyTemp[mIdx] === 'number' ? mObj.hourlyTemp[mIdx] : null,
+                wind: Array.isArray(mObj.hourlyWind) && typeof mObj.hourlyWind[mIdx] === 'number' ? mObj.hourlyWind[mIdx] : null,
+                precip: Array.isArray(mObj.hourlyPrecip) && typeof mObj.hourlyPrecip[mIdx] === 'number' ? mObj.hourlyPrecip[mIdx] : 0
+              };
+            }
+          }
+        }
       }
 
       // Nur überschreiben oder anlegen, wenn noch keine ältere Prognose vorliegt,
       // damit wir den echten Vorhersage-Lead-Time behalten (was früher vorhergesagt wurde)
       if (!store[hourKey]) {
+        const elevVal = Number(elevation);
         store[hourKey] = {
           hourKey,
-          targetElevation: Math.round(elevation || 500),
+          targetElevation: Math.round(Number.isFinite(elevVal) ? elevVal : 500),
           firstSavedAt: nowIso,
           consensus: {
             temp: temp !== null ? Math.round(temp * 10) / 10 : null,

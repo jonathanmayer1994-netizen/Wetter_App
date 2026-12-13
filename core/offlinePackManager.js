@@ -5,10 +5,12 @@
  */
 
 import { state } from './state.js';
+import { BASE_LAYERS } from './constants.js';
 import { WeatherTourCache } from './weatherTourCache.js';
 import { MicroEngine } from '../microEngine.js';
 
 const TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
+const MAX_STATIC_TILES = 320;
 const OFFLINE_DATA_CACHES = [
   'best-weather-static-tiles-v1',
   'best-weather-terrarium-tiles-v1',
@@ -17,14 +19,19 @@ const OFFLINE_DATA_CACHES = [
 ];
 
 function latLonToTileXY(lat, lon, z) {
+  const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const normLon = ((((lon + 180) % 360) + 360) % 360) - 180;
   const n = Math.pow(2, z);
-  const x = Math.floor(((lon + 180) / 360) * n);
-  const latRad = (lat * Math.PI) / 180;
-  const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-  return { x, y };
+  const x = Math.max(0, Math.min(n - 1, Math.floor(((normLon + 180) / 360) * n)));
+  const latRad = (clampedLat * Math.PI) / 180;
+  const y = Math.max(0, Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n)));
+  return { x, y, n };
 }
 
-function buildBasemapTileUrls(locs, zooms = [11, 12]) {
+function buildBasemapTileUrls(locs, zooms = [11, 12], baseKey = null) {
+  const resolvedKey = BASE_LAYERS[baseKey || state.map?.activeBase] ? (baseKey || state.map?.activeBase) : 'osm-dark';
+  const layerConf = BASE_LAYERS[resolvedKey] || BASE_LAYERS['osm-dark'];
+  const tplUrl = layerConf?.url || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   const urls = new Set();
   for (const loc of locs) {
     const lat = Number(loc?.lat ?? loc?.latitude);
@@ -32,12 +39,19 @@ function buildBasemapTileUrls(locs, zooms = [11, 12]) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     for (const z of zooms) {
       const center = latLonToTileXY(lat, lon, z);
+      const n = center.n || Math.pow(2, z);
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
-          const x = center.x + dx;
+          const x = ((center.x + dx) % n + n) % n;
           const y = center.y + dy;
-          if (x >= 0 && y >= 0) {
-            urls.add(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
+          if (y >= 0 && y < n) {
+            const tileUrl = tplUrl
+              .replace('{s}', 'a')
+              .replace('{r}', '')
+              .replace('{z}', String(z))
+              .replace('{x}', String(x))
+              .replace('{y}', String(y));
+            urls.add(tileUrl);
           }
         }
       }
@@ -52,7 +66,8 @@ export async function cacheLocationBundleForOffline(loc) {
   }
   const lat = Number(loc.lat ?? loc.latitude);
   const lon = Number(loc.lon ?? loc.longitude);
-  const elevation = Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 500;
+  const hasExplicitElev = loc.elevation !== null && loc.elevation !== undefined && loc.elevation !== '' && Number.isFinite(Number(loc.elevation));
+  const elevation = hasExplicitElev ? Number(loc.elevation) : 500;
   const isMountain = Boolean(loc.isMountain);
 
   const [microResult, multiModel, airQuality] = await Promise.all([
@@ -94,13 +109,27 @@ export async function precacheBasemapTilesForLocations(locs, { zooms = [11, 12],
             return;
           }
           const res = await fetch(u, { mode: 'cors' });
-          if (res && res.ok) {
-            await cache.put(u, res);
+          if (res && res.ok && res.type !== 'opaque') {
+            const headers = new Headers(res.headers);
+            headers.set('x-bw-cached-at', String(Date.now()));
+            const stampedRes = new Response(await res.clone().arrayBuffer(), {
+              status: res.status,
+              statusText: res.statusText,
+              headers
+            });
+            await cache.put(u, stampedRes);
             cachedCount++;
           }
         } catch (_) {}
       }));
       if (onProgress) onProgress(Math.min(i + slice.length, urls.length), urls.length);
+    }
+    const keys = await cache.keys();
+    if (keys.length > MAX_STATIC_TILES) {
+      const deleteCount = keys.length - MAX_STATIC_TILES;
+      for (let k = 0; k < deleteCount; k++) {
+        await cache.delete(keys[k]);
+      }
     }
   } catch (_) {}
   return cachedCount;

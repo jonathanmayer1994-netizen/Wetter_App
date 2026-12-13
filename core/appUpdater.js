@@ -113,17 +113,27 @@ function triggerHardReload(reason = 'update') {
   return true;
 }
 
-async function clearNonTileCaches() {
+async function clearNonTileCaches(preserveToken = '') {
   if (typeof caches === 'undefined') return;
   try {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((k) => !(
-          k.startsWith('best-weather-tiles-') ||
-          k.startsWith('best-weather-static-tiles-') ||
-          k.startsWith('best-weather-radar-tiles-')
-        ))
+        .filter((k) => {
+          if (
+            k.startsWith('best-weather-tiles-') ||
+            k.startsWith('best-weather-static-tiles-') ||
+            k.startsWith('best-weather-terrarium-tiles-') ||
+            k.startsWith('best-weather-radar-tiles-') ||
+            k.startsWith('best-weather-api-')
+          ) {
+            return false;
+          }
+          if (preserveToken && k.startsWith('best-weather-v') && k.endsWith(`-${preserveToken}`)) {
+            return false;
+          }
+          return true;
+        })
         .map((k) => caches.delete(k))
     );
   } catch (_) {}
@@ -237,16 +247,27 @@ export async function checkForAppUpdate({ reason = 'auto' } = {}) {
         try { localStorage.setItem(STORAGE_SIG_KEY, originInfo.sig); } catch (_) {}
         const isExplicitPtr = reason === 'ptr' && !isDeepLinkOpen();
         if (originInfo.hasVersionFile && isExplicitPtr) {
-          await clearNonTileCaches();
+          await clearNonTileCaches(originInfo.token);
         }
-        await registerAndActivateSw(originInfo.token, { activateImmediately: isExplicitPtr });
+        const reg = await registerAndActivateSw(originInfo.token, { activateImmediately: isExplicitPtr });
         if (isExplicitPtr) {
           userRequestedReload = true;
           const reloaded = triggerHardReload(reason);
           return { updated: true, reloaded, token: originInfo.token };
         }
         if (!isDeepLinkOpen()) {
-          showUpdateAvailableBanner(originInfo.token);
+          if (!('serviceWorker' in navigator) || !reg) {
+            showUpdateAvailableBanner(originInfo.token);
+          } else if (reg.waiting) {
+            showUpdateAvailableBanner(originInfo.token);
+          } else if (reg.installing) {
+            const installingSw = reg.installing;
+            installingSw.addEventListener('statechange', () => {
+              if (installingSw.state === 'installed' && reg.waiting && !isDeepLinkOpen()) {
+                showUpdateAvailableBanner(originInfo.token);
+              }
+            });
+          }
         }
         return { updated: true, reloaded: false, deferred: true, token: originInfo.token };
       }

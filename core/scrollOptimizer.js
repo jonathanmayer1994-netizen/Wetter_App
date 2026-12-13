@@ -44,10 +44,14 @@ export function initScrollOptimizer() {
     appLayout.addEventListener('touchmove', onScrollStart, { passive: true });
   }
 
-  // App-natives Touch-Verhalten auf iOS/macOS: keine Textmarkierung beim Halten/Scrubben (außer Inputs & Kopierfelder)
+  // App-natives Touch-Verhalten auf iOS/Touch: keine Textmarkierung beim Halten/Scrubben (außer Inputs, Kopier-/Diagnosefelder & Desktop-Maus)
   document.addEventListener('selectstart', (e) => {
     const t = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
-    if (t && t.closest('input, textarea, select, [contenteditable="true"], .allow-text-select, .nrr-code')) {
+    const isDesktopFinePointer = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+    if (t && t.closest('input, textarea, select, [contenteditable="true"], pre, code, .allow-text-select, .nrr-code, .diag-output, #settings-diagnostic-output')) {
+      return;
+    }
+    if (isDesktopFinePointer && !(t && t.closest('.day-chart-svg-wrap, #ensemble-meteogram-svg, #altitude-chart-container, #sports-elevation-chart'))) {
       return;
     }
     e.preventDefault();
@@ -91,10 +95,11 @@ export function initScrollOptimizer() {
 
     const guardH = statusGuard ? statusGuard.getBoundingClientRect().height : 0;
     const topEdgeThreshold = Math.max(guardH + 6, 16);
-    const inHeaderControl = Boolean(t.closest('.desktop-header-dock button, .desktop-header-dock input, .global-navbar button, .global-navbar input, .search-dropdown, .modal-card, .bento-modal-card'));
-    const isTopEdgeTap = typeof e.clientY === 'number' && e.clientY >= 0 && e.clientY <= topEdgeThreshold && !inHeaderControl;
-    const isInteractive = Boolean(t.closest('button, a, input, select, textarea, label, [role="button"], .search-dropdown, .modal-card, .bento-modal-card'));
-    const isBrandTap = Boolean(t.closest('.nav-brand')) && !isInteractive;
+    const inOverlayOrMap = Boolean(t.closest('.spotlight-card, .bento-sheet-card, .gpx-modal-card, .webcam-modal-card, .modal-card, .bento-modal-card, .modal-overlay, .search-dropdown, .leaflet-control'));
+    const inHeaderControl = Boolean(t.closest('.desktop-header-dock button, .desktop-header-dock input, .global-navbar button, .global-navbar input'));
+    const isTopEdgeTap = typeof e.clientY === 'number' && e.clientY >= 0 && e.clientY <= topEdgeThreshold && !inHeaderControl && !inOverlayOrMap;
+    const isInteractive = Boolean(t.closest('button, a, input, select, textarea, label, [role="button"], .search-dropdown, .modal-card, .bento-modal-card, .spotlight-card, .bento-sheet-card, .gpx-modal-card, .webcam-modal-card, .leaflet-control'));
+    const isBrandTap = Boolean(t.closest('.nav-brand')) && !isInteractive && !inOverlayOrMap;
 
     if (isTopEdgeTap) {
       e.preventDefault();

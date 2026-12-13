@@ -78,7 +78,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       'bento-detail-modal',
       'gpx-modal-overlay',
       'webcam-modal-overlay',
-      'cloud-sync-modal',
       'spotlight-modal-overlay',
       'notif-modal-overlay',
       'telemetry-diag-modal',

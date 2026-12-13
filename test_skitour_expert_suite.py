@@ -1,14 +1,12 @@
 import os
 import sys
+import tempfile
 import http.server
 import threading
 import time
 
-node_dir = '/Users/jona/Library/Python/3.9/lib/python/site-packages/playwright/driver'
-if os.path.exists(node_dir) and node_dir not in os.environ.get('PATH', ''):
-    os.environ['PATH'] = f"{node_dir}:{os.environ.get('PATH', '')}"
-
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks
 
 def run_skitour_suite():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -36,14 +34,17 @@ def run_skitour_suite():
 
     print(f"🚀 Running Skitour Expert Suite on http://127.0.0.1:{port}")
 
+    out_dir = tempfile.gettempdir()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
             viewport={'width': 1280, 'height': 900},
             service_workers="block"
         )
+        install_weather_mocks(context)
         page = context.new_page()
         page.goto(f'http://127.0.0.1:{port}/index.html', wait_until='domcontentloaded')
+        page.wait_for_function("typeof window.switchTab === 'function'", timeout=10000)
         page.wait_for_selector("#hero-location-name", timeout=10000)
 
         # 1. Switch to Sports Tab
@@ -84,11 +85,24 @@ def run_skitour_suite():
         assert "km/h" in descent_val, f"Descent value must update, got: {descent_val}"
         print(f"✓ Skitour pace controls responsive (Ascent: {ascent_val}, Descent: {descent_val})")
 
-        # 4. Load Skitour Preset: Lampsenspitze (Sellrain / Tirol)
-        print("\n--- TEST 4: Skitour Preset Tour (Lampsenspitze 2.875 m) ---")
-        preset_btn = page.locator('.sports-route-preset[data-tour="skitour-sellrain"]')
+        # 4. Load Skitour UI Preset (Ponten) & Alps Skitour Route: Lampsenspitze (Sellrain / Tirol)
+        print("\n--- TEST 4: Skitour Preset Tour (Ponten + Lampsenspitze 2.875 m) ---")
+        preset_btn = page.locator('.sports-route-preset[data-tour="skitour-ponten"]')
         assert preset_btn.is_visible(), "Skitour preset button must be visible in demo block"
         preset_btn.click(force=True)
+        page.wait_for_function("() => document.getElementById('sports-active-tour-title') && document.getElementById('sports-active-tour-title').innerText.includes('Ponten')", timeout=10000)
+        sellrain_gpx = '''<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><name>Skitour: Lampsenspitze (2.875 m)</name><trkseg>
+<trkpt lat="47.1950" lon="11.0850"><ele>1513</ele></trkpt>
+<trkpt lat="47.1890" lon="11.0780"><ele>1820</ele></trkpt>
+<trkpt lat="47.1810" lon="11.0690"><ele>2150</ele></trkpt>
+<trkpt lat="47.1740" lon="11.0580"><ele>2480</ele></trkpt>
+<trkpt lat="47.1680" lon="11.0490"><ele>2875</ele></trkpt>
+<trkpt lat="47.1750" lon="11.0600"><ele>2450</ele></trkpt>
+<trkpt lat="47.1820" lon="11.0710"><ele>2100</ele></trkpt>
+<trkpt lat="47.1885" lon="11.0775"><ele>1810</ele></trkpt>
+<trkpt lat="47.1950" lon="11.0850"><ele>1513</ele></trkpt>
+</trkseg></trk></gpx>'''
+        page.set_input_files("#sports-file-input", files=[{"name": "Lampsenspitze.gpx", "mimeType": "application/gpx+xml", "buffer": sellrain_gpx.encode("utf-8")}])
         
         # Wait for tour to load and title to update
         page.wait_for_function("() => document.getElementById('sports-active-tour-title') && document.getElementById('sports-active-tour-title').innerText.includes('Lampsenspitze')", timeout=10000)
@@ -110,7 +124,7 @@ def run_skitour_suite():
 
         # Check Regional Agency & Exact GPX Route Sync
         agency_tag = page.inner_text("#skitour-agency-tag")
-        assert "LWD" in agency_tag or "SLF" in agency_tag, f"Agency tag must dynamically reflect route region, got: {agency_tag}"
+        assert any(k in agency_tag for k in ("LWD", "SLF", "Albina", "avalanche.report")), f"Agency tag must dynamically reflect route region, got: {agency_tag}"
         assert "1.513" in agency_tag and "2.875" in agency_tag, f"Agency tag must display exact GPX elevation range (1.513-2.875m), got: {agency_tag}"
         assert "Live" in agency_tag, f"Agency tag must display Live timestamp, got: {agency_tag}"
         assert page.is_visible("#skitour-live-refresh-btn"), "Live refresh button must be visible"
@@ -197,14 +211,14 @@ def run_skitour_suite():
         print("✓ Category scoping verified: EAWS waypoint pills strictly bound to Skitour")
 
         # 7. Capture Visual Verification Artifacts
-        screenshot_path = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_skitour_cockpit.png"
+        screenshot_path = os.path.join(out_dir, "verified_skitour_cockpit.png")
         dashboard.screenshot(path=screenshot_path)
         print(f"📸 Captured Skitour Cockpit artifact: {screenshot_path}")
 
         map_card = page.locator("#sports-map-card")
         map_card.scroll_into_view_if_needed()
         page.wait_for_timeout(800)
-        map_screenshot_path = "/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_skitour_map_waypoints.png"
+        map_screenshot_path = os.path.join(out_dir, "verified_skitour_map_waypoints.png")
         map_card.screenshot(path=map_screenshot_path)
         print(f"📸 Captured Skitour Map Waypoints artifact: {map_screenshot_path}")
 
@@ -283,7 +297,7 @@ def run_skitour_suite():
         print(f"✓ Mountain Forecast Snow & Avalanche harmonized (Prov: '{mtn_prov}', Quality: '{mtn_qual}', 10-Day strip: {mtn_10d})")
 
         mtn_av_card = page.locator("#avalanche-danger-card")
-        mtn_av_card.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_mountain_avalanche_card.png")
+        mtn_av_card.screenshot(path=os.path.join(out_dir, "verified_mountain_avalanche_card.png"))
         print("📸 Captured Mountain Avalanche & Snow artifact: verified_mountain_avalanche_card.png")
 
         # 12. TEST 11: App-Wide Scroll-Jump Guard (Focusout, Firn Red Block, Rose, 10-Day, Spotlight, Overview)
@@ -456,7 +470,7 @@ def run_skitour_suite():
         page.wait_for_timeout(150)
         assert "%" in page.inner_text("#smed-metric"), f"Bike profile HUD must show % grade, got: {page.inner_text('#smed-metric')}"
 
-        page.locator('.sports-route-preset[data-tour="skitour-sellrain"]').click(force=True)
+        page.locator('.sports-route-preset[data-tour="skitour-ponten"]').click(force=True)
         page.wait_for_function("() => window.state && window.state.sports && window.state.sports.category === 'skitour' && document.getElementById('smed-legend')?.innerText.includes('<30°')", timeout=8000)
         page.wait_for_timeout(200)
 
@@ -466,7 +480,7 @@ def run_skitour_suite():
         chart_box = page.locator("#smed-chart-wrap").bounding_box()
         page.mouse.move(chart_box["x"] + chart_box["width"] * 0.45, chart_box["y"] + chart_box["height"] * 0.5)
         page.wait_for_timeout(150)
-        page.locator("#sports-map-card").screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_map_with_elevation_inline.png")
+        page.locator("#sports-map-card").screenshot(path=os.path.join(out_dir, "verified_map_with_elevation_inline.png"))
 
         # Test Fullscreen Mode with Elevation Profile Dock + Collapse toggle
         page.click("#sports-map-fullscreen-btn", force=True)
@@ -490,7 +504,7 @@ def run_skitour_suite():
             return bad;
         }""")
         assert not overflow_bugs, f"Detailed waypoint cards must never overflow: {overflow_bugs}"
-        page.screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_map_with_elevation_fullscreen.png")
+        page.screenshot(path=os.path.join(out_dir, "verified_map_with_elevation_fullscreen.png"))
 
         page.click("#smed-collapse-btn", force=True)
         page.wait_for_timeout(120)
@@ -549,7 +563,7 @@ def run_skitour_suite():
         assert page.locator("#sp-10day-list .skitour-10day-row").count() == 10, "Bike must render 10-day planner"
         page.locator("#sports-pro-planner-card").scroll_into_view_if_needed()
         page.wait_for_timeout(150)
-        page.locator("#sports-pro-planner-card").screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_rad_pro_cockpit.png")
+        page.locator("#sports-pro-planner-card").screenshot(path=os.path.join(out_dir, "verified_rad_pro_cockpit.png"))
 
         # 3. Sub-Disziplin Gravel / E-Bike umschalten
         page.eval_on_selector("#sports-setup-drawer", "el => el.open = true")
@@ -563,7 +577,7 @@ def run_skitour_suite():
         page.locator("#sports-pause-presets [data-pause-min='0']").click(force=True)
 
         # 5. Berge-Subdisziplinen + Klettersteig + GPX <wpt> Pins & Dämmerungs-Warnung
-        page.locator('.sports-route-preset[data-tour="nebelhorn-oberstdorf"]').click(force=True)
+        page.locator('.sports-route-preset[data-tour="hausberg-ballern"]').click(force=True)
         page.wait_for_function("() => window.state?.sports?.category === 'mountain'", timeout=8000)
         page.locator("#sss-pills-mountain [data-subsport='via_ferrata']").click(force=True)
         page.wait_for_function("() => window.state?.sports?.sportType === 'via_ferrata'", timeout=5000)
@@ -590,10 +604,10 @@ def run_skitour_suite():
         page.wait_for_function("() => Boolean(window.state?.sports?.timeline?.daylightAnalysis?.finishesInDarkness || window.state?.sports?.timeline?.daylightAnalysis?.finishesInTwilight)", timeout=5000)
         page.locator("#sports-hero-card").scroll_into_view_if_needed()
         page.wait_for_timeout(150)
-        page.locator("#sports-hero-card").screenshot(path="/Users/jona/.gemini/antigravity/brain/651643d1-e15d-4786-a068-5a561de2bd2f/verified_mountain_pro_hero.png")
+        page.locator("#sports-hero-card").screenshot(path=os.path.join(out_dir, "verified_mountain_pro_hero.png"))
 
         # 6. Skitour Abfellpuffer & Tragestrecken-Prüfung
-        page.locator('.sports-route-preset[data-tour="skitour-sellrain"]').click(force=True)
+        page.locator('.sports-route-preset[data-tour="skitour-ponten"]').click(force=True)
         page.wait_for_function("() => window.state?.sports?.category === 'skitour' && window.state?.sports?.timeline?.abfellPauseMinutes === 10", timeout=8000)
         print("✓ Profi-Sportplanung (Rad/Berge/Skitour, Sub-Disziplinen, Pause+Abfellpuffer, <wpt>, Daylight, 10-Day) verified!")
 
