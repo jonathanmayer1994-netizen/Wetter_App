@@ -1,21 +1,11 @@
-import http.server
-import socketserver
-import threading
-import time
 import os
 import sys
 from playwright.sync_api import sync_playwright
+from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_harmonization_tests():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    Handler = http.server.SimpleHTTPRequestHandler
-    Handler.log_message = lambda *args: None
-    
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    port = httpd.server_address[1]
-    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server_thread.start()
+    httpd, port = start_test_http_server()
     
     print(f"🚀 Harmonization Test Server running on http://127.0.0.1:{port}")
     
@@ -33,11 +23,13 @@ def run_harmonization_tests():
             
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
+        context = browser.new_context(service_workers="block")
+        install_weather_mocks(context)
+        page = context.new_page()
         
-        page.goto(f"http://127.0.0.1:{port}/index.html")
+        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
         page.wait_for_selector("#hero-location-name", timeout=10000)
-        page.wait_for_function("typeof window.MicroEngine !== 'undefined'", timeout=10000)
+        page.wait_for_function("typeof window.MicroEngine !== 'undefined' && typeof window.switchTab === 'function'", timeout=10000)
         
         print("\n--- TEST: Daily Weather Condition & Sunshine Harmonization ---")
         
@@ -144,7 +136,42 @@ def run_harmonization_tests():
         # Test 5: Distinction between 6.5h and 0.0h
         report("Heute and Donnerstag have DISTINCT conditions (no false duplicate 'Bedeckt')",
                heute["label"] != do_res["label"] and heute["icon"] != do_res["icon"])
-               
+
+        # Test 6: Hourly/15m Fog vs 60m Sunshine Consistency Guard
+        hourly_fog_guard = page.evaluate("""async () => {
+            const ov = await import('./features/overview.js');
+            const sunnyWithInvFlag = ov.getHarmonizedHourlyCondition({
+                code: 0, sunSec: 3600, precip: 0, pop: 0, cloudCover: 10, isDay: true, temp: 7, isFog: true
+            });
+            const sunnyWithRawFog45 = ov.getHarmonizedHourlyCondition({
+                code: 45, sunSec: 3600, precip: 0, pop: 0, cloudCover: 15, isDay: true, temp: 7, isFog: false
+            });
+            const actualFogSuppressedSun = ov.getHarmonizedHourlyCondition({
+                code: 45, sunSec: 1200, precip: 0, pop: 0, cloudCover: 90, isDay: true, temp: 3, isFog: false
+            });
+            const dryInversionStatus = ov.getInversionFogStatus(
+                { current: { relative_humidity_2m: 55, weather_code: 0 } },
+                { atmosphere: { inversionActive: true, inversionTopMeters: 1450 } },
+                { elevation: 746, isMountain: false },
+                { orographicInsights: [] }
+            );
+            return { sunnyWithInvFlag, sunnyWithRawFog45, actualFogSuppressedSun, dryInversionStatus };
+        }""")
+
+        report("Inversion flag does NOT produce 🌫️ when 60m sunshine is present",
+               hourly_fog_guard["sunnyWithInvFlag"]["icon"] == "☀️" and hourly_fog_guard["sunnyWithInvFlag"]["sunMin"] == 60,
+               str(hourly_fog_guard["sunnyWithInvFlag"]))
+        report("WMO 45 with 60m sunshine resolves to ☀️ instead of 🌫️ + ☀️ 60m",
+               hourly_fog_guard["sunnyWithRawFog45"]["icon"] == "☀️",
+               str(hourly_fog_guard["sunnyWithRawFog45"]))
+        report("Active fog (🌫️) suppresses contradictory sunshine minutes (sunMin === 0)",
+               hourly_fog_guard["actualFogSuppressedSun"]["icon"] == "🌫️" and hourly_fog_guard["actualFogSuppressedSun"]["sunMin"] == 0,
+               str(hourly_fog_guard["actualFogSuppressedSun"]))
+        report("Dry sunny inversion (55% RH, WMO 0) does NOT falsely trigger inversion fog",
+               hourly_fog_guard["dryInversionStatus"]["isInversionFogUnderCap"] is False,
+               str(hourly_fog_guard["dryInversionStatus"]))
+
+        context.close()
         browser.close()
         
     print(f"\nSummary: {passed_tests}/{total_tests} Tests Passed.")

@@ -92,9 +92,11 @@ export function getInversionFogStatus(
     : [];
   const curRh = cur?.relative_humidity_2m ?? 0;
   const curCode = cur?.weather_code ?? 0;
-  const hasInversionFog = orographicInsights.some(
+  const hasExplicitFogInsight = orographicInsights.some(
     (i) => i.type === 'inversion_fog_detected' || i.type === 'webcam_inversion_groundtruth'
-  ) || (isInversionActive && (curRh >= 80 || curCode <= 2));
+  );
+  const hasInversionFog = hasExplicitFogInsight
+    || (isInversionActive && (curRh >= 82 || curCode === 45 || curCode === 48));
   const elev = location?.elevation ?? 500;
   const isMountainSummitAboveFog = Boolean(location?.isMountain && elev >= (invTopMeters - 50));
   const isInversionFogUnderCap = Boolean(hasInversionFog && !isMountainSummitAboveFog && elev <= invTopMeters);
@@ -117,11 +119,15 @@ export function getHarmonizedHourlyCondition({
   temp = 10,
   isFog = false
 }) {
-  const sunMin = isDay ? Math.round(Math.max(0, Math.min(60, (sunSec || 0) / 60))) : 0;
+  const sunMinRaw = isDay ? Math.round(Math.max(0, Math.min(60, (sunSec || 0) / 60))) : 0;
+  let sunMin = sunMinRaw;
   const hasPrecip = (precip >= 0.08) || (pop >= 65 && precip > 0.02);
   const isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86 || (hasPrecip && temp <= 1.0);
   const isThunder = code >= 95;
-  const isWmoFog = code === 45 || code === 48 || isFog;
+  const hasRawFogCode = code === 45 || code === 48;
+  // Starker Sonnenschein (>= 45 Min. bzw. >= 30 Min. ohne WMO-Nebelcode) schließt dichten Nebel/Hochnebel aus
+  const fogResolvedBySun = isDay && ((sunMinRaw >= 45) || (!hasRawFogCode && sunMinRaw >= 30));
+  const isWmoFog = (hasRawFogCode || isFog) && !fogResolvedBySun;
 
   let icon = isDay ? '☀️' : '🌙';
   let label = isDay ? 'Sonnig' : 'Klar';
@@ -154,6 +160,8 @@ export function getHarmonizedHourlyCondition({
   } else if (isWmoFog) {
     icon = '🌫️';
     label = code === 48 ? 'Raureifnebel' : (isFog ? 'Hochnebel' : 'Nebel');
+    // Bei aktivem Nebel/Hochnebel niemals widersprüchliche Sonnenminuten (z. B. ☀️ 60m) ausgeben
+    sunMin = 0;
   } else {
     // Trocken (kein Niederschlag)
     if (isDay) {
@@ -1098,17 +1106,26 @@ export function renderHourlySlider(hourly) {
   const fragment = document.createDocumentFragment();
 
   if (isHighRes) {
+    const canApplyInversionFogToSlot = (pt) => {
+      if (!isInversionFogUnderCap) return false;
+      if (!pt.isDay) return true;
+      const sunMinSlot = (pt.sunSec || 0) / 60;
+      if (sunMinSlot >= 25) return false;
+      // Inversions-Hochnebel-Heuristik tagsüber nur für unmittelbare Gegenwart/jüngste Vergangenheit (<= +45m)
+      return (pt.minuteOffset || 0) <= 45;
+    };
+
     // 1. ZURÜCKLIEGENDE STUNDE: 15-Minuten-Abstand (-60m, -45m, -30m, -15m)
     const pastOffsets = [-60, -45, -30, -15];
     pastOffsets.forEach(m => {
       const pt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, m);
-      const item = createHourlyItemElement(pt, `Vor ${Math.abs(m)}m`, '15m', 'past', isInversionFogUnderCap);
+      const item = createHourlyItemElement(pt, `Vor ${Math.abs(m)}m`, '15m', 'past', canApplyInversionFogToSlot(pt));
       fragment.appendChild(item);
     });
 
     // 2. JETZT (0m)
     const nowPt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, 0);
-    const nowItem = createHourlyItemElement(nowPt, 'Jetzt', null, 'now', isInversionFogUnderCap);
+    const nowItem = createHourlyItemElement(nowPt, 'Jetzt', null, 'now', canApplyInversionFogToSlot(nowPt));
     nowItem.classList.add('current-now');
     fragment.appendChild(nowItem);
 
@@ -1118,7 +1135,7 @@ export function renderHourlySlider(hourly) {
       const pt = getInterpolatedHourlyPoint(hourly, nowMs, currentClosestIdx, m);
       const tag = (m === 60) ? '1h' : '5m';
       const label = (m === 60) ? '+1 Std.' : `+${m}m`;
-      const item = createHourlyItemElement(pt, label, tag, 'next5m', isInversionFogUnderCap);
+      const item = createHourlyItemElement(pt, label, tag, 'next5m', canApplyInversionFogToSlot(pt));
       fragment.appendChild(item);
     });
 
@@ -1129,7 +1146,7 @@ export function renderHourlySlider(hourly) {
       const h = Math.floor(m / 60);
       const restM = m % 60;
       const label = restM ? `+${h}h${restM}m` : `+${h}h`;
-      const item = createHourlyItemElement(pt, label, '15m', 'future15m', isInversionFogUnderCap);
+      const item = createHourlyItemElement(pt, label, '15m', 'future15m', canApplyInversionFogToSlot(pt));
       fragment.appendChild(item);
     });
 
@@ -1214,7 +1231,7 @@ export function renderHourlySlider(hourly) {
       const isDay = (hourly.is_day && hourly.is_day[i] !== undefined)
         ? hourly.is_day[i] === 1
         : (t.getHours() >= 6 && t.getHours() <= 20);
-      const isFog = isInversionFogUnderCap && Math.abs(i - currentClosestIdx) <= 3;
+      const isFog = isInversionFogUnderCap && Math.abs(i - currentClosestIdx) <= 3 && (!isDay || (sunSec / 60 < 25 && i <= currentClosestIdx + 1));
       const harm = getHarmonizedHourlyCondition({ code, sunSec, precip, pop, cloudCover, isDay, temp: rawT, isFog });
       const windSource = (isNow && curForNow && typeof curForNow.wind_speed_10m === 'number')
         ? curForNow.wind_speed_10m

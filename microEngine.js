@@ -3798,6 +3798,14 @@ export const MicroEngine = {
     };
 
     const stripHtml = (s) => (s ? String(s).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').trim() : '');
+    const isLikelyEnglishText = (text, declaredLang = '') => {
+      const lang = String(declaredLang || '').trim().toLowerCase();
+      if (lang === 'en' || lang.startsWith('en-')) return true;
+      if (!text || typeof text !== 'string') return false;
+      const deMatches = (text.match(/\b(der|die|das|und|mit|bei|auf|über|unter|schneedecke|triebschnee|neuschnee|altschnee|gefahrenstellen|lawinen|steilhängen|expositionen|vormittag|nachmittag)\b/gi) || []).length;
+      const enMatches = (text.match(/\b(the|and|with|following|precipitation|slopes|drifts|avalanches|snowpack|layers|surface|crust|until|above|below|wind|bonded|damp|slide|widely|sheltered|hollows)\b/gi) || []).length;
+      return enMatches >= 2 && enMatches > deMatches;
+    };
     const parseElevBound = (val) => {
       if (val === undefined || val === null) return null;
       const n = parseInt(val, 10);
@@ -3859,6 +3867,15 @@ export const MicroEngine = {
           ? p.customData.CH.coreZoneText
           : '';
         const triggerParts = [coreTxt, stabStr, freqStr].filter(Boolean);
+        const cleanRawComment = stripHtml(p.comment);
+        const aspectStr = pAspects.length ? `Expositionen ${pAspects.join(', ')}` : '';
+        const elevStr = pElevLow ? `ab ${pElevLow.toLocaleString('de-DE')} m` : '';
+        const deProblemDesc = [info.name, aspectStr, elevStr, triggerParts.join(' • ')].filter(Boolean).join(' • ');
+        const safeDesc = (cleanRawComment && !isLikelyEnglishText(cleanRawComment, props.lang))
+          ? cleanRawComment
+          : (deProblemDesc || coreTxt);
+        const safeTrigger = triggerParts.join(' • ') || (safeDesc ? safeDesc.slice(0, 120) : '');
+
         problems.push({
           id: p.problemType || 'problem',
           name: info.name,
@@ -3869,15 +3886,41 @@ export const MicroEngine = {
           avalancheSize: !isNaN(rawSize) ? rawSize : null,
           frequencyLabel: freqStr,
           stabilityLabel: stabStr,
-          desc: stripHtml(p.comment) || coreTxt,
-          trigger: triggerParts.join(' • ') || stripHtml(p.comment).slice(0, 120),
+          desc: safeDesc,
+          trigger: safeTrigger,
           size: sizeStr
         });
       });
 
       const rawTendency = Array.isArray(props.tendency) && props.tendency[0] ? props.tendency[0].tendencyType : null;
       const tendencyText = tendencyLabels[rawTendency] || null;
-      const highlights = stripHtml(props.avalancheActivity && (props.avalancheActivity.highlights || props.avalancheActivity.comment));
+      const rawHighlights = stripHtml(props.avalancheActivity && (props.avalancheActivity.highlights || props.avalancheActivity.comment));
+      const rawSnowpack = stripHtml(props.snowpackStructure && props.snowpackStructure.comment);
+      const rawWeather = stripHtml(props.weatherForecast && props.weatherForecast.comment);
+
+      const levelLabelsDe = { 1: 'Gering', 2: 'Mäßig', 3: 'Erheblich', 4: 'Groß', 5: 'Sehr groß' };
+      const buildGermanFallbackText = () => {
+        const aspectList = aspectSet.size > 0 ? Array.from(aspectSet) : [];
+        const probSummary = problems.map(pr => {
+          const extra = [pr.stabilityLabel, pr.frequencyLabel, pr.size].filter(Boolean).join(', ');
+          return extra ? `${pr.name} (${extra})` : pr.name;
+        }).join(' und ');
+        const parts = [`Offizieller Lawinenlagebericht (Stufe ${dangerLevel}/5 – ${levelLabelsDe[dangerLevel] || ''}).`];
+        if (probSummary) parts.push(`Hauptprobleme: ${probSummary}.`);
+        if (aspectList.length || criticalElev) {
+          const elevPart = criticalElev ? `über ${criticalElev.toLocaleString('de-DE')} m ` : '';
+          const aspPart = aspectList.length ? `in den Expositionen ${aspectList.join(', ')}` : '';
+          parts.push(`Gefahrenstellen besonders ${elevPart}${aspPart}.`.replace(/\s+\./, '.'));
+        }
+        if (tendencyText) parts.push(`Tendenz: ${tendencyText}.`);
+        return parts.join(' ');
+      };
+
+      const needGermanSynth = (txt) => Boolean(txt) && isLikelyEnglishText(txt, props.lang);
+      const deFallback = buildGermanFallbackText();
+      const snowpackText = needGermanSynth(rawSnowpack) ? deFallback : rawSnowpack;
+      const highlights = needGermanSynth(rawHighlights) ? deFallback : rawHighlights;
+      const weatherText = needGermanSynth(rawWeather) ? '' : rawWeather;
 
       return {
         agency: agencyLabel,
@@ -3891,8 +3934,8 @@ export const MicroEngine = {
         criticalElevation: criticalElev,
         criticalAspects: aspectSet.size > 0 ? Array.from(aspectSet) : ['N', 'NO', 'O', 'NW'],
         problems,
-        snowpackText: stripHtml(props.snowpackStructure && props.snowpackStructure.comment),
-        weatherText: stripHtml(props.weatherForecast && props.weatherForecast.comment),
+        snowpackText,
+        weatherText,
         highlights
       };
     };
@@ -3919,10 +3962,12 @@ export const MicroEngine = {
         }
       }
 
-      // 2. Bayerische Alpen (Allgäu bis Berchtesgaden): LWD Bayern CAAMLv6 (CORS *)
+      // 2. Bayerische Alpen (Allgäu bis Berchtesgaden): LWD Bayern CAAMLv6 (zuerst deutsche Endpunkte!)
       if (lat >= 47.24 && lat <= 47.85 && lon >= 9.95 && lon <= 13.15) {
         const byUrls = [
           'https://static.lawinen-warnung.eu/bulletins/latest/DE-BY_de_CAAMLv6.json',
+          'https://static.avalanche.report/bulletins/latest/DE-BY_de_CAAMLv6.json',
+          'https://www.lawinenwarndienst-bayern.de/download/lagebericht/DE-BY_de_CAAMLv6.json',
           `https://static.avalanche.report/eaws_bulletins/${todayStr}/${todayStr}-DE-BY.json`
         ];
         for (const u of byUrls) {
