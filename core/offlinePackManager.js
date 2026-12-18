@@ -142,6 +142,10 @@ export async function precacheBasemapTilesForLocations(locs, { zooms = [11, 12],
             const contentType = res.headers?.get('content-type') || 'image/png';
             if (cache) {
               const headers = new Headers(res.headers);
+              headers.delete('content-encoding');
+              headers.delete('content-length');
+              headers.delete('transfer-encoding');
+              headers.set('content-length', String(buf.byteLength));
               headers.set('x-bw-cached-at', String(Date.now()));
               const stampedRes = new Response(buf, {
                 status: res.status,

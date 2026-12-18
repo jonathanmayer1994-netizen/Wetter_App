@@ -81,55 +81,92 @@ function perpendicularDistance(pt, lineStart, lineEnd) {
   return Math.hypot(px - projX, py - projY);
 }
 
+const MAX_GPX_BYTES = 10 * 1024 * 1024;
+const MAX_GPX_POINTS = 100000;
+
 /**
- * Ramer-Douglas-Peucker decimation algorithm (O(N log N) recursive simplification)
+ * Iterative Ramer-Douglas-Peucker simplification (stack-based, no recursion overflow, no Array.slice())
  */
 function rdpDecimate(points, epsilon = 8.0) {
-  if (points.length <= 2) return points;
+  const n = points.length;
+  if (n <= 2) return points;
 
-  let dmax = 0;
-  let index = 0;
-  const end = points.length - 1;
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const stack = [[0, n - 1]];
 
-  for (let i = 1; i < end; i++) {
-    const d = perpendicularDistance(points[i], points[0], points[end]);
-    if (d > dmax) {
-      index = i;
-      dmax = d;
+  while (stack.length > 0) {
+    const [startIdx, endIdx] = stack.pop();
+    if (endIdx - startIdx <= 1) continue;
+
+    let dmax = 0;
+    let maxIdx = -1;
+    const pStart = points[startIdx];
+    const pEnd = points[endIdx];
+
+    for (let i = startIdx + 1; i < endIdx; i++) {
+      const d = perpendicularDistance(points[i], pStart, pEnd);
+      if (d > dmax) {
+        dmax = d;
+        maxIdx = i;
+      }
+    }
+
+    if (dmax > epsilon && maxIdx > startIdx) {
+      keep[maxIdx] = 1;
+      stack.push([startIdx, maxIdx]);
+      stack.push([maxIdx, endIdx]);
     }
   }
 
-  if (dmax > epsilon) {
-    const rec1 = rdpDecimate(points.slice(0, index + 1), epsilon);
-    const rec2 = rdpDecimate(points.slice(index), epsilon);
-    return rec1.slice(0, -1).concat(rec2);
-  } else {
-    return [points[0], points[end]];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (keep[i]) out.push(points[i]);
   }
+  return out;
 }
 
 function parseGPXFast(xmlString) {
+  if (typeof xmlString !== 'string' || xmlString.length === 0) {
+    throw new Error('Leere GPX-Datei.');
+  }
+  if (xmlString.length > MAX_GPX_BYTES) {
+    throw new Error('GPX-Datei überschreitet das Limit von 10 MB.');
+  }
+
   const trkpts = [];
-  // Unterstützt beliebige Attributreihenfolge (lat/lon oder lon/lat) sowie self-closing <trkpt .../>
-  const trkptRegex = /<trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/trkpt>)/gi;
+  // Unterstützt beliebige Attributreihenfolge (lat/lon oder lon/lat) sowie self-closing <trkpt .../> ohne backtracking-lastiges [\s\S]*?
+  const trkptStartRegex = /<trkpt\b([^>]*?)(\/?)>/gi;
   const latAttrRegex = /\blat=["']([^"']+)["']/i;
   const lonAttrRegex = /\blon=["']([^"']+)["']/i;
   const eleRegex = /<ele>([^<]+)<\/ele>/i;
   let match;
   let lastValidEle = 500;
 
-  while ((match = trkptRegex.exec(xmlString)) !== null) {
+  while ((match = trkptStartRegex.exec(xmlString)) !== null) {
+    if (trkpts.length >= MAX_GPX_POINTS) {
+      throw new Error(`GPX enthält zu viele Punkte (Limit: ${MAX_GPX_POINTS}).`);
+    }
     const attrs = match[1] || '';
-    const inner = match[2] || '';
+    const isSelfClosing = match[2] === '/';
+    let inner = '';
+    if (!isSelfClosing) {
+      const closeIdx = xmlString.indexOf('</trkpt>', trkptStartRegex.lastIndex);
+      if (closeIdx !== -1 && closeIdx - trkptStartRegex.lastIndex < 8192) {
+        inner = xmlString.slice(trkptStartRegex.lastIndex, closeIdx);
+        trkptStartRegex.lastIndex = closeIdx + 8;
+      }
+    }
     const latMatch = latAttrRegex.exec(attrs);
     const lonMatch = lonAttrRegex.exec(attrs);
     if (!latMatch || !lonMatch) continue;
     const lat = parseFloat(latMatch[1]);
     const lon = parseFloat(lonMatch[1]);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) continue;
     const eleMatch = eleRegex.exec(inner);
     const parsedEle = eleMatch ? parseFloat(eleMatch[1]) : NaN;
-    const ele = Number.isFinite(parsedEle) ? parsedEle : lastValidEle;
+    const ele = (Number.isFinite(parsedEle) && parsedEle >= -500 && parsedEle <= 9000) ? parsedEle : lastValidEle;
     lastValidEle = ele;
     trkpts.push({ lat, lon, ele });
   }

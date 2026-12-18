@@ -125,18 +125,15 @@ async function putTileCacheWithQuota(cacheName, maxTiles, req, res) {
     if (!res || res.type === 'opaque') return; // Verhindert Browser-Quota-Padding durch opaque Responses
     const cache = await caches.open(cacheName);
     let storedRes = res;
-    if (res && res.type === 'basic') {
+    if (res && (res.type === 'basic' || res.type === 'cors')) {
+      const buf = await res.clone().arrayBuffer();
       const headers = new Headers(res.headers);
+      headers.delete('content-encoding');
+      headers.delete('content-length');
+      headers.delete('transfer-encoding');
+      headers.set('content-length', String(buf.byteLength));
       headers.set('x-bw-cached-at', String(Date.now()));
-      storedRes = new Response(await res.clone().arrayBuffer(), {
-        status: res.status,
-        statusText: res.statusText,
-        headers
-      });
-    } else if (res && res.type === 'cors') {
-      const headers = new Headers(res.headers);
-      headers.set('x-bw-cached-at', String(Date.now()));
-      storedRes = new Response(await res.clone().arrayBuffer(), {
+      storedRes = new Response(buf, {
         status: res.status,
         statusText: res.statusText,
         headers
@@ -1040,7 +1037,7 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl = notifData.url || './index.html';
 
   if (notifId) {
-    markNotifReadInIndexedDB(notifId);
+    event.waitUntil(markNotifReadInIndexedDB(notifId));
   }
 
   if (typeof navigator !== 'undefined' && 'clearAppBadge' in navigator) {
@@ -1061,11 +1058,22 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      // Wenn noch kein Fenster offen ist, Standalone-PWA mit Deep-Link Query Param öffnen
+      // Wenn noch kein Fenster offen ist, Standalone-PWA mit Same-Origin-validiertem Deep-Link öffnen
       if (clients.openWindow) {
-        const overlayParam = notifData.overlay ? `&overlay=${encodeURIComponent(notifData.overlay)}` : '';
-        const fullUrl = `${targetUrl}?openNotif=1&tab=${encodeURIComponent(targetTab)}${overlayParam}${notifId ? `&notifId=${encodeURIComponent(notifId)}` : ''}`;
-        return clients.openWindow(fullUrl);
+        let safeUrl;
+        try {
+          safeUrl = new URL(targetUrl, self.location.origin);
+          if (safeUrl.origin !== self.location.origin || (safeUrl.protocol !== 'https:' && safeUrl.protocol !== 'http:')) {
+            safeUrl = new URL('./index.html', self.location.origin);
+          }
+        } catch (_) {
+          safeUrl = new URL('./index.html', self.location.origin);
+        }
+        safeUrl.searchParams.set('openNotif', '1');
+        safeUrl.searchParams.set('tab', targetTab);
+        if (notifData.overlay) safeUrl.searchParams.set('overlay', String(notifData.overlay));
+        if (notifId) safeUrl.searchParams.set('notifId', String(notifId));
+        return clients.openWindow(safeUrl.href);
       }
     })
   );

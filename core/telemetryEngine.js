@@ -14,6 +14,7 @@ export const TelemetryEngine = {
   _pillDot: null,
   _pillText: null,
   _activeProgress: 0,
+  _progressSeq: 0,
   _progressTimer: null,
   _lastRttMs: 0,
   _lastSpeedMbps: 0,
@@ -84,7 +85,8 @@ export const TelemetryEngine = {
 
   finishProgress(success = true) {
     this.setProgress(100);
-    const seq = ++this._progressSeq || 1;
+    this._progressSeq = (this._progressSeq || 0) + 1;
+    const seq = this._progressSeq;
     if (this._finishHideTimer) clearTimeout(this._finishHideTimer);
     if (this._finishResetTimer) clearTimeout(this._finishResetTimer);
     this._finishHideTimer = setTimeout(() => {

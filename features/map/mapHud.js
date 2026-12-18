@@ -911,7 +911,22 @@ export function updateThunderstormAlertBox(frame, overlay, stations) {
     return;
   }
 
-  const distVal = nearestKm !== null ? Math.max(0.5, Math.round(nearestKm * 10) / 10) : 28;
+  if (nearestKm === null) {
+    box.style.display = 'block';
+    const threat = document.getElementById('tab-threat-level');
+    const distEl = document.getElementById('tab-dist-val');
+    const delayEl = document.getElementById('tab-delay-val');
+    const etaEl = document.getElementById('tab-eta-val');
+    const advice = document.getElementById('tab-advice');
+    if (threat) threat.innerText = maxCape >= 800 ? `⚡ Konvektionspotenzial (CAPE ${maxCape} J/kg)` : '⚡ Erhöhte Konvektion (kein Nahblitz gemessen)';
+    if (distEl) distEl.innerText = '--';
+    if (delayEl) delayEl.innerText = '--';
+    if (etaEl) etaEl.innerText = 'Kein bestätigter Gewitterzug';
+    if (advice) advice.innerText = 'Erhöhte Labilität erkannt – Radar & Blitzlage im Auge behalten.';
+    return;
+  }
+
+  const distVal = Math.max(0.5, Math.round(nearestKm * 10) / 10);
   const delaySec = Math.round(distVal * 3); // Schall ~340 m/s ≈ 3 Sek./km
   const avgWind = (stations && stations[0] && stations[0].windSpeed) ? Math.max(15, stations[0].windSpeed) : 28;
   const etaMin = Math.max(1, Math.round((distVal / avgWind) * 60));

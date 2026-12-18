@@ -89,16 +89,17 @@ function computeAltitudeProfileFull({ weatherData, peakElevation }) {
       wind: h[`wind_speed_${hpa}hPa`]?.[i],
       dir: h[`wind_direction_${hpa}hPa`]?.[i],
       rh: h[`relative_humidity_${hpa}hPa`]?.[i]
-    })).filter(l => l.z !== undefined && l.temp !== undefined);
+    })).filter(l => typeof l.z === 'number' && Number.isFinite(l.z) && typeof l.temp === 'number' && Number.isFinite(l.temp))
+      .sort((a, b) => a.z - b.z);
 
     for (const step of steps) {
       let t = 0;
       let w = 0;
       let d = 250;
-      const defaultWind = (h.wind_speed_10m && h.wind_speed_10m[i] !== undefined) ? h.wind_speed_10m[i] : 10;
-      const defaultTemp = (h.temperature_2m && h.temperature_2m[i] !== undefined) ? h.temperature_2m[i] : 10;
-      const defaultDir = (h.wind_direction_10m && h.wind_direction_10m[i] !== undefined) ? h.wind_direction_10m[i] : 210;
-      let stepRh = (h.relative_humidity_2m && h.relative_humidity_2m[i] !== undefined) ? h.relative_humidity_2m[i] : 70;
+      const defaultWind = (h.wind_speed_10m && typeof h.wind_speed_10m[i] === 'number' && Number.isFinite(h.wind_speed_10m[i])) ? h.wind_speed_10m[i] : 10;
+      const defaultTemp = (h.temperature_2m && typeof h.temperature_2m[i] === 'number' && Number.isFinite(h.temperature_2m[i])) ? h.temperature_2m[i] : 10;
+      const defaultDir = (h.wind_direction_10m && typeof h.wind_direction_10m[i] === 'number' && Number.isFinite(h.wind_direction_10m[i])) ? h.wind_direction_10m[i] : 210;
+      let stepRh = (h.relative_humidity_2m && typeof h.relative_humidity_2m[i] === 'number' && Number.isFinite(h.relative_humidity_2m[i])) ? h.relative_humidity_2m[i] : 70;
 
       if (stack.length >= 2) {
         if (step.z < stack[0].z) {

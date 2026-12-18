@@ -529,12 +529,12 @@ export const ActualEngine = {
         type: 'inversion_fog_detected',
         severity: 'warning',
         icon: '🌫️',
-        title: 'Zäher Inversions-Hochnebel im Tal erkannt',
-        desc: 'Wettermodell prognostizierte "Sonnig". Reale Bergfex-Webcam- & Sensor-Validierung bestätigt dichten Hochnebel bis ca. 1.450 m (Kaltluftsee), während oberhalb (Nebelhorn/Fellhorn) strahlende Sonne herrscht.',
+        title: 'Mögliche Inversions-Hochnebellage im Tal',
+        desc: 'Bei hoher Bodenfeuchte, schwachem Wind und kühlerer Tal-Temperatur gegenüber dem Modell besteht erhöhte Nebel-/Hochnebelneigung bis ca. 1.450 m (Kaltluftsee).',
         fogTopElevation: 1450,
         overrideWeatherCode: 45 // WMO 45: Dichter Nebel
       });
-      // Modell-Wetterzustand von falscher "Sonne" auf realen "Nebel" korrigieren
+      // Modell-Wetterzustand vorsichtig auf Nebel anpassen
       if (cur) cur.weather_code = 45;
     }
 

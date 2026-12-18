@@ -9,7 +9,7 @@ import { WMO_CODES } from '../core/constants.js';
 import { MicroEngine } from '../microEngine.js';
 import { ActualEngine } from '../core/actualEngine.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
-import { formatTemp, formatTempDelta } from '../core/domUtils.js';
+import { formatTemp, formatTempDelta, validateHttpsUrl } from '../core/domUtils.js';
 import { updateNavigationWarningBadges } from './search.js';
 import { getTodayDailyIndex, getClosestHourlyIndex } from './overview.js';
 
@@ -393,12 +393,13 @@ export function renderMountainWebcams() {
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const cacheBuster = Math.floor(Date.now() / 600000); // 10-Minuten-Bucket für frischeste Livecam-Bilder
   grid.innerHTML = cams.map(cam => {
-    const liveThumb = `${cam.thumbUrl}${cam.thumbUrl.includes('?') ? '&' : '?'}t=${cacheBuster}`;
-    const backupAttr = cam.backupThumbUrl ? `data-backup="${cam.backupThumbUrl}"` : '';
-    const thumbMediaHtml = isOffline
-      ? `<div class="webcam-offline-placeholder">✈️ Livebild benötigt Empfang</div>`
-      : `<img src="${liveThumb}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}
-             onerror="if (this.dataset.backup && this.dataset.triedBackup !== '1') { this.dataset.triedBackup = '1'; this.src = this.dataset.backup; } else { this.onerror = null; this.style.display='none'; }">`;
+    const validThumb = validateHttpsUrl(cam.thumbUrl);
+    const validBackup = validateHttpsUrl(cam.backupThumbUrl);
+    const liveThumb = validThumb ? `${validThumb.href}${validThumb.search ? '&' : '?'}t=${cacheBuster}` : '';
+    const backupAttr = validBackup ? `data-backup="${escapeHtml(validBackup.href)}"` : '';
+    const thumbMediaHtml = (isOffline || !liveThumb)
+      ? `<div class="webcam-offline-placeholder">${isOffline ? '✈️ Livebild benötigt Empfang' : '📷 Vorschau nicht verfügbar'}</div>`
+      : `<img src="${escapeHtml(liveThumb)}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}>`;
     return `
     <div class="webcam-card" data-id="${escapeHtml(cam.id)}">
       <div class="webcam-thumb-wrap">
@@ -416,6 +417,17 @@ export function renderMountainWebcams() {
     </div>
   `;
   }).join('');
+
+  grid.querySelectorAll('.webcam-thumb').forEach(imgEl => {
+    imgEl.addEventListener('error', () => {
+      if (imgEl.dataset.backup && imgEl.dataset.triedBackup !== '1') {
+        imgEl.dataset.triedBackup = '1';
+        imgEl.src = imgEl.dataset.backup;
+      } else {
+        imgEl.style.display = 'none';
+      }
+    });
+  });
 
   grid.querySelectorAll('.webcam-card').forEach(card => {
     card.addEventListener('click', () => {
@@ -459,21 +471,27 @@ export function openWebcamModal(cam) {
   if (!modal) return;
   if (title) title.innerText = cam.title;
   if (img) {
-    const liveSrc = cam.highResUrl || cam.thumbUrl;
-    img.src = `${liveSrc}${liveSrc.includes('?') ? '&' : '?'}t=${Date.now()}`;
-    img.alt = cam.title;
-    img.onerror = () => {
-      if (cam.backupThumbUrl && img.src !== cam.backupThumbUrl) {
-        img.src = cam.backupThumbUrl;
-      }
-    };
+    const validLive = validateHttpsUrl(cam.highResUrl || cam.thumbUrl);
+    const validBackup = validateHttpsUrl(cam.backupThumbUrl);
+    if (validLive) {
+      img.src = `${validLive.href}${validLive.search ? '&' : '?'}t=${Date.now()}`;
+      img.alt = String(cam.title || '');
+      img.onerror = () => {
+        if (validBackup && img.src !== validBackup.href) {
+          img.src = validBackup.href;
+        }
+      };
+    } else {
+      img.removeAttribute('src');
+      img.alt = String(cam.title || '');
+    }
   }
   if (meta) {
     meta.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <span><strong>Höhe:</strong> ${cam.elevation} • <strong>Blickrichtung:</strong> ${cam.viewDir}</span>
+        <span><strong>Höhe:</strong> ${escapeHtml(cam.elevation)} • <strong>Blickrichtung:</strong> ${escapeHtml(cam.viewDir)}</span>
         <span style="font-size:11px; font-weight:700; color:#38bdf8; background:rgba(56,189,248,0.14); padding:2px 8px; border-radius:12px; border:1px solid rgba(56,189,248,0.25);">
-          🏔️ ${cam.providerName || 'bergfex Live'}
+          🏔️ ${escapeHtml(cam.providerName || 'bergfex Live')}
         </span>
       </div>
     `;
@@ -483,12 +501,10 @@ export function openWebcamModal(cam) {
     officialLink.href = '#';
   }
   if (link) {
-    if (cam.streamUrl) {
-      let hostLabel = 'bergfex.de';
-      try {
-        hostLabel = new URL(cam.streamUrl).hostname.replace(/^www\./, '');
-      } catch (_) {}
-      link.href = cam.streamUrl;
+    const validStream = validateHttpsUrl(cam.streamUrl);
+    if (validStream) {
+      const hostLabel = validStream.hostname.replace(/^www\./, '');
+      link.href = validStream.href;
       link.style.display = 'inline-flex';
       link.innerText = `🏔️ Auf ${hostLabel} ansehen`;
     } else {
@@ -792,7 +808,13 @@ function renderCityBiomet(urbanTemp, tMinTonight, aqi, windSpd) {
   if (titleEl) titleEl.innerText = title;
   if (descEl) descEl.innerText = desc;
   if (tagsRow) {
-    tagsRow.innerHTML = pills.map(p => `<span class="cbb-pill">${p}</span>`).join('');
+    tagsRow.textContent = '';
+    pills.forEach(p => {
+      const span = document.createElement('span');
+      span.className = 'cbb-pill';
+      span.textContent = String(p ?? '');
+      tagsRow.appendChild(span);
+    });
   }
 }
 

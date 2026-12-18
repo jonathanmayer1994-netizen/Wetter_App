@@ -75,7 +75,7 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
     if (isPrecipCode) {
       const isSnow = [71, 73, 75, 77, 85, 86].includes(code) || (daily.snowfall_sum?.[dIdx] || 0) > 0;
       const hourlyP = hourly.precipitation || [];
-      const daytimeP = hourlyP.slice(hDayStart + 7, hDayStart + 17).reduce((a, b) => a + b, 0);
+      const daytimeP = hourlyP.slice(hDayStart + 7, hDayStart + 17).reduce((a, b) => a + (Number(b) || 0), 0);
       if (daytimeP < 0.6) {
         desc = isSnow ? 'Sonnig, nachts Schnee' : 'Sonnig, nachts Regen';
       } else {
@@ -88,8 +88,8 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
 
   let sunPhrase = '';
   const clouds = hourly.cloud_cover || [];
-  const morningClouds = clouds.slice(hDayStart + 6, hDayStart + 12);
-  const afternoonClouds = clouds.slice(hDayStart + 12, hDayStart + 18);
+  const morningClouds = clouds.slice(hDayStart + 6, hDayStart + 12).filter(v => typeof v === 'number' && Number.isFinite(v));
+  const afternoonClouds = clouds.slice(hDayStart + 12, hDayStart + 18).filter(v => typeof v === 'number' && Number.isFinite(v));
   const avgMorning = morningClouds.length ? morningClouds.reduce((a, b) => a + b, 0) / morningClouds.length : 50;
   const avgAfternoon = afternoonClouds.length ? afternoonClouds.reduce((a, b) => a + b, 0) / afternoonClouds.length : 50;
 
@@ -106,9 +106,9 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   }
 
   // 3. Standortbezogene Schneefallgrenze & Niederschlag
-  const pop = Math.round(daily.precipitation_probability_max?.[0] ?? 0);
-  const precipSum = Math.round((daily.precipitation_sum?.[0] || 0) * 10) / 10;
-  const snowfallSum = Math.round((daily.snowfall_sum?.[0] || 0) * 10) / 10;
+  const pop = Math.round(daily.precipitation_probability_max?.[dIdx] ?? 0);
+  const precipSum = Math.round((daily.precipitation_sum?.[dIdx] || 0) * 10) / 10;
+  const snowfallSum = Math.round((daily.snowfall_sum?.[dIdx] || 0) * 10) / 10;
 
   let precipPhrase = '';
   const isPrecipExpected = pop >= 25 || precipSum >= 0.5;
@@ -116,7 +116,7 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   if (isPrecipExpected) {
     const isCold = minT <= 4 || maxT <= 9 || snowfallSum > 0;
     if (isCold) {
-      const freezings = (hourly.freezing_level_height || []).slice(6, 18).filter(h => Number.isFinite(h));
+      const freezings = (hourly.freezing_level_height || []).slice(hDayStart + 6, hDayStart + 18).filter(h => typeof h === 'number' && Number.isFinite(h));
       const avgFreezing = freezings.length ? (freezings.reduce((a, b) => a + b, 0) / freezings.length) : (maxT * 150 + locElevation);
       const rawSnowLine = Math.max(0, avgFreezing - 250);
       const snowLine = Math.round(rawSnowLine / 50) * 50;
@@ -143,22 +143,24 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   const highlights = [];
 
   // Unwetter / Hagel (WMO 95, 96, 99)
-  const dayCodes = (hourly.weather_code || []).slice(6, 22);
+  const dayCodes = (hourly.weather_code || []).slice(hDayStart + 6, hDayStart + 22);
   const stormIdx = dayCodes.findIndex(c => [95, 96, 99].includes(c));
   if (stormIdx >= 0) {
-    const stormHour = (stormIdx + 6) % 24;
+    const rawStormTime = hourly.time?.[hDayStart + 6 + stormIdx];
+    const parsedHour = rawStormTime && String(rawStormTime).length >= 13 ? parseInt(String(rawStormTime).slice(11, 13), 10) : NaN;
+    const stormHour = Number.isFinite(parsedHour) ? parsedHour : (stormIdx + 6) % 24;
     highlights.push(`⚡ Ab ca. ${String(stormHour).padStart(2, '0')} Uhr Gewitter- & Hagelrisiko!`);
   }
 
   // Sturm / Böen
-  const maxGust = Math.round(daily.wind_gusts_10m_max?.[0] || 0);
+  const maxGust = Math.round(daily.wind_gusts_10m_max?.[dIdx] || 0);
   if (maxGust >= 50) {
     highlights.push(`💨 Böen bis ${maxGust} km/h`);
   }
 
   // Sommerhitze & UV
   if (maxT >= 30) {
-    const uv = Math.round(daily.uv_index_max?.[0] || 0);
+    const uv = Math.round(daily.uv_index_max?.[dIdx] || 0);
     highlights.push(`🔥 Hitze bis ${maxT}°C${uv >= 7 ? ` (UV ${uv})` : ''}`);
   }
 

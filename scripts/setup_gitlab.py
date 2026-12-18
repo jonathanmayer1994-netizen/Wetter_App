@@ -66,18 +66,18 @@ def update_notifications_js(project_id, client_id, host=DEFAULT_HOST):
         content = f.read()
 
     # Suche nach DEFAULT_GITLAB_OAUTH Block
+    import json, re
     target_block = (
         f"export const DEFAULT_GITLAB_OAUTH = {{\n"
-        f"  host: '{host}',\n"
-        f"  clientId: '{client_id}',\n"
-        f"  projectId: '{project_id}'\n"
+        f"  host: {json.dumps(host)},\n"
+        f"  clientId: {json.dumps(client_id)},\n"
+        f"  projectId: {json.dumps(project_id)}\n"
         f"}};"
     )
 
-    import re
     new_content, count = re.subn(
         r"export const DEFAULT_GITLAB_OAUTH = \{[\s\S]*?\};",
-        target_block,
+        lambda _: target_block,
         content
     )
 
@@ -94,26 +94,27 @@ def update_notifications_js(project_id, client_id, host=DEFAULT_HOST):
 
 
 def main():
+    import getpass
     parser = argparse.ArgumentParser(description="Best Weather 100% Automated GitLab Setup Wizard")
-    parser.add_argument("--token", help="GitLab Personal Access Token mit 'api' Scope (glpat-...)")
     parser.add_argument("--host", default=DEFAULT_HOST, help="GitLab Host (Standard: https://gitlab.com)")
     parser.add_argument("--project", default="Wetter_App", help="Projektname / Repo-Name auf GitLab (Standard: Wetter_App)")
+    parser.add_argument("--public", action="store_true", help="Neues GitLab Projekt als public anlegen (Standard: private)")
     parser.add_argument("--push", action="store_true", help="Automatisch commiten und via git push nach GitLab übertragen")
     args = parser.parse_args()
 
     host = args.host.rstrip("/")
-    token = args.token or os.environ.get("GITLAB_TOKEN") or os.environ.get("PUSH_STATE_API_TOKEN")
+    token = os.environ.get("GITLAB_TOKEN") or os.environ.get("PUSH_STATE_API_TOKEN")
 
     print("=============================================================================")
-    print("🦊 BEST WEATHER — 100% Automatisierter GitLab Setup Wizard")
+    print("🦊 BEST WEATHER — GitLab Setup Wizard (sicher ohne Token in CLI/.git/config)")
     print("=============================================================================")
 
     if not token:
-        print("\nHinweis: Für das vollautomatische Setup wird einmalig ein GitLab Personal")
-        print("Access Token (PAT) mit 'api' Berechtigung benötigt.")
+        print("\nHinweis: Für das Setup wird einmalig ein GitLab Personal Access Token (PAT)")
+        print("benötigt (besser per Env GITLAB_TOKEN übergeben).")
         print(f"Erstellen unter: {host}/-/user_settings/personal_access_tokens (Scope: api)")
         try:
-            token = input("\n🔑 Bitte GitLab Token eingeben (glpat-...): ").strip()
+            token = getpass.getpass("\n🔑 Bitte GitLab Token eingeben (verdeckt): ").strip()
         except (KeyboardInterrupt, EOFError):
             print("\nAbgebrochen.")
             sys.exit(1)
@@ -145,7 +146,8 @@ def main():
         project_id = proj_data.get("id")
         print(f"✓ Projekt existiert bereits (ID: {project_id}, Web: {proj_data.get('web_url')})")
     elif status == 404:
-        print(f"ℹ️ Projekt noch nicht vorhanden. Erstelle neues GitLab Projekt '{project_name}'...")
+        visibility = "public" if args.public else "private"
+        print(f"ℹ️ Projekt noch nicht vorhanden. Erstelle neues GitLab Projekt '{project_name}' ({visibility})...")
         status, create_data = gitlab_api_request(
             f"{host}/api/v4/projects",
             method="POST",
@@ -153,7 +155,7 @@ def main():
             payload={
                 "name": project_name,
                 "path": project_name,
-                "visibility": "public",
+                "visibility": visibility,
                 "initialize_with_readme": False
             }
         )
@@ -168,12 +170,9 @@ def main():
         sys.exit(1)
 
     # 3. GitLab Pages URL & Redirect URI berechnen
-    # Standard GitLab Pages: https://<username>.gitlab.io/<project_name>/
-    # Bei Gruppen/Subgruppen kann GitLab Pages URL leicht abweichen, proj_data liefert oft pages_url
-    pages_url = f"https://{username.lower()}.gitlab.io/{project_name}/"
+    default_branch = proj_data.get("default_branch") or "main"
+    pages_url = proj_data.get("pages_url") or f"https://{username.lower()}.gitlab.io/{project_name}/"
     redirect_uris = [pages_url]
-    # Auch localhost für lokale Entwicklung mit aufnehmen
-    redirect_uris.append("http://localhost:8000/")
     redirect_uri_str = "\n".join(redirect_uris)
 
     print(f"\n[3/5] Prüfe/Erstelle GitLab OAuth 2.0 PKCE Application...")
@@ -216,25 +215,27 @@ def main():
     print(f"\n[4/5] Hinterlege Voreinstellungen in PWA Quellcode...")
     update_notifications_js(project_id=str(project_id), client_id=client_id, host=host)
 
-    # 5. Git Remote & Push
+    # 5. Git Remote ohne eingebettetes Token setzen
     print(f"\n[5/5] Git Remote Konfiguration...")
-    remote_url = f"https://oauth2:{token}@{host.replace('https://', '')}/{project_path}.git"
-    
+    remote_url = f"{host}/{project_path}.git"
+
     subprocess.run(["git", "remote", "remove", "gitlab"], cwd=REPO_DIR, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(["git", "remote", "add", "gitlab", remote_url], cwd=REPO_DIR, check=True)
-    print(f"✓ Git Remote 'gitlab' gesetzt auf: {host}/{project_path}.git")
+    print(f"✓ Git Remote 'gitlab' gesetzt auf: {remote_url} (Authentifizierung über Credential Helper / SSH)")
 
     if args.push:
-        print("\n🚀 Führe Git Push nach GitLab aus...")
+        print(f"\n🚀 Führe Git Push nach GitLab ({default_branch}) aus...")
         subprocess.run(["git", "add", "features/notifications.js"], cwd=REPO_DIR, check=True)
-        subprocess.run(["git", "commit", "-m", "chore: auto-configure GitLab OAuth and Project defaults"], cwd=REPO_DIR, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["git", "push", "-u", "gitlab", "main"], cwd=REPO_DIR, check=True)
+        diff_res = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=REPO_DIR)
+        if diff_res.returncode != 0:
+            subprocess.run(["git", "commit", "-m", "chore: auto-configure GitLab OAuth and Project defaults"], cwd=REPO_DIR, check=True)
+        subprocess.run(["git", "push", "-u", "gitlab", default_branch], cwd=REPO_DIR, check=True)
         print("✓ Erfolgreich zu GitLab gepusht!")
     else:
-        print("\n💡 Tipp: Führe 'git push gitlab main' aus (oder starte mit --push), um die Konfiguration live zu schalten.")
+        print(f"\n💡 Tipp: Führe 'git push gitlab {default_branch}' aus (oder starte mit --push), um die Konfiguration live zu schalten.")
 
     print("\n=============================================================================")
-    print("🎉 FERTIG! 100% AUTOMATISIERUNG ABGESCHLOSSEN!")
+    print("🎉 FERTIG! AUTOMATISIERUNG ABGESCHLOSSEN!")
     print("=============================================================================")
     print(f"GitLab Pages URL: {pages_url}")
     print(f"Auf deinem iPhone / iPad / Mac:")

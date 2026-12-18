@@ -4,10 +4,21 @@
  * und verbindet Konnektivität, CoreLocation, UNUserNotificationCenter & externe Links nativ mit Swift.
  */
 
+import { validateHttpsUrl } from './domUtils.js';
+
 export const DEFAULT_APP_STORE_LINKS = {
   privacyPolicyUrl: './privacy.html',
   supportUrl: 'mailto:support@hardcore-coiner.com?subject=Best%20Weather%20Support'
 };
+
+function sanitizeExternalUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  if (/^\.\/privacy\.html(?:#[a-z0-9_-]+)?$/i.test(s)) return s;
+  if (/^mailto:[^\s<>"]+$/i.test(s)) return s;
+  const parsed = validateHttpsUrl(s);
+  return parsed ? parsed.href : null;
+}
 
 export function isNativeIosApp() {
   return Boolean(typeof window !== 'undefined' && window.BestWeatherNative && window.BestWeatherNative.isNativeIosApp);
@@ -27,14 +38,15 @@ export function getNativeConfig() {
 }
 
 export function openExternalUrl(url) {
-  if (!url) return;
+  const safeUrl = sanitizeExternalUrl(url);
+  if (!safeUrl) return;
   try {
     if (isNativeIosApp() && typeof window.BestWeatherNative.openExternalUrl === 'function') {
-      window.BestWeatherNative.openExternalUrl(String(url));
+      window.BestWeatherNative.openExternalUrl(safeUrl);
       return;
     }
   } catch (_) {}
-  window.open(String(url), '_blank', 'noopener,noreferrer');
+  window.open(safeUrl, '_blank', 'noopener,noreferrer');
 }
 
 export function isNativeNetworkOnline() {

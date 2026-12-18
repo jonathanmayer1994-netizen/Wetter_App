@@ -535,12 +535,14 @@ async function fetchWithRetry(url, options = {}, maxRetries = 3) {
       if (res.status >= 500 || res.status === 429) {
         console.warn(`[HTTP Retry ${attempt}/${maxRetries}] Server antwortete mit Status ${res.status}. Warte ${delay}ms...`);
       } else {
-        throw new Error(`Open-Meteo API Fehler: HTTP ${res.status} ${res.statusText}`);
+        const httpErr = new Error(`Open-Meteo API Fehler: HTTP ${res.status} ${res.statusText}`);
+        httpErr.noRetry = true;
+        throw httpErr;
       }
     } catch (err) {
       clearTimeout(timeout);
-      if (attempt >= maxRetries) {
-        throw new Error(`Netzwerkfehler nach ${maxRetries} Versuchen: ${err.message}`);
+      if (err.noRetry || attempt >= maxRetries) {
+        throw err.noRetry ? err : new Error(`Netzwerkfehler nach ${maxRetries} Versuchen: ${err.message}`);
       }
       console.warn(`[HTTP Retry ${attempt}/${maxRetries}] ${err.message}. Warte ${delay}ms...`);
     }
@@ -583,8 +585,9 @@ export function isInMorningBriefingWindow(briefingTimeStr, hour, minute = 0) {
 /**
  * Bewertet Wetterkriterien individuell für EIN Gerät mit seinem isolierten State & Cooldowns
  */
-export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs = Date.now()) {
+export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs = Date.now(), options = {}) {
   const alerts = [];
+  const deferStateCommit = Boolean(options.deferStateCommit);
   const rules = deviceConfig.rules || {};
   const locName = deviceConfig.location?.name || 'Dein Standort';
 
@@ -604,12 +607,16 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   if (rules.briefingAlert) {
     const alreadySentToday = deviceState.lastBriefingDate === timeInfo.dateString;
 
-    if (!alreadySentToday && isInMorningBriefingWindow(rules.briefingTime, currentHour, timeInfo.minute)) {
+    if (!alreadySentToday && isInMorningBriefingWindow(rules.briefingTime, timeInfo.hour, timeInfo.minute)) {
       const dailyReportAlert = buildDailyReport(deviceConfig, weather, timeInfo);
+      const applyBriefing = () => {
+        deviceState.lastBriefingDate = timeInfo.dateString;
+        deviceState.lastBriefingAt = nowMs;
+        deviceState.lastBriefingCount = 1;
+      };
+      if (deferStateCommit) dailyReportAlert._onSent = applyBriefing;
+      else applyBriefing();
       alerts.push(dailyReportAlert);
-      deviceState.lastBriefingDate = timeInfo.dateString;
-      deviceState.lastBriefingAt = nowMs;
-      deviceState.lastBriefingCount = 1;
     }
   }
 
@@ -626,7 +633,8 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
 
     const nextCapes = (hourly.cape || []).slice(currentHour, currentHour + 3);
     const maxCape = Math.max(0, ...nextCapes.map(v => Number(v) || 0));
-    const curFreeze = Number(hourly.freezing_level_height?.[currentHour]) || 2800;
+    const rawFreeze = Number(hourly.freezing_level_height?.[currentHour]);
+    const curFreeze = Number.isFinite(rawFreeze) ? rawFreeze : 2800;
     const nextGust = Math.max(Number(current.wind_gusts_10m) || 0, ...((hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
     const nextRain = Math.max(Number(current.precipitation) || 0, m15MaxRain, ...((hourly.precipitation || []).slice(currentHour, currentHour + 2).map(v => Number(v) || 0)));
     const nextCodes = [current.weather_code, ...m15Codes, ...(hourly.weather_code || []).slice(currentHour, currentHour + 2)];
@@ -645,7 +653,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     const isHailCooldown = (nowMs - (deviceState.lastHailAlertAt || 0)) < hailCooldown;
     const escalated = hailRisk.score >= ((deviceState.lastHailScore || 0) + 20);
     if (hailRisk.score >= hailThreshold && (!timeInfo.isQuietHours || hailRisk.score >= 75) && (!isHailCooldown || escalated)) {
-      alerts.push({
+      const alertObj = {
         type: 'hail',
         isEmergency: hailRisk.score >= 75,
         title: `${hailRisk.emoji} ${hailRisk.label} (${hailRisk.score}/100)`,
@@ -653,9 +661,14 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         tag: `hail-${timeInfo.dateString}-${currentHour}`,
         requireInteraction: hailRisk.score >= 75,
         data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'hail' }
-      });
-      deviceState.lastHailAlertAt = nowMs;
-      deviceState.lastHailScore = hailRisk.score;
+      };
+      const applyHail = () => {
+        deviceState.lastHailAlertAt = nowMs;
+        deviceState.lastHailScore = hailRisk.score;
+      };
+      if (deferStateCommit) alertObj._onSent = applyHail;
+      else applyHail();
+      alerts.push(alertObj);
       hasHailAlert = true;
     }
   }
@@ -671,7 +684,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     const isCooldownActive = (nowMs - (deviceState.lastSevereAlertAt || 0)) < severeCooldown;
 
     if (isSevere && !isCooldownActive) {
-      alerts.push({
+      const alertObj = {
         type: 'severe',
         isEmergency: true,
         title: `⚡ Akute Unwetterwarnung für ${locName}`,
@@ -679,8 +692,11 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         tag: `severe-${timeInfo.dateString}-${currentHour}`,
         requireInteraction: true,
         data: { url: './', tab: 'tab-map', type: 'severe' }
-      });
-      deviceState.lastSevereAlertAt = nowMs;
+      };
+      const applySevere = () => { deviceState.lastSevereAlertAt = nowMs; };
+      if (deferStateCommit) alertObj._onSent = applySevere;
+      else applySevere();
+      alerts.push(alertObj);
       hasSevereAlert = true;
     }
   }
@@ -688,43 +704,56 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
   // 3. REGEL: Sturm- & Böenwarnung (individueller Schwellenwert je Gerät, nachts stumm)
   if (rules.windAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
     const threshold = rules.windThreshold || 60;
-    const nextGusts = (hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 4);
-    const maxGust = Math.round(Math.max(current.wind_gusts_10m || 0, ...nextGusts));
+    const nextGusts = (hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 4).map(Number).filter(Number.isFinite);
+    const curGust = Number.isFinite(Number(current.wind_gusts_10m)) ? Number(current.wind_gusts_10m) : 0;
+    const maxGust = Math.round(Math.max(curGust, ...nextGusts));
 
     const windCooldown = 3 * 60 * 60 * 1000; // 3 Stunden
     const isWindCooldownActive = (nowMs - (deviceState.lastWindAlertAt || 0)) < windCooldown;
     const isSignificantIncrease = maxGust >= ((deviceState.lastWindMax || 0) + 15);
 
     if (maxGust >= threshold && (!isWindCooldownActive || isSignificantIncrease)) {
-      alerts.push({
+      const alertObj = {
         type: 'wind',
         title: `💨 Sturm- & Böenwarnung (${maxGust} km/h)`,
         body: `In ${locName} werden stürmische Böen von bis zu ${maxGust} km/h erwartet (Schwelle: >${threshold} km/h).`,
         tag: `wind-${timeInfo.dateString}-${Math.floor(currentHour / 3)}`,
         data: { url: './', tab: 'tab-map', type: 'wind' }
-      });
-      deviceState.lastWindAlertAt = nowMs;
-      deviceState.lastWindMax = maxGust;
+      };
+      const applyWind = () => {
+        deviceState.lastWindAlertAt = nowMs;
+        deviceState.lastWindMax = maxGust;
+      };
+      if (deferStateCommit) alertObj._onSent = applyWind;
+      else applyWind();
+      alerts.push(alertObj);
     }
   }
 
   // 4. REGEL: Frost- & Glättewarnung (nachts stumm)
   if (rules.frostAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
-    const nextTemps = (hourly.temperature_2m || []).slice(currentHour, currentHour + 6);
-    const minUpcomingTemp = Math.min(current.temperature_2m ?? 99, ...nextTemps);
+    const curTemp = (typeof current.temperature_2m === 'number' && Number.isFinite(current.temperature_2m)) ? current.temperature_2m : null;
+    const nextTemps = (hourly.temperature_2m || [])
+      .slice(currentHour, currentHour + 6)
+      .filter(v => typeof v === 'number' && Number.isFinite(v));
+    const candidates = curTemp !== null ? [curTemp, ...nextTemps] : nextTemps;
+    const minUpcomingTemp = candidates.length > 0 ? Math.min(...candidates) : null;
 
     const frostCooldown = 6 * 60 * 60 * 1000; // 6 Stunden
     const isFrostCooldownActive = (nowMs - (deviceState.lastFrostAlertAt || 0)) < frostCooldown;
 
-    if (minUpcomingTemp <= (rules.frostThreshold || 0) && (current.temperature_2m ?? 99) > 1 && !isFrostCooldownActive) {
-      alerts.push({
+    if (minUpcomingTemp !== null && curTemp !== null && minUpcomingTemp <= (rules.frostThreshold ?? 0) && curTemp > 1 && !isFrostCooldownActive) {
+      const alertObj = {
         type: 'frost',
         title: `❄️ Frost- & Glättewarnung`,
         body: `Temperaturen fallen in Kürze auf ${minUpcomingTemp.toFixed(1)}°C. Glättegefahr auf Straßen und Gehwegen!`,
         tag: `frost-${timeInfo.dateString}-${Math.floor(currentHour / 6)}`,
         data: { url: './', tab: 'tab-overview', type: 'frost' }
-      });
-      deviceState.lastFrostAlertAt = nowMs;
+      };
+      const applyFrost = () => { deviceState.lastFrostAlertAt = nowMs; };
+      if (deferStateCommit) alertObj._onSent = applyFrost;
+      else applyFrost();
+      alerts.push(alertObj);
     }
   }
 
@@ -744,14 +773,17 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     const rainCooldown = 2 * 60 * 60 * 1000;
     const isRainCooldown = (nowMs - (deviceState.lastRainNowcastAt || 0)) < rainCooldown;
     if (rainAnalysis.status === 'incoming' && rainAnalysis.startMin !== null && rainAnalysis.startMin <= 60 && !isRainCooldown) {
-      alerts.push({
+      const alertObj = {
         type: 'nowcast_rain',
         title: `🌧️ Regen-Nowcast für ${locName}`,
         body: `${rainAnalysis.summary} — rechtzeitig Regenschutz mitnehmen.`,
         tag: `nowcast-rain-${timeInfo.dateString}-${currentHour}`,
         data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'nowcast_rain' }
-      });
-      deviceState.lastRainNowcastAt = nowMs;
+      };
+      const applyRain = () => { deviceState.lastRainNowcastAt = nowMs; };
+      if (deferStateCommit) alertObj._onSent = applyRain;
+      else applyRain();
+      alerts.push(alertObj);
     }
   }
 
@@ -768,14 +800,17 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
       const top = pollenAn.selectedItems?.[0] || pollenAn.items?.[0];
       if (top) {
         const pk = pollenAn.peakWindow ? ` (Peak ${pollenAn.peakWindow})` : '';
-        alerts.push({
+        const alertObj = {
           type: 'pollen',
           title: `🌿 Pollen-Hinweis für ${locName}`,
           body: `${top.name}: ${top.label} (${top.value} gr/m³)${pk}${pollenAn.cleanWindow ? ` • Ruhiger ${pollenAn.cleanWindow}` : ''}`,
           tag: `pollen-${timeInfo.dateString}`,
           data: { url: './', tab: 'tab-map', overlay: 'pollen', type: 'pollen' }
-        });
-        deviceState.lastPollenAlertAt = nowMs;
+        };
+        const applyPollen = () => { deviceState.lastPollenAlertAt = nowMs; };
+        if (deferStateCommit) alertObj._onSent = applyPollen;
+        else applyPollen();
+        alerts.push(alertObj);
       }
     }
   }
@@ -795,8 +830,11 @@ async function dispatchPushNotification(subscription, payload, vapidKeys) {
   }
 
   if (!webpush) {
-    console.log(`[DRY-RUN / MOCK PUSH] Sende an Endpoint: ${subscription.endpoint?.slice(0, 45)}...`);
-    return { ok: true, mocked: true };
+    if (process.env.ALLOW_MOCK_PUSH === '1') {
+      console.log(`[DRY-RUN / MOCK PUSH] Sende an Endpoint: ${subscription.endpoint?.slice(0, 45)}...`);
+      return { ok: true, mocked: true };
+    }
+    throw new Error('web-push Paket fehlt — setze ALLOW_MOCK_PUSH=1 für lokalen Dry-Run.');
   }
 
   if (!vapidKeys?.privateKey) {
@@ -984,7 +1022,7 @@ export async function processAllDevices(devices, globalState, deps = {}) {
     }
 
     summary.evaluatedDevices++;
-    const triggeredAlerts = evaluateAlertRules(evalDevice, weatherData, devState, timeInfo, nowMs);
+    const triggeredAlerts = evaluateAlertRules(evalDevice, weatherData, devState, timeInfo, nowMs, { deferStateCommit: true });
 
     if (triggeredAlerts.length === 0) {
       console.log(`✓ [UUID ${idTag}…] ${locName} (${timeInfo.formattedTime}): Kein Alarm ausgelöst.`);
@@ -1009,8 +1047,10 @@ export async function processAllDevices(devices, globalState, deps = {}) {
         console.log(`⏭️ [UUID ${idTag}…] Duplikat für gleichen Endpoint & Tag (${alert.tag || alert.type}) übersprungen.`);
         continue;
       }
+      const { _onSent, ...outboundPayload } = alert;
       try {
-        const res = await pushSender(device.subscription, alert, vapidKeys);
+        const res = await pushSender(device.subscription, outboundPayload, vapidKeys);
+        if (typeof _onSent === 'function') _onSent();
         sentEndpointTags.add(endpointDedupKey);
         devState.consecutiveGoneCount = 0;
         summary.pushesSent++;
@@ -1124,6 +1164,15 @@ async function main() {
   console.log('-----------------------------------------------------------------------------');
   console.log(`📊 Zusammenfassung: ${summary.totalDevices} Gerät(e) | ${summary.weatherFetches} Open-Meteo Abruf(e) | ${summary.alertsTriggered} Alarm(e) | ${summary.pushesSent} Push(es) gesendet | ${summary.skippedQuietHours} Ruhezeit | ${summary.pushesFailed} Fehler`);
   console.log(`🏁 Dispatcher abgeschlossen in ${Date.now() - startTime}ms.`);
+
+  if (!DEFAULT_VAPID_PRIVATE_KEY && process.env.ALLOW_MOCK_PUSH !== '1') {
+    console.error('❌ VAPID_PRIVATE_KEY fehlt (und ALLOW_MOCK_PUSH != 1). Beende mit Exit-Code 1.');
+    process.exit(1);
+  }
+  if (summary.pushesFailed > 0 && summary.pushesSent === 0) {
+    console.error(`❌ Alle ${summary.pushesFailed} Push-Versuche fehlgeschlagen. Beende mit Exit-Code 1.`);
+    process.exit(1);
+  }
 }
 
 // Nur automatisch ausführen, wenn direkt per CLI gestartet (ermöglicht saubere Unit-Tests via import)

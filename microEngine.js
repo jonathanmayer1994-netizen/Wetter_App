@@ -2411,7 +2411,7 @@ export const MicroEngine = {
         windDir: h[`wind_direction_${hpa}hPa`]?.[idx],
         rh: h[`relative_humidity_${hpa}hPa`]?.[idx],
       }))
-      .filter(l => l.z !== undefined && l.temp !== undefined)
+      .filter(l => typeof l.z === 'number' && Number.isFinite(l.z) && typeof l.temp === 'number' && Number.isFinite(l.temp))
       .sort((a, b) => a.z - b.z);
 
     const defaultWindSpeed = (h && h.wind_speed_10m && typeof h.wind_speed_10m[idx] === 'number') ? h.wind_speed_10m[idx] : 10;
@@ -2874,7 +2874,8 @@ export const MicroEngine = {
         wind: h[`wind_speed_${hpa}hPa`]?.[i],
         dir: h[`wind_direction_${hpa}hPa`]?.[i],
         rh: h[`relative_humidity_${hpa}hPa`]?.[i]
-      })).filter(l => l.z !== undefined && l.temp !== undefined);
+      })).filter(l => typeof l.z === 'number' && Number.isFinite(l.z) && typeof l.temp === 'number' && Number.isFinite(l.temp))
+        .sort((a, b) => a.z - b.z);
 
       for (const step of steps) {
         let t = 0;
@@ -5290,6 +5291,19 @@ export const MicroEngine = {
    */
   parseGPXData(xmlString) {
     try {
+      if (typeof xmlString !== 'string' || xmlString.length === 0) {
+        throw new Error("Leere GPX-Datei.");
+      }
+      const MAX_GPX_BYTES = 10 * 1024 * 1024;
+      const MAX_GPX_POINTS = 100000;
+      if (xmlString.length > MAX_GPX_BYTES) {
+        throw new Error("GPX-Datei zu groß (maximal 10 MB).");
+      }
+      const isValidCoord = (lat, lon) =>
+        Number.isFinite(lat) && Number.isFinite(lon) &&
+        lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+      const sanitizeEle = (rawEle) =>
+        (Number.isFinite(rawEle) && rawEle >= -500 && rawEle <= 9000) ? rawEle : 1000;
       const trkpts = [];
 
       // 1. Browser DOMParser versuchen
@@ -5297,32 +5311,61 @@ export const MicroEngine = {
         try {
           const parser = new DOMParser();
           const xml = parser.parseFromString(xmlString, "text/xml");
+          if (xml.querySelector("parsererror")) {
+            throw new Error("Ungültiges GPX-XML.");
+          }
           const nodes = xml.querySelectorAll("trkpt");
           if (nodes && nodes.length > 0) {
-            for (let i = 0; i < nodes.length; i++) {
+            const limit = Math.min(nodes.length, MAX_GPX_POINTS);
+            for (let i = 0; i < limit; i++) {
               const pt = nodes[i];
               const lat = parseFloat(pt.getAttribute("lat"));
               const lon = parseFloat(pt.getAttribute("lon"));
+              if (!isValidCoord(lat, lon)) continue;
               const eleNode = pt.querySelector("ele");
-              const ele = eleNode ? parseFloat(eleNode.textContent) : 1000;
+              const ele = sanitizeEle(eleNode ? parseFloat(eleNode.textContent) : NaN);
               trkpts.push({ lat, lon, ele });
             }
           }
         } catch (domErr) {
-          console.warn("DOMParser failed, trying regex fallback:", domErr);
+          console.warn("DOMParser failed, trying linear fallback:", domErr);
         }
       }
 
-      // 2. Regex-Fallback für Node.js oder stark unformatierte XML-Strings
+      // 2. Linearer (non-backtracking) Fallback für Node.js oder stark unformatierte XML-Strings
       if (trkpts.length === 0) {
-        const trkptRegex = /<trkpt\s+[^>]*lat=["']([^"']+)["'][^>]*lon=["']([^"']+)["'][^>]*>([\s\S]*?)<\/trkpt>/gi;
-        const eleRegex = /<ele>([^<]+)<\/ele>/i;
-        let match;
-        while ((match = trkptRegex.exec(xmlString)) !== null) {
-          const lat = parseFloat(match[1]);
-          const lon = parseFloat(match[2]);
-          const eleMatch = eleRegex.exec(match[3]);
-          const ele = eleMatch ? parseFloat(eleMatch[1]) : 1000;
+        const lowerXml = xmlString.toLowerCase();
+        const latRe = /\blat\s*=\s*["']([^"']+)["']/i;
+        const lonRe = /\blon\s*=\s*["']([^"']+)["']/i;
+        const eleRe = /<ele>\s*([^<]+?)\s*<\/ele>/i;
+        let pos = 0;
+        while (pos < xmlString.length && trkpts.length < MAX_GPX_POINTS) {
+          const start = lowerXml.indexOf('<trkpt', pos);
+          if (start === -1) break;
+          const tagEnd = xmlString.indexOf('>', start);
+          if (tagEnd === -1) break;
+          const openTag = xmlString.slice(start, tagEnd + 1);
+          const selfClosing = openTag.endsWith('/>');
+          let body = '';
+          if (selfClosing) {
+            pos = tagEnd + 1;
+          } else {
+            const closeIdx = lowerXml.indexOf('</trkpt>', tagEnd + 1);
+            if (closeIdx === -1) {
+              pos = tagEnd + 1;
+            } else {
+              body = xmlString.slice(tagEnd + 1, closeIdx);
+              pos = closeIdx + 8;
+            }
+          }
+          const latM = latRe.exec(openTag);
+          const lonM = lonRe.exec(openTag);
+          if (!latM || !lonM) continue;
+          const lat = parseFloat(latM[1]);
+          const lon = parseFloat(lonM[1]);
+          if (!isValidCoord(lat, lon)) continue;
+          const eleM = body ? eleRe.exec(body) : null;
+          const ele = sanitizeEle(eleM ? parseFloat(eleM[1]) : NaN);
           trkpts.push({ lat, lon, ele });
         }
       }
@@ -7629,8 +7672,9 @@ export const MicroEngine = {
       }
 
       // Abfahrts-Windchill
+      const prevPt = idx > 0 ? timedPoints[idx - 1] : null;
       let descentAirSpeed = (category === 'bike' ? bikeSpeed : mtnSpeed);
-      if (category === 'bike' && m.ele < prevPt.ele) descentAirSpeed += 24;
+      if (category === 'bike' && prevPt && Number.isFinite(prevPt.ele) && m.ele < prevPt.ele) descentAirSpeed += 24;
       if (relWindType === 'headwind') descentAirSpeed += relWindKmH;
       let descentWindchillC = pointTemp;
       if (descentAirSpeed >= 12 && pointTemp <= 15) {

@@ -355,6 +355,10 @@ let _refreshTokenPromise = null;
 export async function startGitLabOAuthLogin() {
   readFormValues();
   const host = normalizeValidatedGitLabHost(currentGitLab.host);
+  if (currentOAuth.origin && currentOAuth.origin !== host) {
+    disconnectGitLabOAuth();
+    throw new Error('GitLab Host wurde geändert. Bitte aus Sicherheitsgründen erneut verbinden.');
+  }
   const clientId = (currentGitLab.clientId || DEFAULT_GITLAB_OAUTH.clientId || '').trim();
   const projectId = getEffectiveProjectId();
 
@@ -456,12 +460,17 @@ export async function handleGitLabOAuthCallback() {
   }
 
   const tokenData = await res.json();
+  if (!tokenData || typeof tokenData.access_token !== 'string' || !tokenData.access_token.trim()) {
+    throw new Error('GitLab OAuth Antwort enthielt kein gültiges Access Token.');
+  }
+  const boundOrigin = normalizeValidatedGitLabHost(pkce.host);
   currentOAuth = {
-    accessToken: tokenData.access_token,
-    refreshToken: tokenData.refresh_token || null,
+    accessToken: tokenData.access_token.trim(),
+    refreshToken: (typeof tokenData.refresh_token === 'string' && tokenData.refresh_token.trim()) ? tokenData.refresh_token.trim() : null,
     expiresAt: Date.now() + ((Number(tokenData.expires_in) || 7200) * 1000),
     tokenType: tokenData.token_type || 'Bearer',
     scope: tokenData.scope || 'api',
+    origin: boundOrigin,
     connectedAt: Date.now()
   };
 
@@ -493,6 +502,10 @@ export async function refreshGitLabOAuthToken() {
   }
 
   const host = normalizeValidatedGitLabHost(currentGitLab.host);
+  if (currentOAuth.origin && currentOAuth.origin !== host) {
+    disconnectGitLabOAuth();
+    throw new Error('GitLab Host wurde geändert. Bitte aus Sicherheitsgründen erneut verbinden.');
+  }
   const clientId = (currentGitLab.clientId || DEFAULT_GITLAB_OAUTH.clientId || '').trim();
   if (!clientId) {
     throw new Error('GitLab OAuth Client ID fehlt für Token-Erneuerung.');
@@ -557,6 +570,10 @@ export function disconnectGitLabOAuth() {
  */
 async function gitlabApiFetch(apiPath, options = {}, allowRetry = true) {
   const host = normalizeValidatedGitLabHost(currentGitLab.host);
+  if (currentOAuth.origin && currentOAuth.origin !== host) {
+    disconnectGitLabOAuth();
+    throw new Error('GitLab Host wurde geändert. Bitte aus Sicherheitsgründen erneut verbinden.');
+  }
   const authMode = getGitLabAuthMode();
 
   if (authMode === 'disconnected') {
@@ -566,6 +583,10 @@ async function gitlabApiFetch(apiPath, options = {}, allowRetry = true) {
   const headers = { ...(options.headers || {}) };
 
   if (authMode === 'oauth') {
+    if (currentOAuth.origin && currentOAuth.origin !== host) {
+      disconnectGitLabOAuth();
+      throw new Error('GitLab Host stimmt nicht mit der OAuth-Verbindung überein. Bitte erneut anmelden.');
+    }
     // Proaktiver Auto-Refresh 2 Minuten vor Ablauf
     if (currentOAuth.expiresAt && Date.now() >= (currentOAuth.expiresAt - 120_000) && currentOAuth.refreshToken) {
       await refreshGitLabOAuthToken();
@@ -1218,17 +1239,9 @@ export async function syncToGitLab() {
   }
 
   const result = await upsertGitLabVariable(projectId, varKey, payloadString, {
-    protectedVar: false,
+    protectedVar: true,
     masked: false
   });
-
-  // Falls PAT vorhanden: sichere ihn optional maskiert als PUSH_STATE_API_TOKEN für runner-übergreifende State-Persistenz
-  if (getGitLabAuthMode() === 'pat' && (currentGitLab.token || '').trim().length >= 8) {
-    upsertGitLabVariable(projectId, 'PUSH_STATE_API_TOKEN', currentGitLab.token.trim(), {
-      protectedVar: false,
-      masked: true
-    }).catch(() => {});
-  }
 
   currentGitLab.lastSyncStatus = getGitLabAuthMode() === 'oauth'
     ? 'GitLab OAuth aktiv & synchronisiert'
@@ -2606,12 +2619,15 @@ export function initNotifications() {
     });
   }
 
+  const ALLOWED_OVERLAYS = new Set(['precip', 'rainviewer-radar', 'wind', 'lightning', 'clouds', 'temp', 'pressure', 'pollen']);
   const applyNotificationDeepLink = (tab, overlay, notifId) => {
     if (tab === 'tab-map' && typeof window.switchTab === 'function') {
       window.switchTab('tab-map');
-      if (overlay && (overlay !== 'pollen' || state.pollenEnabled !== false)) {
+      const safeOverlay = overlay && ALLOWED_OVERLAYS.has(String(overlay)) ? String(overlay) : '';
+      if (safeOverlay && (safeOverlay !== 'pollen' || state.pollenEnabled !== false)) {
         setTimeout(() => {
-          const ovBtn = document.querySelector(`.map-overlay-btn[data-overlay="${overlay}"]`);
+          const ovBtn = Array.from(document.querySelectorAll('.map-overlay-btn'))
+            .find((b) => b.dataset.overlay === safeOverlay);
           if (ovBtn && ovBtn.style.display !== 'none') ovBtn.click();
         }, 250);
       }

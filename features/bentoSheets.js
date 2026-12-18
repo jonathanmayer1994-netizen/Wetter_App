@@ -102,7 +102,9 @@ export function openBentoSheet(type) {
 
   const w = state.weatherData;
   const m = state.microData;
-  const hIdx = getClosestHourlyIndex(w?.hourly, w?.utc_offset_seconds);
+  const daily = w ? w.daily : null;
+  const loc = state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
+  const hIdx = getClosestHourlyIndex(w?.hourly, Date.now(), w?.utc_offset_seconds);
   const cur = w ? (w.current || (w.hourly ? {
     temperature_2m: (loc?.isMountain && m?.microWeather?.temperature10m !== undefined) ? m.microWeather.temperature10m : w.hourly.temperature_2m[hIdx],
     relative_humidity_2m: w.hourly.relative_humidity_2m ? w.hourly.relative_humidity_2m[hIdx] : 70,
@@ -113,9 +115,6 @@ export function openBentoSheet(type) {
     pressure_msl: w.hourly.pressure_msl ? w.hourly.pressure_msl[hIdx] : 1013,
     surface_pressure: w.hourly.surface_pressure ? w.hourly.surface_pressure[hIdx] : 1013
   } : {})) : {};
-
-  const daily = w ? w.daily : null;
-  const loc = state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
 
   if (locBadge) {
     const elevVal = Number.isFinite(Number(loc.elevation)) ? Math.round(Number(loc.elevation)) : 674;
@@ -347,7 +346,7 @@ function renderUvSheet(cur, daily, loc, titleEl, subtitleEl, bodyEl) {
     ? aqUv
     : (typeof aqUv?.current === 'number'
       ? aqUv.current
-      : (cur.uv_index ?? state.weatherData?.hourly?.uv_index?.[getClosestHourlyIndex(state.weatherData?.hourly, state.weatherData?.utc_offset_seconds)] ?? 0));
+      : (cur.uv_index ?? state.weatherData?.hourly?.uv_index?.[getClosestHourlyIndex(state.weatherData?.hourly, Date.now(), state.weatherData?.utc_offset_seconds)] ?? 0));
   const uvMeta = getUvRiskMeta(effectiveUv);
   const uv = uvMeta.uv;
   const elev = Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674;
@@ -472,7 +471,7 @@ function renderHumiditySheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
   if (titleEl) titleEl.innerText = '💧 Luftfeuchte & Taupunkt';
   if (subtitleEl) subtitleEl.innerText = 'Kondensationspotenzial, Sättigung und Behaglichkeits-Index';
 
-  const hIdx = getClosestHourlyIndex(hourly, state.weatherData?.utc_offset_seconds);
+  const hIdx = getClosestHourlyIndex(hourly, Date.now(), state.weatherData?.utc_offset_seconds);
   const hum = getHumidityAndDewPoint(cur, hourly, hIdx);
   const dewPointStr = formatTemp(hum.dewPoint, { decimals: 1, unit: state.unit, withUnit: true });
   const tempStr = formatTemp(hum.temp, { decimals: 1, unit: state.unit, withUnit: true });

@@ -2939,7 +2939,7 @@ export function renderAirQualityAndUV() {
       uvBoost.style.display = 'inline-block';
     }
   }
-  if (uvProt) uvProt.innerHTML = `Eigenschutzzeit ungeschützt: <strong>${aq.uv.protectionMinutes}</strong>`;
+  if (uvProt) uvProt.innerHTML = `Eigenschutzzeit ungeschützt: <strong>${escapeHtml(aq.uv.protectionMinutes)}</strong>`;
 
   const pm25 = document.getElementById('aq-pm25-val');
   const pm10 = document.getElementById('aq-pm10-val');
@@ -2963,12 +2963,17 @@ export function renderAirQualityAndUV() {
       const displayItems = (onlyPersonal && Array.isArray(pol.selectedItems))
         ? pol.selectedItems
         : (pol.items || []);
+      const safeCssColor = (val, fallback = '#38bdf8') => {
+        const s = String(val || '').trim();
+        return /^#[0-9a-f]{3,8}$/i.test(s) ? s : fallback;
+      };
       const pillsHtml = displayItems.length > 0
         ? displayItems.slice(0, 5).map(p => {
             const trendArrow = p.trend === 'up' ? ' ↗' : (p.trend === 'down' ? ' ↘' : '');
             const star = p.isSelected ? '★ ' : '';
             const cls = p.isSelected ? 'aq-pollen-pill is-personal' : 'aq-pollen-pill';
-            return `<span class="${cls}" style="border-color:${p.color}66; color:${p.color};">${star}${escapeHtml(p.name)}: ${p.label} (${p.value})${trendArrow}</span>`;
+            const col = safeCssColor(p.color, '#38bdf8');
+            return `<span class="${cls}" style="border-color:${col}66; color:${col};">${star}${escapeHtml(p.name)}: ${escapeHtml(p.label)} (${escapeHtml(p.value)})${trendArrow}</span>`;
           }).join('')
         : `<span class="aq-pollen-pill aq-pollen-clear">${onlyPersonal ? 'Keine Belastung (deine Allergene)' : 'Keine Belastung (Profil)'}</span>`;
 
@@ -2984,7 +2989,7 @@ export function renderAirQualityAndUV() {
 
       const daysHtml = (Array.isArray(pol.daily4) && pol.daily4.length > 0)
         ? `<div class="aq-pollen-days">${pol.daily4.map(d =>
-            `<span class="aq-pollen-day-chip"><strong style="color:${d.color};">●</strong> ${escapeHtml(d.dayShort)}: ${escapeHtml(d.label)}${d.topName && d.maxLevel >= 1 ? ` (${escapeHtml(d.topName)})` : ''}</span>`
+            `<span class="aq-pollen-day-chip"><strong style="color:${safeCssColor(d.color, '#38bdf8')};">●</strong> ${escapeHtml(d.dayShort)}: ${escapeHtml(d.label)}${d.topName && d.maxLevel >= 1 ? ` (${escapeHtml(d.topName)})` : ''}</span>`
           ).join('')}</div>`
         : '';
 
@@ -3465,7 +3470,14 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
   }
 
   if (hoursWindDir.length) {
-    const avgDir = Math.round(hoursWindDir.reduce((a, b) => a + b, 0) / hoursWindDir.length);
+    let sinSum = 0;
+    let cosSum = 0;
+    for (const deg of hoursWindDir) {
+      const rad = (Number(deg) * Math.PI) / 180;
+      sinSum += Math.sin(rad);
+      cosSum += Math.cos(rad);
+    }
+    const avgDir = Math.round(((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360);
     const compass = getCompassDirectionName(avgDir);
     document.getElementById('modal-wind-direction').innerText = `${avgDir}° (${compass.code})`;
     document.getElementById('modal-wind-compass').innerText = compass.desc;

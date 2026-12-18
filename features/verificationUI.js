@@ -432,7 +432,7 @@ export function renderVerificationSVG(history) {
     const diffStr = fcTemp !== null ? (p.pt.actual.temp - fcTemp).toFixed(1) : '0';
 
     interactionDots += `
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#30d158" stroke="#ffffff" stroke-width="1.5" class="vfy-interactive-dot" data-time="${p.pt.hourLabel}" data-actual="${p.pt.actual.temp}" data-forecast="${fcTemp}" data-diff="${diffStr}" />
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#30d158" stroke="#ffffff" stroke-width="1.5" class="vfy-interactive-dot" data-time="${escapeHtml(p.pt.hourLabel)}" data-actual="${p.pt.actual.temp}" data-forecast="${fcTemp}" data-diff="${diffStr}" />
     `;
   });
 
@@ -448,9 +448,9 @@ export function renderVerificationSVG(history) {
     <text x="${padL - 8}" y="${padT + plotH}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="end" font-family="monospace">${formatTemp(minT, { unit: state.unit, withUnit: false })}</text>
 
     <!-- X-Achse Zeitpunkte -->
-    <text x="${padL}" y="${H - 10}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="start">${history[0].hourLabel} (-24h)</text>
+    <text x="${padL}" y="${H - 10}" fill="rgba(255,255,255,0.5)" font-size="10" text-anchor="start">${escapeHtml(history[0].hourLabel)} (-24h)</text>
     <text x="${padL + plotW / 2}" y="${H - 10}" fill="rgba(255,255,255,0.4)" font-size="9" text-anchor="middle">-12h</text>
-    <text x="${W - padR}" y="${H - 10}" fill="#30d158" font-size="10" font-weight="700" text-anchor="end">Jetzt (${history[history.length - 1].hourLabel})</text>
+    <text x="${W - padR}" y="${H - 10}" fill="#30d158" font-size="10" font-weight="700" text-anchor="end">Jetzt (${escapeHtml(history[history.length - 1].hourLabel)})</text>
 
     <!-- Kurve 1: Prognose (Gestrichelt, Cyan/Blau) -->
     ${forecastPoints.length > 1 ? `
@@ -478,6 +478,7 @@ function setupChartHoverTooltip(svg) {
   svg.addEventListener('pointermove', (e) => {
     const dot = e.target.closest('.vfy-interactive-dot');
     if (dot) {
+      const time = dot.dataset.time || '--:--';
       const actualNum = parseFloat(dot.dataset.actual);
       const fcNum = dot.dataset.forecast !== 'null' ? parseFloat(dot.dataset.forecast) : null;
       const diffNum = parseFloat(dot.dataset.diff);
