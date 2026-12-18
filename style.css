@@ -17647,18 +17647,6 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
   }
 
-  /* Subtle bottom glow indicator pill */
-  .mbn-btn.active::after {
-    content: '';
-    position: absolute;
-    bottom: 3px;
-    width: 14px;
-    height: 2.5px;
-    border-radius: 2px;
-    background: var(--ios-cyan);
-    box-shadow: 0 0 6px var(--ios-cyan);
-  }
-
   .spotlight-trigger-pill {
     min-width: 0;
     flex: 1;
