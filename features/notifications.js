@@ -20,8 +20,11 @@ import {
   requestNativePushPermission,
   sendNativeLocalNotification,
   scheduleNativeDailyBriefing,
-  cancelNativeLocalNotifications
+  cancelNativeLocalNotifications,
+  consumePendingNotificationTab
 } from '../core/nativeBridge.js';
+
+let _nativePushPermState = 'default';
 import { dispatcher, ACTIONS } from '../core/dispatcher.js';
 import { recommendStormBoostCron } from '../core/nowcastEngine.js';
 import { haversineDistanceKm, refreshGpsForPushSilently } from './search.js';
@@ -599,7 +602,7 @@ export function checkPushSupport() {
       hasNotification: true,
       isIOS: true,
       isStandalone: true,
-      permission: currentConfig.enabled ? 'granted' : 'default'
+      permission: _nativePushPermState === 'denied' ? 'denied' : (currentConfig.enabled ? 'granted' : _nativePushPermState)
     };
   }
   const hasSW = 'serviceWorker' in navigator;
@@ -662,11 +665,12 @@ export function saveNotificationState() {
 export async function enablePushNotifications() {
   if (isNativeIosApp()) {
     const granted = await requestNativePushPermission();
+    _nativePushPermState = granted ? 'granted' : 'denied';
     if (granted === false) {
       currentConfig.enabled = false;
       saveNotificationState();
       updateUIElements();
-      throw new Error('Berechtigung für Benachrichtigungen wurde abgelehnt.');
+      throw new Error('Berechtigung für Mitteilungen wurde abgelehnt. Bitte in den iOS-Einstellungen unter „Best Weather → Mitteilungen“ erlauben.');
     }
     currentConfig.enabled = true;
     saveNotificationState();
@@ -856,6 +860,9 @@ async function evaluateNativeLocalAlerts(weatherData) {
   const temps = Array.isArray(weatherData.hourly.temperature_2m) ? weatherData.hourly.temperature_2m : [];
   const gusts = Array.isArray(weatherData.hourly.wind_gusts_10m) ? weatherData.hourly.wind_gusts_10m : [];
   const codes = Array.isArray(weatherData.hourly.weather_code) ? weatherData.hourly.weather_code : [];
+  const precips = Array.isArray(weatherData.hourly.precipitation) ? weatherData.hourly.precipitation : [];
+  const capes = Array.isArray(weatherData.hourly.cape) ? weatherData.hourly.cape : [];
+  const curPrecip = Number(weatherData.current?.precipitation ?? 0);
   const nowMs = Date.now();
   const effLoc = getEffectivePushLocation();
   const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
@@ -867,16 +874,29 @@ async function evaluateNativeLocalAlerts(weatherData) {
 
   let minTemp = Infinity;
   let maxGust = 0;
+  let maxCape = 0;
   let hasThunder = false;
+  let hasHailCode = false;
+  let nextRainMm = 0;
+  let nextRainOffsetH = null;
+
   for (let i = 0; i < times.length; i++) {
     const tMs = new Date(times[i]).getTime();
     if (!Number.isFinite(tMs) || tMs < nowMs || tMs > nowMs + 12 * 3600 * 1000) continue;
     const t = Number(temps[i]);
     const g = Number(gusts[i]);
     const c = Number(codes[i]);
+    const p = Number(precips[i]);
+    const cape = Number(capes[i]);
     if (Number.isFinite(t) && t < minTemp) minTemp = t;
     if (Number.isFinite(g) && g > maxGust) maxGust = g;
+    if (Number.isFinite(cape) && cape > maxCape) maxCape = cape;
     if (Number.isFinite(c) && c >= 95) hasThunder = true;
+    if (Number.isFinite(c) && (c === 96 || c === 99)) hasHailCode = true;
+    if (tMs <= nowMs + 2 * 3600 * 1000 && Number.isFinite(p) && p >= 0.4 && nextRainOffsetH === null) {
+      nextRainMm = p;
+      nextRainOffsetH = Math.max(1, Math.round((tMs - nowMs) / 3600000));
+    }
   }
 
   const candidates = [];
@@ -887,6 +907,19 @@ async function evaluateNativeLocalAlerts(weatherData) {
       tag: 'best-weather-severe',
       title: `⚡ Unwetterwarnung — ${locName}`,
       body: 'In den nächsten 12 Stunden besteht akute Gewitter- oder Unwettergefahr.'
+    });
+  }
+  const hailThreshold = Number(currentConfig.hailThreshold) || 50;
+  const hailLikely = hasHailCode || (hailThreshold <= 50 ? (hasThunder || maxCape >= 700) : maxCape >= 1200);
+  if (currentConfig.hailAlert && hailLikely && canFire(`hail:${locName}`)) {
+    candidates.push({
+      key: `hail:${locName}`,
+      type: 'hail',
+      tag: 'best-weather-hail',
+      title: `🧊 Hagel- & Gewitterwarnung — ${locName}`,
+      body: maxCape >= 700
+        ? `Hohe Gewitterenergie (CAPE ${Math.round(maxCape)} J/kg) — mögliche Starkregen- oder Hagelschauer.`
+        : 'Starkes Gewitter- und Hagelrisiko in den nächsten Stunden.'
     });
   }
   const windLimit = Number(currentConfig.windThreshold) || 60;
@@ -906,6 +939,15 @@ async function evaluateNativeLocalAlerts(weatherData) {
       tag: 'best-weather-frost',
       title: `❄️ Frost- & Glättewarnung — ${locName}`,
       body: `Temperaturen sinken in den nächsten Stunden auf ${minTemp.toFixed(1)}°C.`
+    });
+  }
+  if (currentConfig.nowcastRainAlert && curPrecip < 0.2 && nextRainOffsetH !== null && canFire(`rain:${locName}`)) {
+    candidates.push({
+      key: `rain:${locName}`,
+      type: 'nowcast',
+      tag: 'best-weather-nowcast-rain',
+      title: `🌧️ Regen kündigt sich an — ${locName}`,
+      body: `Niederschlag (~${nextRainMm.toFixed(1)} mm/h) setzt voraussichtlich in ca. ${nextRainOffsetH} Std. ein.`
     });
   }
 
@@ -1513,6 +1555,14 @@ function updateUIElements() {
   if (scheduleNavPill) {
     scheduleNavPill.style.display = isNative ? 'none' : '';
   }
+  const stormBoostItem = document.getElementById('notif-rule-item-storm-boost');
+  if (stormBoostItem) {
+    stormBoostItem.style.display = isNative ? 'none' : '';
+  }
+  const masterSubEl = document.querySelector('.notif-master-sub');
+  if (masterSubEl && isNative) {
+    masterSubEl.innerText = 'Täglicher Morgenbericht zur gewählten Uhrzeit sowie Akut-Warnungen bei App-Aktualisierung';
+  }
   const testPushBtn = document.getElementById('notif-test-btn');
   if (testPushBtn) {
     testPushBtn.style.display = isNative ? 'none' : '';
@@ -1524,7 +1574,12 @@ function updateUIElements() {
 
   if (supportHint) {
     if (isNativeIosApp()) {
-      supportHint.style.display = 'none';
+      if (_nativePushPermState === 'denied') {
+        supportHint.style.display = 'block';
+        supportHint.innerHTML = '⚠️ <strong>Mitteilungen deaktiviert:</strong> Bitte erlaube Benachrichtigungen in den iOS-Einstellungen (<em>Einstellungen → Best Weather → Mitteilungen</em>).';
+      } else {
+        supportHint.style.display = 'none';
+      }
     } else if (support.isIOS && !support.isStandalone) {
       supportHint.style.display = 'block';
       supportHint.innerHTML = '📱 <strong>iOS Hinweis:</strong> Füge die App über das Teilen-Symbol <span style="font-size:1.1em">⎋</span> zu deinem <strong>Home-Bildschirm</strong> hinzu, um native Push-Mitteilungen auf dem Sperrbildschirm zu empfangen.';
@@ -1933,15 +1988,7 @@ export async function renderNotificationFeed(highlightId = null) {
       if (id) {
         await markNotificationAsRead(id);
         card.classList.remove('is-unread');
-        const unreadsLeft = await updateHeaderUnreadBadge();
-        if (tabCounter) {
-          if (unreadsLeft > 0) {
-            tabCounter.innerText = String(unreadsLeft);
-            tabCounter.style.display = 'inline-block';
-          } else {
-            tabCounter.style.display = 'none';
-          }
-        }
+        await updateHeaderUnreadBadge();
       }
     });
   });
@@ -2053,14 +2100,22 @@ export function initNotifications() {
 
   if (isNativeIosApp()) {
     getNativePushPermissionState().then((perm) => {
+      _nativePushPermState = perm || 'default';
       if (perm === 'denied' && currentConfig.enabled) {
         currentConfig.enabled = false;
         saveNotificationState();
-        updateUIElements();
       } else if (perm === 'granted' && currentConfig.enabled) {
         syncNativeLocalNotifications().catch(() => {});
       }
+      updateUIElements();
     }).catch(() => {});
+    const pendingTab = consumePendingNotificationTab();
+    if (pendingTab) {
+      if (window.switchTab && document.getElementById(pendingTab)) {
+        window.switchTab(pendingTab);
+      }
+      openNotificationModal('feed');
+    }
     dispatcher.on(ACTIONS.WEATHER_UPDATED, (payload) => {
       if (payload?.weatherData) {
         evaluateNativeLocalAlerts(payload.weatherData).catch(() => {});

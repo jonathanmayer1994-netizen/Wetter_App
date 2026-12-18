@@ -13,7 +13,7 @@ import { AlpineStorage } from '../storage.js';
 import { isNativeIosApp, isNativeNetworkOnline } from './nativeBridge.js';
 
 const TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
-const MAX_STATIC_TILES = 320;
+const MAX_STATIC_TILES = 480;
 const OFFLINE_DATA_CACHES = [
   'best-weather-static-tiles-v1',
   'best-weather-terrarium-tiles-v1',
@@ -31,10 +31,22 @@ function latLonToTileXY(lat, lon, z) {
   return { x, y, n };
 }
 
-function buildBasemapTileUrls(locs, zooms = [11, 12], baseKey = null) {
-  const resolvedKey = BASE_LAYERS[baseKey || state.map?.activeBase] ? (baseKey || state.map?.activeBase) : 'osm-dark';
-  const layerConf = BASE_LAYERS[resolvedKey] || BASE_LAYERS['osm-dark'];
-  const tplUrl = layerConf?.url || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+function buildBasemapTileUrls(locs, zooms = [11, 12], baseKey = null, includeOverlays = true) {
+  const requestedKey = BASE_LAYERS[baseKey || state.map?.activeBase] ? (baseKey || state.map?.activeBase) : 'osm-dark';
+  const rawConf = BASE_LAYERS[requestedKey] || BASE_LAYERS['osm-dark'];
+  // OSM Tile Usage Policy verbietet Bulk-Pre-Downloading von tile.openstreetmap.org / opentopomap.org:
+  // Für Offline-Pakete immer auf Esri/nicht-OSM-Bulk-Layer ('osm-dark' / fallbackUrl) ausweichen.
+  const isOsmBulkBlocked = /openstreetmap\.org|opentopomap\.org/i.test(rawConf?.url || '');
+  const layerConf = isOsmBulkBlocked ? (BASE_LAYERS['osm-dark'] || rawConf) : rawConf;
+
+  const templates = [layerConf?.url || 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'];
+  if (includeOverlays && layerConf?.labelsUrl) {
+    templates.push(layerConf.labelsUrl);
+  }
+  if (includeOverlays && layerConf?.hillshadeUrl && !templates.includes(layerConf.hillshadeUrl)) {
+    templates.push(layerConf.hillshadeUrl);
+  }
+
   const urls = new Set();
   for (const loc of locs) {
     const lat = Number(loc?.lat ?? loc?.latitude);
@@ -48,13 +60,15 @@ function buildBasemapTileUrls(locs, zooms = [11, 12], baseKey = null) {
           const x = ((center.x + dx) % n + n) % n;
           const y = center.y + dy;
           if (y >= 0 && y < n) {
-            const tileUrl = tplUrl
-              .replace('{s}', 'a')
-              .replace('{r}', '')
-              .replace('{z}', String(z))
-              .replace('{x}', String(x))
-              .replace('{y}', String(y));
-            urls.add(tileUrl);
+            for (const tplUrl of templates) {
+              const tileUrl = tplUrl
+                .replace('{s}', 'a')
+                .replace('{r}', '')
+                .replace('{z}', String(z))
+                .replace('{x}', String(x))
+                .replace('{y}', String(y));
+              urls.add(tileUrl);
+            }
           }
         }
       }

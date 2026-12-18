@@ -135,19 +135,25 @@ export async function cancelNativeLocalNotifications() {
   return await window.BestWeatherNative.cancelLocalNotifications();
 }
 
+export function consumePendingNotificationTab() {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.consumePendingNotificationTab !== 'function') {
+    return null;
+  }
+  try {
+    return window.BestWeatherNative.consumePendingNotificationTab() || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function initNativeLegalLinks() {
   if (typeof document === 'undefined') return;
   const cfg = getNativeConfig();
   const privLink = document.getElementById('legal-privacy-link');
   const supLink = document.getElementById('legal-support-link');
   if (privLink) {
-    privLink.href = cfg.privacyPolicyUrl;
-    privLink.addEventListener('click', (e) => {
-      if (isNativeIosApp() && /^https:\/\//i.test(cfg.privacyPolicyUrl)) {
-        e.preventDefault();
-        openExternalUrl(cfg.privacyPolicyUrl);
-      }
-    });
+    // In der App immer lokal gebündelte privacy.html nutzen (konsistent mit Nutzungshinweisen/Impressum & offline lesbar)
+    privLink.href = './privacy.html';
   }
   if (supLink) {
     supLink.href = cfg.supportUrl;

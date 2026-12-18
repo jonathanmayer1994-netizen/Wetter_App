@@ -292,6 +292,7 @@ export async function checkForAppUpdate({ reason = 'auto' } = {}) {
 }
 
 export function initAppUpdater() {
+  if (isNativeIosApp()) return;
   if (updaterInitialized) return;
   updaterInitialized = true;
 

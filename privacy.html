@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Datenschutz, Nutzungshinweise &amp; Impressum — Best Weather</title>
-  <meta name="description" content="Datenschutzerklärung gemäß DSGVO, Nutzungshinweise, Alpin-Haftungsausschluss und Impressum für Best Weather.">
+  <meta name="description" content="Datenschutzerklärung gemäß DSGVO & TDDDG, Nutzungshinweise, Alpin-Haftungsausschluss und Impressum für Best Weather.">
   <style>
     :root {
       --bg: #0b1329;
@@ -18,11 +18,46 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: calc(env(safe-area-inset-top, 16px) + 20px) 16px calc(env(safe-area-inset-bottom, 20px) + 32px);
+      padding: calc(env(safe-area-inset-top, 16px) + 12px) 16px calc(env(safe-area-inset-bottom, 20px) + 32px);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
       background: linear-gradient(180deg, #10253a 0%, #0b1329 100%);
       color: var(--text);
       line-height: 1.65;
+    }
+    .sticky-top-bar {
+      position: sticky;
+      top: calc(env(safe-area-inset-top, 8px) + 4px);
+      z-index: 20;
+      max-width: 820px;
+      margin: 0 auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: rgba(11, 19, 41, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+    }
+    .top-back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    .top-title {
+      font-size: 0.82rem;
+      color: #94a3b8;
+      font-weight: 600;
     }
     main {
       max-width: 820px;
@@ -34,7 +69,7 @@
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
     }
     h1 { font-size: 1.55rem; margin: 0 0 8px; }
-    h2 { font-size: 1.15rem; margin: 28px 0 10px; color: var(--accent); scroll-margin-top: 20px; }
+    h2 { font-size: 1.15rem; margin: 28px 0 10px; color: var(--accent); scroll-margin-top: 72px; }
     h3 { font-size: 1rem; margin: 18px 0 6px; color: #e2e8f0; }
     p, li { color: var(--muted); font-size: 0.95rem; }
     ul { padding-left: 20px; }
@@ -82,6 +117,10 @@
   </style>
 </head>
 <body>
+  <header class="sticky-top-bar">
+    <a class="top-back-btn" href="./index.html">&larr; Zurück zur App</a>
+    <span class="top-title">Best Weather · Rechtliches</span>
+  </header>
   <main>
     <h1>Datenschutz, Nutzungshinweise &amp; Impressum</h1>
     <div class="meta">Stand: Dezember 2026 &middot; App: Best Weather (iOS &amp; Web-App)</div>
@@ -92,7 +131,7 @@
       <a href="#impressum">3. Impressum &amp; Kontakt</a>
     </nav>
 
-    <h2 id="datenschutz">1. Datenschutzerklärung (DSGVO)</h2>
+    <h2 id="datenschutz">1. Datenschutzerklärung (DSGVO &amp; TDDDG)</h2>
 
     <h3>1.1 Verantwortlicher</h3>
     <p>
@@ -121,21 +160,26 @@
       Zur Darstellung aktueller Vorhersagen, Karten, Lawinenlageberichte und Webcams stellt die App HTTPS-Anfragen direkt von Ihrem Endgerät an spezialisierte Datenanbieter. Dabei werden technisch bedingt Ihre IP-Adresse sowie bei Abfragen für einen Ort die jeweiligen Ziel-Koordinaten bzw. Suchbegriffe an den jeweiligen Anbieter übermittelt (Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO):
     </p>
     <ul>
-      <li><strong>Wetter-, Luftqualitäts- &amp; Höhendaten:</strong> Open-Meteo (<code>api.open-meteo.com</code>, <code>air-quality-api.open-meteo.com</code>, Lizenz CC&nbsp;BY&nbsp;4.0), BrightSky / Deutscher Wetterdienst (<code>api.brightsky.dev</code>), GeoSphere Austria (<code>dataset.api.hub.geosphere.at</code>), Bundesamt für Landestopografie / MeteoSchweiz (<code>data.geo.admin.ch</code>), RainViewer (<code>api.rainviewer.com</code>, <code>tilecache.rainviewer.com</code>), AWS Terrain Tiles / Mapzen Terrarium (<code>elevation-tiles-prod.s3.amazonaws.com</code>), sowie im Web-Fallback ggf. MET Norway (<code>api.met.no</code>).</li>
+      <li><strong>Wetter-, Luftqualitäts- &amp; Höhendaten:</strong> Open-Meteo (<code>api.open-meteo.com</code>, <code>air-quality-api.open-meteo.com</code>, Lizenz CC&nbsp;BY&nbsp;4.0), BrightSky / Deutscher Wetterdienst (<code>api.brightsky.dev</code>), GeoSphere Austria (<code>dataset.api.hub.geosphere.at</code>), Bundesamt für Landestopografie / MeteoSchweiz (<code>data.geo.admin.ch</code>), RainViewer (<code>api.rainviewer.com</code>, <code>tilecache.rainviewer.com</code>), AWS Terrain Tiles / Mapzen Terrarium (<code>elevation-tiles-prod.s3.amazonaws.com</code>), sowie in der Web-Version ggf. MET Norway (<code>api.met.no</code>).</li>
       <li><strong>Ortssuche &amp; Reverse Geocoding:</strong> Open-Meteo Geocoding (<code>geocoding-api.open-meteo.com</code>) sowie BigDataCloud (<code>api.bigdatacloud.net</code> / <code>api-bdc.io</code>) zur Ermittlung des Ortsnamens bei GPS-Abfragen.</li>
       <li><strong>Kartenmaterial (Open-Source- &amp; Rasterkarten):</strong> OpenStreetMap (<code>tile.openstreetmap.org</code>, <code>tile.openstreetmap.fr</code> – © OpenStreetMap-Mitwirkende, ODbL), OpenTopoMap (<code>tile.opentopomap.org</code> – CC-BY-SA&nbsp;3.0) sowie Esri ArcGIS Online (<code>server.arcgisonline.com</code>).</li>
       <li><strong>Lawinen- &amp; Alpin-Lageberichte:</strong> Lawinenwarndienst Bayern (<code>lawinenwarndienst-bayern.de</code>), EUREGIO/Albina (<code>static.avalanche.report</code>, <code>avalanche.report</code>, <code>static.lawinen-warnung.eu</code>), WSL-Institut für Schnee- und Lawinenforschung SLF (<code>aws.slf.ch</code>) sowie in der Web-Version AINEVA (<code>bollettini.aineva.it</code>).</li>
       <li><strong>Berg-Webcams (bei Öffnen der Bergklima-/Webcam-Ansicht):</strong> Foto-Webcam.eu (<code>foto-webcam.eu</code>), Feratel (<code>wtvpict.feratel.com</code>, <code>webtv.feratel.com</code>), Zermatt Tourismus (<code>zermatt.net</code>, <code>zermatt.ch</code>) und Bergfex (<code>bergfex.ch</code>).</li>
     </ul>
 
-    <h3>1.5 Lokale Speicherung auf dem Endgerät (Offline-Modus &amp; Einstellungen)</h3>
+    <h3>1.4a Datenübermittlung in Drittländer (Art. 44 ff. DSGVO)</h3>
     <p>
-      Ihre Einstellungen (z. B. bevorzugter Ort, Favoriten, konfigurierte Offline-Haltedauer von 24h/48h, Benachrichtigungspräferenzen) sowie geladene Wetter- und Kartendaten für den Offline-Modus werden ausschließlich lokal auf Ihrem Gerät gespeichert (<code>localStorage</code>, <code>IndexedDB</code> bzw. lokaler Cache). Sie können diesen Cache jederzeit in den App-Einstellungen unter „Offline Modus“ oder durch Deinstallation der App vollständig löschen.
+      Einzelne eingebundene Infrastruktur- und Kartendienste (z.&nbsp;B. Esri ArcGIS Online, AWS Terrain Tiles sowie die optionale Online-Dokumentation über GitHub Pages) betreiben Server oder CDN-Knoten in den USA bzw. außerhalb des Europäischen Wirtschaftsraums (EWR). Soweit dabei technisch bedingt Ihre IP-Adresse bzw. angefragte Kartenkachel-Koordinaten in die USA übermittelt werden, stützt sich dies auf entsprechende Zertifizierungen nach dem EU-US Data Privacy Framework (DPF), Standardvertragsklauseln der EU-Kommission sowie für den konkret von Ihnen ausgelösten Karten-/Höhendatenabruf auf Art. 49 Abs. 1 lit. b DSGVO.
+    </p>
+
+    <h3>1.5 Lokale Speicherung auf dem Endgerät (§ 25 Abs. 2 Nr. 2 TDDDG)</h3>
+    <p>
+      Ihre Einstellungen (z. B. bevorzugter Ort, Favoriten, konfigurierte Offline-Haltedauer von 24h/48h/7d, Mitteilungspräferenzen) sowie geladene Wetter- und Kartendaten für den Offline-Modus werden ausschließlich lokal auf Ihrem Endgerät gespeichert (<code>localStorage</code> und <code>IndexedDB</code>). Das Speichern und Auslesen erfolgt ausschließlich, um die von Ihnen ausdrücklich gewünschte App-Funktionalität und Offline-Nutzung bereitzustellen, und ist gemäß <strong>§ 25 Abs. 2 Nr. 2 TDDDG</strong> unbedingt erforderlich. Tracking- oder Werbe-Cookies werden nicht eingesetzt. Sie können diesen lokalen Speicher jederzeit in den App-Einstellungen unter „Offline Modus“ oder durch Deinstallation der App vollständig löschen.
     </p>
 
     <h3>1.6 Benachrichtigungen (iOS-Mitteilungen &amp; Web-Push)</h3>
     <p>
-      Wenn Sie Benachrichtigungen aktivieren, erhalten Sie Hinweise zu Wetter-, Frost-, Wind- oder Unwetterwarnungen sowie ggf. den konfigurierten täglichen Morgenbericht. In der nativen iOS-App werden diese lokal über das Apple-Mitteilungssystem (<code>UNUserNotificationCenter</code>) verarbeitet und angezeigt; es findet keine Weitergabe Ihrer Standortdaten an Push-Werbenetzwerke statt. In der separaten Web-PWA-Version im Browser kann optional eine selbst eingerichtete Web-Push-Anbindung (z.&nbsp;B. über <code>gitlab.com</code>) genutzt werden. Sie können Benachrichtigungen jederzeit in den iOS-Systemeinstellungen oder direkt in den App-Einstellungen deaktivieren.
+      Wenn Sie Benachrichtigungen aktivieren, erhalten Sie Hinweise zu Wetter-, Frost-, Wind-, Regen-, Hagel- oder Unwetterwarnungen sowie ggf. den konfigurierten täglichen Morgenbericht. In der nativen iOS-App werden diese lokal über das Apple-Mitteilungssystem (<code>UNUserNotificationCenter</code>) verarbeitet und angezeigt; es findet keine Weitergabe Ihrer Standortdaten an Push-Werbenetzwerke statt. In der separaten Web-PWA-Version im Browser kann optional eine selbst eingerichtete Web-Push-Anbindung (z.&nbsp;B. über <code>gitlab.com</code>) genutzt werden. Sie können Benachrichtigungen jederzeit in den iOS-Systemeinstellungen oder direkt in den App-Einstellungen deaktivieren.
     </p>
 
     <h3>1.7 GPX-Import &amp; Sport-/Tourenplanung</h3>
@@ -158,7 +202,7 @@
 
     <h2 id="nutzungshinweise">2. Nutzungshinweise &amp; Alpin-Haftungsausschluss</h2>
     <p>
-      <strong>Best Weather</strong> ist ein kostenloses Informationsangebot ohne In-App-Käufe und ohne kommerzielle Abonnements. Die Nutzung erfolgt eigenverantwortlich.
+      <strong>Best Weather</strong> ist ein kostenloses, nicht-kommerzielles Informationsangebot ohne In-App-Käufe und ohne Abonnements. Die Nutzung erfolgt eigenverantwortlich.
     </p>
 
     <div class="notice-box">
@@ -168,7 +212,7 @@
 
     <ul>
       <li><strong>Keine Sicherheits- oder Lebensrettungsgarantie:</strong> Die App ersetzt unter keinen Umständen eine professionelle Tourenplanung, die eigene Beurteilung der Verhältnisse vor Ort sowie die Prüfung der offiziellen amtlichen Warnmeldungen (z. B. Deutscher Wetterdienst, GeoSphere Austria, MeteoSchweiz bzw. die jeweiligen amtlichen Lawinenwarndienste).</li>
-      <li><strong>Haftungsausschluss:</strong> Für Schäden, die aus der Nutzung oder Nichtnutzung der dargestellten Prognosen, Warnungen oder Tourenberechnungen entstehen, wird – außer bei Vorsatz, grober Fahrlässigkeit sowie bei Schäden an Leben, Körper oder Gesundheit – keine Haftung übernommen.</li>
+      <li><strong>Haftungsregelung:</strong> Ansprüche auf Schadensersatz aus der unentgeltlichen Nutzung der App richten sich nach den gesetzlichen Bestimmungen (einschließlich §§ 521, 599 BGB). Unbeschränkt gehaftet wird bei Vorsatz, grober Fahrlässigkeit, bei schuldhafter Verletzung von Leben, Körper oder Gesundheit sowie nach den Vorschriften des Produkthaftungsgesetzes. Bei leichter Fahrlässigkeit wird nur im Falle der Verletzung einer wesentlichen Pflicht (Kardinalpflicht) gehaftet, deren Erfüllung die ordnungsgemäße Nutzung überhaupt erst ermöglicht, und der Höhe nach begrenzt auf den typischerweise vorhersehbaren Schaden; eine weitergehende Haftung für bloße Prognoseabweichungen ist ausgeschlossen.</li>
       <li><strong>Verfügbarkeit:</strong> Ein Anspruch auf ständige Verfügbarkeit externer Wetter-, Radar-, Karten- oder Webcam-Dienste besteht nicht.</li>
     </ul>
 

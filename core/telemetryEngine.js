@@ -184,11 +184,11 @@ export const TelemetryEngine = {
             </div>
             <div class="tdm-row">
               <span class="tdm-label">Gemessene Latenz (Ping):</span>
-              <span class="tdm-val" id="tdm-ping">${this._lastRttMs > 0 ? `${this._lastRttMs} ms` : 'Super-Fast (< 40ms)'}</span>
+              <span class="tdm-val" id="tdm-ping">${this._lastRttMs > 0 ? `${this._lastRttMs} ms` : 'Wird bei Abruf gemessen'}</span>
             </div>
             <div class="tdm-row">
-              <span class="tdm-label">Geschätzte Bandbreite:</span>
-              <span class="tdm-val" id="tdm-speed">${this._lastSpeedMbps > 0 ? `${this._lastSpeedMbps} Mbit/s` : 'Highspeed 5G/Glasfaser'}</span>
+              <span class="tdm-label">Verbindungstyp / Bandbreite:</span>
+              <span class="tdm-val" id="tdm-speed">${this._lastSpeedMbps > 0 ? `${this._lastSpeedMbps} Mbit/s` : 'Online (Live-Abruf)'}</span>
             </div>
             <div class="tdm-row">
               <span class="tdm-label">Offline-Cache Speicher:</span>
@@ -232,8 +232,8 @@ export const TelemetryEngine = {
     const pEl = modal.querySelector('#tdm-ping');
     const sEl = modal.querySelector('#tdm-speed');
     if (stEl) stEl.textContent = this._isOffline ? '🔴 Offline / Funkloch' : '🟢 Online (Aktiv)';
-    if (pEl) pEl.textContent = this._lastRttMs > 0 ? `${this._lastRttMs} ms` : 'Super-Fast (< 40ms)';
-    if (sEl) sEl.textContent = this._lastSpeedMbps > 0 ? `${this._lastSpeedMbps} Mbit/s` : 'Highspeed 5G/Glasfaser';
+    if (pEl) pEl.textContent = this._lastRttMs > 0 ? `${this._lastRttMs} ms` : 'Wird bei Abruf gemessen';
+    if (sEl) sEl.textContent = this._lastSpeedMbps > 0 ? `${this._lastSpeedMbps} Mbit/s` : 'Online (Live-Abruf)';
 
     modal.classList.add('is-open');
   }

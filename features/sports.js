@@ -902,20 +902,43 @@ export function setupSportsTab() {
         `🆘 Bergrettung: AT 140 | CH 1414 | IT 118 | DE/EU 112`
       ].filter(Boolean);
       const txt = lines.join('\n');
+      const fallbackCopyExec = (text) => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('Copy failed');
+      };
       try {
         if (navigator.share) {
           await navigator.share({ title: `Tour-Briefing: ${state.sports.gpxName || 'Tour'}`, text: txt });
         } else if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(txt);
+        } else {
+          fallbackCopyExec(txt);
         }
         briefingBtn.innerText = '✅ Kopiert';
         setTimeout(() => { briefingBtn.innerText = '📋 Briefing'; }, 2000);
       } catch (_) {
         try {
-          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt);
+          } else {
+            fallbackCopyExec(txt);
+          }
           briefingBtn.innerText = '✅ Kopiert';
           setTimeout(() => { briefingBtn.innerText = '📋 Briefing'; }, 2000);
-        } catch (__) { }
+        } catch (__) {
+          try {
+            fallbackCopyExec(txt);
+            briefingBtn.innerText = '✅ Kopiert';
+            setTimeout(() => { briefingBtn.innerText = '📋 Briefing'; }, 2000);
+          } catch (___) {}
+        }
       }
     });
   }

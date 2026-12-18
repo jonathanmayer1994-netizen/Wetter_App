@@ -673,47 +673,44 @@ export function setMapBaseLayer(baseKey) {
   const tileUrl = conf.url;
   if (tileUrl.includes('{r}')) options.r = isRetina ? '@2x' : '';
 
-  const baseLayer = L.tileLayer(tileUrl, options);
-  const tryLoadCachedTile = async (tileEl, coords) => {
-    if (!tileEl || typeof caches !== 'undefined' || !coords) return false;
-    const candidateUrl = tileUrl
-      .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-      .replace('{s}', 'a').replace('{r}', options.r || '');
-    const record = await AlpineStorage.getMapTile(candidateUrl);
-    if (!record || !record.data) return false;
-    const blob = new Blob([record.data], { type: record.contentType || 'image/png' });
-    const objUrl = URL.createObjectURL(blob);
-    const cleanup = () => {
-      try { URL.revokeObjectURL(objUrl); } catch (_) {}
-    };
-    tileEl.addEventListener('load', cleanup, { once: true });
-    tileEl.addEventListener('error', cleanup, { once: true });
-    tileEl.src = objUrl;
-    return true;
-  };
-  baseLayer.on('tileerror', function (err) {
-    if (!err.tile) return;
-    if (!err.tile._idbTried && typeof caches === 'undefined') {
-      err.tile._idbTried = true;
-      tryLoadCachedTile(err.tile, err.coords).then((hit) => {
-        if (!hit && conf.fallbackUrl && !err.tile._fallbackTried) {
+  const attachCachedTileFallback = (layer, tplUrl, fallbackTpl = null, rSuffix = '') => {
+    layer.on('tileerror', function (err) {
+      if (!err.tile) return;
+      const loadDirectFallback = () => {
+        if (fallbackTpl && !err.tile._fallbackTried) {
           err.tile._fallbackTried = true;
           const coords = err.coords;
-          err.tile.src = conf.fallbackUrl
+          err.tile.src = fallbackTpl
             .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
             .replace('{s}', 'a').replace('{r}', '');
         }
-      }).catch(() => {});
-      return;
-    }
-    if (conf.fallbackUrl && !err.tile._fallbackTried) {
-      err.tile._fallbackTried = true;
-      const coords = err.coords;
-      err.tile.src = conf.fallbackUrl
-        .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-        .replace('{s}', 'a').replace('{r}', '');
-    }
-  });
+      };
+      if (!err.tile._idbTried && typeof caches === 'undefined' && err.coords) {
+        err.tile._idbTried = true;
+        const coords = err.coords;
+        const candidateUrl = tplUrl
+          .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
+          .replace('{s}', 'a').replace('{r}', rSuffix);
+        AlpineStorage.getMapTile(candidateUrl).then((record) => {
+          if (record && record.data) {
+            const blob = new Blob([record.data], { type: record.contentType || 'image/png' });
+            const objUrl = URL.createObjectURL(blob);
+            const cleanup = () => { try { URL.revokeObjectURL(objUrl); } catch (_) {} };
+            err.tile.addEventListener('load', cleanup, { once: true });
+            err.tile.addEventListener('error', cleanup, { once: true });
+            err.tile.src = objUrl;
+          } else {
+            loadDirectFallback();
+          }
+        }).catch(loadDirectFallback);
+        return;
+      }
+      loadDirectFallback();
+    });
+  };
+
+  const baseLayer = L.tileLayer(tileUrl, options);
+  attachCachedTileFallback(baseLayer, tileUrl, conf.fallbackUrl || null, options.r || '');
   baseLayer.addTo(state.map.instance);
   state.map.baseTileLayer = baseLayer;
 
@@ -723,6 +720,7 @@ export function setMapBaseLayer(baseKey) {
       pane: hsPane, maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
       crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-hillshade-tile'
     });
+    attachCachedTileFallback(hsLayer, conf.hillshadeUrl);
     hsLayer.addTo(state.map.instance);
     state.map.hillshadeTileLayer = hsLayer;
   }
@@ -734,6 +732,7 @@ export function setMapBaseLayer(baseKey) {
       maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
       crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-top-relief-tile'
     });
+    attachCachedTileFallback(topReliefLayer, conf.topReliefUrl);
     state.map.topReliefLayer = topReliefLayer;
     syncTopReliefVisibility();
   }
@@ -747,17 +746,7 @@ export function setMapBaseLayer(baseKey) {
     };
     if (conf.labelsUrl.includes('{r}')) labelsOptions.r = isRetina ? '@2x' : '';
     const labelsLayer = L.tileLayer(conf.labelsUrl, labelsOptions);
-    if (conf.labelsFallbackUrl) {
-      labelsLayer.on('tileerror', function (err) {
-        if (err.tile && !err.tile._fallbackTried) {
-          err.tile._fallbackTried = true;
-          const coords = err.coords;
-          err.tile.src = conf.labelsFallbackUrl
-            .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-            .replace('{s}', 'a').replace('{r}', '');
-        }
-      });
-    }
+    attachCachedTileFallback(labelsLayer, conf.labelsUrl, conf.labelsFallbackUrl || null, labelsOptions.r || '');
     labelsLayer.addTo(state.map.instance);
     state.map.satelliteLabelsLayer = labelsLayer;
   }
