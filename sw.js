@@ -88,8 +88,7 @@ const STATIC_ASSETS = [
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/images/marker-icon.png',
   './vendor/leaflet/images/marker-icon-2x.png',
-  './vendor/leaflet/images/marker-shadow.png',
-  'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap'
+  './vendor/leaflet/images/marker-shadow.png'
 ];
 
 const CORE_PRECACHE_ASSETS = [
@@ -389,9 +388,7 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('tile.openstreetmap.org') ||
     url.hostname.includes('tile.openstreetmap.fr') ||
     url.hostname.includes('opentopomap.org') ||
-    url.hostname.includes('arcgisonline.com') ||
-    url.hostname.includes('fonts.googleapis.com') ||
-    url.hostname.includes('fonts.gstatic.com');
+    url.hostname.includes('arcgisonline.com');
 
   const isRadarTile =
     url.hostname.includes('rainviewer.com') && !url.pathname.endsWith('.json');

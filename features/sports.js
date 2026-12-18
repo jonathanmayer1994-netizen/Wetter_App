@@ -2778,7 +2778,7 @@ function drawSportsMapProfileCanvas(timeline) {
     ctx.stroke();
     const zVal = Math.round(minZ + rangeZ * f);
     ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-    ctx.font = '600 9px JetBrains Mono, monospace';
+    ctx.font = '600 9px ui-monospace, "SF Mono", SFMono-Regular, monospace';
     ctx.textAlign = 'right';
     ctx.textBaseline = idx === 2 ? 'top' : (idx === 0 ? 'bottom' : 'middle');
     ctx.fillText(`${zVal}m`, padL - 5, idx === 2 ? y - 2 : (idx === 0 ? y + 2 : y));
@@ -2786,7 +2786,7 @@ function drawSportsMapProfileCanvas(timeline) {
 
   // Distanz-Labels unten
   ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
-  ctx.font = '600 9px JetBrains Mono, monospace';
+  ctx.font = '600 9px ui-monospace, "SF Mono", SFMono-Regular, monospace';
   ctx.textBaseline = 'bottom';
   ctx.textAlign = 'left';
   ctx.fillText('0 km', padL, H - 2);
@@ -2850,7 +2850,7 @@ function drawSportsMapProfileCanvas(timeline) {
     ctx.moveTo(padL, y);
     ctx.lineTo(W - padR, y);
     ctx.stroke();
-    ctx.font = '700 9px Plus Jakarta Sans, sans-serif';
+    ctx.font = '700 9px -apple-system, system-ui, sans-serif';
     const tw = ctx.measureText(labelTxt).width;
     const tx = alignRight ? W - padR - 6 : padL + 6;
     const bx = alignRight ? tx - tw - 6 : tx - 3;
@@ -2895,7 +2895,7 @@ function drawSportsMapProfileCanvas(timeline) {
       ctx.lineTo(darkX, padT + plotH);
       ctx.stroke();
       ctx.fillStyle = '#ddd6fe';
-      ctx.font = '700 8.5px Plus Jakarta Sans, sans-serif';
+      ctx.font = '700 8.5px -apple-system, system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'top';
       ctx.fillText(`🌙 Sunset ${dl.sunsetStr}`, Math.max(darkX + 65, W - padR - 4), padT + 2);
@@ -2977,7 +2977,7 @@ function drawSportsMapProfileCanvas(timeline) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = '#fef08a';
-  ctx.font = '700 9.5px Plus Jakarta Sans, sans-serif';
+  ctx.font = '700 9.5px -apple-system, system-ui, sans-serif';
   ctx.textAlign = px > W - 65 ? 'right' : (px < padL + 45 ? 'left' : 'center');
   ctx.textBaseline = 'bottom';
   ctx.fillText(`🏔️ ${Math.round(peakPt.ele)}m`, px, Math.max(11, py - 5));

@@ -6,7 +6,7 @@
 
 export const DEFAULT_APP_STORE_LINKS = {
   privacyPolicyUrl: './privacy.html',
-  supportUrl: 'https://github.com/jonathanmayer1994-netizen/Wetter_App/issues'
+  supportUrl: 'mailto:support@hardcore-coiner.com?subject=Best%20Weather%20Support'
 };
 
 export function isNativeIosApp() {
