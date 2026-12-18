@@ -1,0 +1,35 @@
+name: CI — Verify Web App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Syntax, Version-SSoT & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run syntax check (all JS/MJS modules)
+        run: node scripts/check-syntax.mjs
+
+      - name: Enforce version Single Source of Truth
+        run: node scripts/check-version-sync.mjs
+
+      - name: Run unit test suite
+        run: npm test
+
+      - name: Check Python syntax (scripts/setup_gitlab.py)
+        run: python3 -m py_compile scripts/setup_gitlab.py
