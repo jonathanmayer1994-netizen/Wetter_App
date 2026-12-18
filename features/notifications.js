@@ -1328,9 +1328,18 @@ function updateUIElements() {
     settingsOpenFeedBtn.style.display = currentConfig.enabled ? '' : 'none';
   }
 
+  const isNative = isNativeIosApp();
   const gitlabSection = document.getElementById('notif-section-gitlab');
   if (gitlabSection) {
-    gitlabSection.style.display = isNativeIosApp() ? 'none' : '';
+    gitlabSection.style.display = isNative ? 'none' : '';
+  }
+  const testPushBtn = document.getElementById('notif-test-btn');
+  if (testPushBtn) {
+    testPushBtn.style.display = isNative ? 'none' : '';
+  }
+  const testBriefingBtn = document.getElementById('notif-test-briefing-btn');
+  if (testBriefingBtn) {
+    testBriefingBtn.style.display = isNative ? 'none' : '';
   }
 
   if (supportHint) {
