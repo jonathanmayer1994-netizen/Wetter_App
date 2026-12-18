@@ -12,6 +12,7 @@ import { haversineDistanceKm } from '../core/domUtils.js';
 export { haversineDistanceKm };
 import { MicroEngine } from '../microEngine.js';
 import { toggleFavoriteLocation } from './favorites.js';
+import { isNativeIosApp, getNativeGeolocationPermission, getNativeCurrentPosition } from '../core/nativeBridge.js';
 
 let onLoadLocationCallback = null;
 let onRenderOverviewCallback = null;
@@ -466,6 +467,7 @@ function persistGpsLocation(locObj) {
 }
 
 function ensureGpsWatch() {
+  if (isNativeIosApp()) return;
   if (_gpsWatchId !== null || !('geolocation' in navigator) || typeof navigator.geolocation.watchPosition !== 'function') return;
   try {
     _gpsWatchId = navigator.geolocation.watchPosition(
@@ -501,8 +503,23 @@ function ensureGpsWatch() {
  * Stiller GPS-Abgleich im Hintergrund (nur bei bereits dauerhaft erteilter Freigabe),
  * aktualisiert best_weather_last_gps für Push & Morgenbericht ohne einen gesuchten Ort im UI zu überschreiben.
  */
+function acquireCurrentPosition(options = {}) {
+  if (isNativeIosApp()) {
+    return getNativeCurrentPosition(options);
+  }
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      const err = new Error('Geolocation nicht unterstützt');
+      err.code = 2;
+      reject(err);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
 export async function refreshGpsForPushSilently({ force = false } = {}) {
-  if (!('geolocation' in navigator)) return null;
+  if (!isNativeIosApp() && !('geolocation' in navigator)) return null;
   const permState = await getGeolocationPermissionState();
   if (permState !== 'granted' && !force) return null;
 
@@ -510,41 +527,37 @@ export async function refreshGpsForPushSilently({ force = false } = {}) {
     ensureGpsWatch();
   }
 
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const lat = pos.coords.latitude;
-          const lon = pos.coords.longitude;
-          AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
-          AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
+  try {
+    const pos = await acquireCurrentPosition({ enableHighAccuracy: false, maximumAge: force ? 0 : 120000, timeout: 8000 });
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+    AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
+    AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
 
-          const cached = AlpineStorage.safeGetItem('best_weather_last_gps', null);
-          const distKm = cached ? haversineDistanceKm(cached.lat, cached.lon, lat, lon) : Infinity;
-          const needsResolve =
-            force ||
-            distKm >= GPS_MOVED_THRESHOLD_KM ||
-            !cached?.name ||
-            cached.name === 'Mein Standort' ||
-            !Number.isFinite(cached?.elevation);
+    const cached = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+    const distKm = cached ? haversineDistanceKm(cached.lat, cached.lon, lat, lon) : Infinity;
+    const needsResolve =
+      force ||
+      distKm >= GPS_MOVED_THRESHOLD_KM ||
+      !cached?.name ||
+      cached.name === 'Mein Standort' ||
+      !Number.isFinite(cached?.elevation);
 
-          const updated = needsResolve
-            ? await resolveGpsLocationDetails(lat, lon, distKm < GPS_MOVED_THRESHOLD_KM ? cached : null)
-            : { ...cached, lat, lon, isGps: true, updatedAt: Date.now() };
+    const updated = needsResolve
+      ? await resolveGpsLocationDetails(lat, lon, distKm < GPS_MOVED_THRESHOLD_KM ? cached : null)
+      : { ...cached, lat, lon, isGps: true, updatedAt: Date.now() };
 
-          persistGpsLocation(updated);
-          resolve(updated);
-        } catch (_) {
-          resolve(null);
-        }
-      },
-      () => resolve(null),
-      { enableHighAccuracy: false, maximumAge: force ? 0 : 120000, timeout: 8000 }
-    );
-  });
+    persistGpsLocation(updated);
+    return updated;
+  } catch (_) {
+    return null;
+  }
 }
 
 async function getGeolocationPermissionState() {
+  if (isNativeIosApp()) {
+    return (await getNativeGeolocationPermission()) || 'prompt';
+  }
   if (typeof navigator === 'undefined' || !navigator.permissions || typeof navigator.permissions.query !== 'function') {
     return 'unsupported';
   }
@@ -560,7 +573,7 @@ export async function triggerExactGps(options = {}) {
   const isStartup = !!(options && options.isStartup);
   const quickGpsBtn = document.getElementById('quick-gps-btn');
 
-  if (!('geolocation' in navigator)) {
+  if (!isNativeIosApp() && !('geolocation' in navigator)) {
     if (!isStartup) {
       alert('Geolocation wird von diesem Browser nicht unterstützt.');
     }
@@ -621,73 +634,70 @@ export async function triggerExactGps(options = {}) {
   const wasAlreadyConfirmed = AlpineStorage.safeGetItem('bw_gps_confirmed') === 'true';
   const promptStartedAt = Date.now();
 
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
+  try {
+    const pos = await acquireCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
 
-      // Bestätigung dauerhaft in LocalStorage + IndexedDB sichern (für immer pro iPhone)
-      AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
-      AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
+    // Bestätigung dauerhaft in LocalStorage + IndexedDB sichern (für immer pro iPhone)
+    AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'granted', updatedAt: Date.now() });
+    AlpineStorage.safeSetItem('bw_gps_confirmed', 'true');
 
-      if (!isStartup && wasAlreadyConfirmed && (Date.now() - promptStartedAt) > 1800) {
-        const curPerm = await getGeolocationPermissionState();
-        if (curPerm === 'prompt') showIosGpsTipOnce();
-      }
-      if ((await getGeolocationPermissionState()) === 'granted') {
-        ensureGpsWatch();
-      }
+    if (!isNativeIosApp() && !isStartup && wasAlreadyConfirmed && (Date.now() - promptStartedAt) > 1800) {
+      const curPerm = await getGeolocationPermissionState();
+      if (curPerm === 'prompt') showIosGpsTipOnce();
+    }
+    if ((await getGeolocationPermissionState()) === 'granted') {
+      ensureGpsWatch();
+    }
 
-      if (quickGpsBtn) {
-        quickGpsBtn.style.opacity = '1';
-        quickGpsBtn.classList.remove('is-locating');
-        const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
-        if (txt) txt.innerText = 'Standort';
-      }
+    if (quickGpsBtn) {
+      quickGpsBtn.style.opacity = '1';
+      quickGpsBtn.classList.remove('is-locating');
+      const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
+      if (txt) txt.innerText = 'Standort';
+    }
 
-      const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
-      const canReuseCached = isStartup && cachedGps &&
-        haversineDistanceKm(cachedGps.lat, cachedGps.lon, lat, lon) < GPS_MOVED_THRESHOLD_KM;
-      const locObj = await resolveGpsLocationDetails(lat, lon, canReuseCached ? cachedGps : null);
+    const cachedGps = AlpineStorage.safeGetItem('best_weather_last_gps', null);
+    const canReuseCached = isStartup && cachedGps &&
+      haversineDistanceKm(cachedGps.lat, cachedGps.lon, lat, lon) < GPS_MOVED_THRESHOLD_KM;
+    const locObj = await resolveGpsLocationDetails(lat, lon, canReuseCached ? cachedGps : null);
 
-      // In persistent storage (LocalStorage + IndexedDB) sichern & Push-Sync informieren
-      persistGpsLocation(locObj);
+    // In persistent storage (LocalStorage + IndexedDB) sichern & Push-Sync informieren
+    persistGpsLocation(locObj);
 
-      // Falls der User bereits manuell einen anderen Ort (z. B. Oberstdorf) gesucht hat, niemals beim Start im UI überschreiben!
-      if (isStartup && state.currentLocation && !state.currentLocation.isGps) {
-        return;
-      }
-      // Falls beim Start bereits fast identische Koordinaten geladen werden/wurden, nur Objekt still aktualisieren
-      const isAlreadyLoaded = isStartup &&
-        state.currentLocation &&
-        Math.abs(state.currentLocation.lat - lat) < 0.015 &&
-        Math.abs(state.currentLocation.lon - lon) < 0.015;
+    // Falls der User bereits manuell einen anderen Ort (z. B. Oberstdorf) gesucht hat, niemals beim Start im UI überschreiben!
+    if (isStartup && state.currentLocation && !state.currentLocation.isGps) {
+      return;
+    }
+    // Falls beim Start bereits fast identische Koordinaten geladen werden/wurden, nur Objekt still aktualisieren
+    const isAlreadyLoaded = isStartup &&
+      state.currentLocation &&
+      Math.abs(state.currentLocation.lat - lat) < 0.015 &&
+      Math.abs(state.currentLocation.lon - lon) < 0.015;
 
-      if (!isAlreadyLoaded) {
-        selectExactLocation(locObj, { addToRecents: false });
-      } else {
-        state.currentLocation = locObj;
-        if (window.renderFavoritesTab) window.renderFavoritesTab();
-      }
-    },
-    (err) => {
-      if (err && err.code === 1) {
-        AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'denied', updatedAt: Date.now() });
-        AlpineStorage.safeRemoveItem('bw_gps_confirmed');
-      }
-      if (quickGpsBtn) {
-        quickGpsBtn.style.opacity = '1';
-        quickGpsBtn.classList.remove('is-locating');
-        const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
-        if (txt) txt.innerText = 'Standort';
-      }
-      console.warn('GPS location notice:', err);
-      if (!isStartup) {
-        alert('GPS-Standort konnte nicht ermittelt werden. Bitte Standortfreigabe in den Geräteeinstellungen prüfen.');
-      }
-    },
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
-  );
+    if (!isAlreadyLoaded) {
+      selectExactLocation(locObj, { addToRecents: false });
+    } else {
+      state.currentLocation = locObj;
+      if (window.renderFavoritesTab) window.renderFavoritesTab();
+    }
+  } catch (err) {
+    if (err && err.code === 1) {
+      AlpineStorage.setMeta(GPS_PERM_META_KEY, { status: 'denied', updatedAt: Date.now() });
+      AlpineStorage.safeRemoveItem('bw_gps_confirmed');
+    }
+    if (quickGpsBtn) {
+      quickGpsBtn.style.opacity = '1';
+      quickGpsBtn.classList.remove('is-locating');
+      const txt = quickGpsBtn.querySelector('.hgp-text, .sig-text');
+      if (txt) txt.innerText = 'Standort';
+    }
+    console.warn('GPS location notice:', err);
+    if (!isStartup) {
+      alert('GPS-Standort konnte nicht ermittelt werden. Bitte Standortfreigabe in den Geräteeinstellungen prüfen.');
+    }
+  }
 }
 window.triggerExactGps = triggerExactGps;
 

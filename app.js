@@ -26,6 +26,7 @@ import { renderVerificationDashboard, setupVerificationUI, initVerificationHandl
 import { initBentoSheets } from './features/bentoSheets.js';
 import { initPullToRefresh } from './features/pullToRefresh.js';
 import { AlpineStorage } from './storage.js';
+import { isNativeIosApp, getNativeNetworkOnline, isNativeNetworkOnline, onNativeNetworkChange } from './core/nativeBridge.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
@@ -682,7 +683,8 @@ export async function loadLocation(loc, options = {}) {
     }
     if (cached?.weatherData) {
       hideConnectionErrorOverlay();
-      const networkDown = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const networkDown = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        (isNativeIosApp() && isNativeNetworkOnline() === false);
       state.isOfflineMode = networkDown;
       if (!networkDown) {
         const waitMs = Math.max(30_000, Number(err?.retryAfterMs) || 60_000);
@@ -829,14 +831,37 @@ function setupConnectionErrorOverlay() {
   let _netProbeInFlight = null;
   let _lastAutoForceRefreshAt = 0;
   const checkRealConnectivity = async () => {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const applyOffline = () => {
       if (!state.isOfflineMode) {
         state.isOfflineMode = true;
         TelemetryEngine.updatePillState('offline', 'Offline · Cache aktiv');
       }
       updateHeaderOfflineIndicator();
       return false;
+    };
+    const applyOnline = () => {
+      const wasOffline = state.isOfflineMode;
+      state.isOfflineMode = false;
+      updateHeaderOfflineIndicator();
+      const nowTs = Date.now();
+      const canRetryApi = nowTs >= _apiCooldownUntil && (nowTs - _lastAutoForceRefreshAt) >= 30_000;
+      if (wasOffline && state.currentLocation && canRetryApi) {
+        _lastAutoForceRefreshAt = nowTs;
+        loadLocation(state.currentLocation, { forceRefresh: true });
+      }
+      return true;
+    };
+
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        (isNativeIosApp() && isNativeNetworkOnline() === false)) {
+      return applyOffline();
     }
+
+    if (isNativeIosApp()) {
+      const nativeOnline = await getNativeNetworkOnline();
+      return nativeOnline === false ? applyOffline() : applyOnline();
+    }
+
     if (_netProbeInFlight) return _netProbeInFlight;
     _netProbeInFlight = (async () => {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -848,16 +873,7 @@ function setupConnectionErrorOverlay() {
         });
         if (timer) clearTimeout(timer);
         if (res && res.ok) {
-          const wasOffline = state.isOfflineMode;
-          state.isOfflineMode = false;
-          updateHeaderOfflineIndicator();
-          const nowTs = Date.now();
-          const canRetryApi = nowTs >= _apiCooldownUntil && (nowTs - _lastAutoForceRefreshAt) >= 30_000;
-          if (wasOffline && state.currentLocation && canRetryApi) {
-            _lastAutoForceRefreshAt = nowTs;
-            loadLocation(state.currentLocation, { forceRefresh: true });
-          }
-          return true;
+          return applyOnline();
         }
         throw new Error(`HTTP_${res ? res.status : 0}`);
       } catch (_) {
@@ -872,6 +888,21 @@ function setupConnectionErrorOverlay() {
     })();
     return _netProbeInFlight;
   };
+
+  if (isNativeIosApp()) {
+    onNativeNetworkChange(() => {
+      checkRealConnectivity();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('bw:openNotificationFeed', (ev) => {
+      const targetTab = ev?.detail?.tab;
+      if (targetTab && document.getElementById(targetTab)) {
+        switchTab(targetTab);
+      }
+      openNotificationModal('feed');
+    });
+  }
 
   window.addEventListener('online', () => {
     checkRealConnectivity();
@@ -1341,7 +1372,7 @@ function startApp() {
   }
 
   // Live-Standort via GPS synchronisieren (nur geräuschlos wenn 'granted', niemals unaufgefordert mit Popup)
-  if ('geolocation' in navigator) {
+  if (isNativeIosApp() || 'geolocation' in navigator) {
     triggerExactGps({ isStartup: true });
   }
 }

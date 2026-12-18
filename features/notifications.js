@@ -13,7 +13,16 @@
 import { AlpineStorage } from '../storage.js';
 import { state } from '../core/state.js';
 import { escapeHtml, validateHttpsUrl } from '../core/domUtils.js';
-import { isNativeIosApp, initNativeLegalLinks, requestNativePushPermission } from '../core/nativeBridge.js';
+import {
+  isNativeIosApp,
+  initNativeLegalLinks,
+  getNativePushPermissionState,
+  requestNativePushPermission,
+  sendNativeLocalNotification,
+  scheduleNativeDailyBriefing,
+  cancelNativeLocalNotifications
+} from '../core/nativeBridge.js';
+import { dispatcher, ACTIONS } from '../core/dispatcher.js';
 import { recommendStormBoostCron } from '../core/nowcastEngine.js';
 import { haversineDistanceKm, refreshGpsForPushSilently } from './search.js';
 import {
@@ -661,6 +670,7 @@ export async function enablePushNotifications() {
     }
     currentConfig.enabled = true;
     saveNotificationState();
+    await syncNativeLocalNotifications().catch(() => {});
     updateUIElements();
     return { native: true, granted: Boolean(granted) };
   }
@@ -810,7 +820,126 @@ export async function deleteDeviceFromGitLab() {
   return { ok: true, variableKey: varKey };
 }
 
+function parseBriefingTimeParts(timeStr = '07:00') {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '').trim());
+  const hour = m ? Math.max(0, Math.min(23, parseInt(m[1], 10))) : 7;
+  const minute = m ? Math.max(0, Math.min(59, parseInt(m[2], 10))) : 0;
+  return { hour, minute };
+}
+
+async function syncNativeLocalNotifications() {
+  if (!isNativeIosApp()) return { ok: false, skipped: true };
+  if (!currentConfig.enabled) {
+    await cancelNativeLocalNotifications();
+    return { ok: true, scheduled: false };
+  }
+  const { hour, minute } = parseBriefingTimeParts(currentConfig.briefingTime || '07:00');
+  const effLoc = getEffectivePushLocation();
+  const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
+  const curTemp = state.weatherData?.current?.temperature_2m;
+  const tempSuffix = Number.isFinite(Number(curTemp)) ? ` (${Math.round(Number(curTemp))}°C)` : '';
+  return scheduleNativeDailyBriefing({
+    enabled: Boolean(currentConfig.enabled && currentConfig.briefingAlert),
+    hour,
+    minute,
+    title: `📊 Morgenbericht — ${locName}`,
+    body: `Aktuelle Tagesprognose${tempSuffix}, Schneefallgrenze & Warnlage in Best Weather prüfen.`
+  });
+}
+
+async function evaluateNativeLocalAlerts(weatherData) {
+  if (!isNativeIosApp() || !currentConfig.enabled || !weatherData?.hourly) return;
+  const perm = await getNativePushPermissionState();
+  if (perm !== 'granted') return;
+
+  const times = Array.isArray(weatherData.hourly.time) ? weatherData.hourly.time : [];
+  const temps = Array.isArray(weatherData.hourly.temperature_2m) ? weatherData.hourly.temperature_2m : [];
+  const gusts = Array.isArray(weatherData.hourly.wind_gusts_10m) ? weatherData.hourly.wind_gusts_10m : [];
+  const codes = Array.isArray(weatherData.hourly.weather_code) ? weatherData.hourly.weather_code : [];
+  const nowMs = Date.now();
+  const effLoc = getEffectivePushLocation();
+  const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
+
+  let dedupeMap = AlpineStorage.safeGetItem('bw_native_alert_dedupe', {});
+  if (!dedupeMap || typeof dedupeMap !== 'object') dedupeMap = {};
+  const canFire = (key) => !dedupeMap[key] || (nowMs - Number(dedupeMap[key])) > 6 * 3600 * 1000;
+  const markFired = (key) => { dedupeMap[key] = nowMs; AlpineStorage.safeSetItem('bw_native_alert_dedupe', dedupeMap); };
+
+  let minTemp = Infinity;
+  let maxGust = 0;
+  let hasThunder = false;
+  for (let i = 0; i < times.length; i++) {
+    const tMs = new Date(times[i]).getTime();
+    if (!Number.isFinite(tMs) || tMs < nowMs || tMs > nowMs + 12 * 3600 * 1000) continue;
+    const t = Number(temps[i]);
+    const g = Number(gusts[i]);
+    const c = Number(codes[i]);
+    if (Number.isFinite(t) && t < minTemp) minTemp = t;
+    if (Number.isFinite(g) && g > maxGust) maxGust = g;
+    if (Number.isFinite(c) && c >= 95) hasThunder = true;
+  }
+
+  const candidates = [];
+  if (currentConfig.severeAlert && hasThunder && canFire(`severe:${locName}`)) {
+    candidates.push({
+      key: `severe:${locName}`,
+      type: 'severe',
+      tag: 'best-weather-severe',
+      title: `⚡ Unwetterwarnung — ${locName}`,
+      body: 'In den nächsten 12 Stunden besteht akute Gewitter- oder Unwettergefahr.'
+    });
+  }
+  const windLimit = Number(currentConfig.windThreshold) || 60;
+  if (currentConfig.windAlert && maxGust >= windLimit && canFire(`wind:${locName}`)) {
+    candidates.push({
+      key: `wind:${locName}`,
+      type: 'wind',
+      tag: 'best-weather-wind',
+      title: `💨 Sturm- & Böenwarnung — ${locName}`,
+      body: `Erwartete Windböen bis ${Math.round(maxGust)} km/h (Schwelle > ${windLimit} km/h).`
+    });
+  }
+  if (currentConfig.frostAlert && minTemp <= 0 && canFire(`frost:${locName}`)) {
+    candidates.push({
+      key: `frost:${locName}`,
+      type: 'frost',
+      tag: 'best-weather-frost',
+      title: `❄️ Frost- & Glättewarnung — ${locName}`,
+      body: `Temperaturen sinken in den nächsten Stunden auf ${minTemp.toFixed(1)}°C.`
+    });
+  }
+
+  for (const item of candidates) {
+    markFired(item.key);
+    const id = `bw-native-${item.type}-${Date.now()}`;
+    try {
+      await saveNotification({
+        id,
+        title: item.title,
+        body: item.body,
+        tag: item.tag,
+        type: item.type,
+        data: { tab: 'tab-overview', timestamp: Date.now() }
+      });
+    } catch (_) {}
+    await sendNativeLocalNotification({ id, title: item.title, body: item.body, tab: 'tab-overview' }).catch(() => {});
+  }
+  if (candidates.length > 0) {
+    renderNotificationFeed().catch(() => {});
+  }
+}
+
 export async function disablePushNotifications() {
+  if (isNativeIosApp()) {
+    await cancelNativeLocalNotifications().catch(() => {});
+    currentConfig.enabled = false;
+    currentSubscription = null;
+    AlpineStorage.safeRemoveItem(STORAGE_KEYS.SUBSCRIPTION);
+    saveNotificationState();
+    updateUIElements();
+    return;
+  }
+
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
@@ -833,6 +962,43 @@ export async function disablePushNotifications() {
 }
 
 export async function sendLocalTestPush() {
+  const effLoc = getEffectivePushLocation();
+  const locName = effLoc.name || state.currentLocation?.name || 'Kempten (Allgäu)';
+  const currentTemp = state.weatherData?.current?.temperature_2m !== undefined
+    ? `${Math.round(state.weatherData.current.temperature_2m)}°C`
+    : '12°C';
+
+  if (isNativeIosApp()) {
+    let perm = await getNativePushPermissionState();
+    if (perm !== 'granted') {
+      const granted = await requestNativePushPermission();
+      if (!granted) {
+        throw new Error('Berechtigung für iOS-Mitteilungen nicht erteilt.');
+      }
+    }
+    const notifEntry = {
+      title: '🔔 Best Weather — Banner-Test',
+      body: `Standort: ${locName} (${currentTemp}). Native iOS-Mitteilung erfolgreich ausgelöst.`,
+      tag: 'best-weather-test-alert',
+      type: 'test',
+      data: { tab: 'tab-overview', timestamp: Date.now() }
+    };
+    try {
+      await saveNotification(notifEntry);
+      renderNotificationFeed();
+    } catch (_) {}
+    const res = await sendNativeLocalNotification({
+      id: `bw-test-${Date.now()}`,
+      title: notifEntry.title,
+      body: notifEntry.body,
+      tab: 'tab-overview'
+    });
+    if (res && res.ok === false) {
+      throw new Error(res.error || 'Mitteilung konnte nicht geplant werden.');
+    }
+    return true;
+  }
+
   const support = checkPushSupport();
   if (!support.hasNotification) {
     throw new Error('Notification API nicht verfügbar');
@@ -844,11 +1010,6 @@ export async function sendLocalTestPush() {
   }
 
   const reg = await navigator.serviceWorker.ready;
-  const effLoc = getEffectivePushLocation();
-  const locName = effLoc.name || state.currentLocation?.name || 'Kempten (Allgäu)';
-  const currentTemp = state.weatherData?.current?.temperature_2m !== undefined
-    ? `${Math.round(state.weatherData.current.temperature_2m)}°C`
-    : '12°C';
 
   const baseUrl = reg?.scope || (typeof window !== 'undefined' ? window.location.origin : '');
   const iconUrl = baseUrl ? new URL('icon-192.png', baseUrl).href : './icon-192.png';
@@ -1302,8 +1463,12 @@ function updateUIElements() {
     document.getElementById('notif-status-badge'),
     document.getElementById('notif-status-badge-settings')
   ].filter(Boolean);
+  const isNative = isNativeIosApp();
   for (const sb of statusBadges) {
-    if (currentConfig.enabled && isConnected) {
+    if (currentConfig.enabled && isNative) {
+      sb.innerText = 'Aktiv • iOS';
+      sb.className = 'notif-status-badge badge-active';
+    } else if (currentConfig.enabled && isConnected) {
       sb.innerText = 'Aktiv • Cloud';
       sb.className = 'notif-status-badge badge-active';
     } else if (currentConfig.enabled) {
@@ -1320,7 +1485,7 @@ function updateUIElements() {
     headerBtn.classList.toggle('active-notif', Boolean(currentConfig.enabled));
     headerBtn.title = currentConfig.enabled
       ? 'Benachrichtigungen aktiv'
-      : 'Push-Benachrichtigungen & GitLab konfigurieren';
+      : 'Benachrichtigungen konfigurieren';
   }
 
   const settingsOpenFeedBtn = document.getElementById('settings-open-notif-feed-btn');
@@ -1328,10 +1493,25 @@ function updateUIElements() {
     settingsOpenFeedBtn.style.display = currentConfig.enabled ? '' : 'none';
   }
 
-  const isNative = isNativeIosApp();
   const gitlabSection = document.getElementById('notif-section-gitlab');
   if (gitlabSection) {
     gitlabSection.style.display = isNative ? 'none' : '';
+  }
+  const techAccordion = document.getElementById('notif-tech-accordion');
+  if (techAccordion) {
+    techAccordion.style.display = isNative ? 'none' : '';
+  }
+  const scheduleSection = document.getElementById('notif-section-schedule');
+  if (scheduleSection) {
+    scheduleSection.style.display = isNative ? 'none' : '';
+  }
+  const shortcutAccordion = document.getElementById('notif-shortcut-accordion');
+  if (shortcutAccordion) {
+    shortcutAccordion.style.display = isNative ? 'none' : '';
+  }
+  const scheduleNavPill = document.querySelector('.notif-nav-pill[data-scroll-to="notif-section-schedule"]');
+  if (scheduleNavPill) {
+    scheduleNavPill.style.display = isNative ? 'none' : '';
   }
   const testPushBtn = document.getElementById('notif-test-btn');
   if (testPushBtn) {
@@ -1357,7 +1537,13 @@ function updateUIElements() {
   }
 
   if (syncStatusMsg) {
-    if (!isConnected) {
+    if (isNative) {
+      syncStatusMsg.innerText = currentConfig.enabled
+        ? 'Lokale iOS-Mitteilungen aktiv (Morgenbericht & Live-Warnungen)'
+        : 'Mitteilungen deaktiviert';
+      syncStatusMsg.classList.remove('status-warning');
+      syncStatusMsg.classList.toggle('status-ok', Boolean(currentConfig.enabled));
+    } else if (!isConnected) {
       syncStatusMsg.innerText = 'Nur lokal gespeichert — bitte mit GitLab verbinden';
       syncStatusMsg.classList.add('status-warning');
       syncStatusMsg.classList.remove('status-ok');
@@ -1401,10 +1587,12 @@ function updateUIElements() {
     oauthDisconnectBtn.style.display = authMode === 'oauth' ? 'inline-flex' : 'none';
   }
 
-  // Ehrliches Backend-Verbindungs-Banner
+  // Ehrliches Backend-Verbindungs-Banner (nur im Web/PWA-Modus, nie in nativer iOS-App)
   const backendBanner = document.getElementById('notif-backend-status-banner');
   if (backendBanner) {
-    if (!isConnected) {
+    if (isNative) {
+      backendBanner.style.display = 'none';
+    } else if (!isConnected) {
       backendBanner.style.display = 'flex';
       backendBanner.className = 'notif-backend-banner is-warning';
       backendBanner.innerHTML = `
@@ -1645,6 +1833,15 @@ async function persistNotificationForm() {
   savedFormSnapshot = getFormSnapshot();
   updateUnsavedIndicator();
 
+  if (isNativeIosApp()) {
+    await syncNativeLocalNotifications().catch(() => {});
+    if (state.weatherData) {
+      await evaluateNativeLocalAlerts(state.weatherData).catch(() => {});
+    }
+    updateUIElements();
+    return { synced: true, mode: 'native-ios' };
+  }
+
   if (getGitLabAuthMode() !== 'disconnected') {
     const res = await syncAndProvisionGitLab();
     return { synced: res.synced, mode: getGitLabAuthMode() };
@@ -1854,34 +2051,52 @@ export function initNotifications() {
   savedFormSnapshot = getFormSnapshot();
   updateUnsavedIndicator();
 
-  // Automatische Subscription-Selbstheilung bei App-Start & Reconnect in den Vordergrund
-  selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
+  if (isNativeIosApp()) {
+    getNativePushPermissionState().then((perm) => {
+      if (perm === 'denied' && currentConfig.enabled) {
+        currentConfig.enabled = false;
+        saveNotificationState();
+        updateUIElements();
+      } else if (perm === 'granted' && currentConfig.enabled) {
+        syncNativeLocalNotifications().catch(() => {});
+      }
+    }).catch(() => {});
+    dispatcher.on(ACTIONS.WEATHER_UPDATED, (payload) => {
+      if (payload?.weatherData) {
+        evaluateNativeLocalAlerts(payload.weatherData).catch(() => {});
+        syncNativeLocalNotifications().catch(() => {});
       }
     });
-  }
-  if (typeof window !== 'undefined') {
-    window.addEventListener('online', () => {
-      selfHealPushSubscription().catch(err => console.debug('Online-Sync Notice:', err.message));
-    });
-  }
+  } else {
+    // Automatische Subscription-Selbstheilung bei App-Start & Reconnect in den Vordergrund
+    selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          selfHealPushSubscription().catch(err => console.debug('Self-Heal Notice:', err.message));
+        }
+      });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        selfHealPushSubscription().catch(err => console.debug('Online-Sync Notice:', err.message));
+      });
+    }
 
-  // Prüfe automatisch, ob gerade ein GitLab OAuth 2.0 PKCE Callback (?code=...&state=...) eingetroffen ist
-  handleGitLabOAuthCallback()
-    .then(res => {
-      if (res && res.handled && res.ok) {
-        openNotificationModal();
-      } else if (res && res.handled && res.error) {
-        alert('GitLab-Anmeldung: ' + res.error);
-      }
-    })
-    .catch(err => {
-      console.error('OAuth Callback Fehler:', err);
-      alert('GitLab OAuth-Fehler: ' + err.message);
-    });
+    // Prüfe automatisch, ob gerade ein GitLab OAuth 2.0 PKCE Callback (?code=...&state=...) eingetroffen ist
+    handleGitLabOAuthCallback()
+      .then(res => {
+        if (res && res.handled && res.ok) {
+          openNotificationModal();
+        } else if (res && res.handled && res.error) {
+          alert('GitLab-Anmeldung: ' + res.error);
+        }
+      })
+      .catch(err => {
+        console.error('OAuth Callback Fehler:', err);
+        alert('GitLab OAuth-Fehler: ' + err.message);
+      });
+  }
 
   // Header Icon Button
   const headerBtn = document.getElementById('notif-settings-btn');
@@ -2171,7 +2386,9 @@ export function initNotifications() {
 
       try {
         const res = await persistNotificationForm();
-        saveSyncBtn.innerText = res.synced ? '✓ Gesichert & mit GitLab synchronisiert!' : '✓ Lokal gesichert (GitLab nicht verbunden)';
+        saveSyncBtn.innerText = res.mode === 'native-ios'
+          ? '✓ iOS-Mitteilungen gesichert!'
+          : (res.synced ? '✓ Gesichert & mit GitLab synchronisiert!' : '✓ Lokal gesichert (GitLab nicht verbunden)');
         setTimeout(() => {
           saveSyncBtn.disabled = false;
           saveSyncBtn.innerText = '✓ Einstellungen sichern';

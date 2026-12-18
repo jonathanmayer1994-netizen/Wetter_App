@@ -3404,6 +3404,8 @@ export function renderSportsMap(timeline) {
         err.tile._fallbackTried = true;
         const coords = err.coords;
         err.tile.src = `https://tile.openstreetmap.fr/hot/${coords.z}/${coords.x}/${coords.y}.png`;
+        const attrEl = document.getElementById('sports-map-attribution');
+        if (attrEl) attrEl.textContent = '© OpenStreetMap-Mitwirkende (ODbL) | Humanitarian OpenStreetMap';
       }
     });
     topoLayer.addTo(state.sports.map);

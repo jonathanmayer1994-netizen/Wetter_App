@@ -685,10 +685,7 @@ export const ActualEngine = {
       }
     };
 
-    // Versuche zuerst CORS-Proxy um Browser-SecurityErrors (Tainted Canvas) zu verhindern
-    const cleanUrl = imgUrl.replace(/^https?:\/\//, '');
-    const proxyUrl = `https://images.weserv.nl/?url=${encodeURIComponent(cleanUrl)}&w=64&h=48&output=jpg`;
-
+    // Direktes Laden mit CORS (ohne externen Bild-Proxy zum Schutz der Nutzer-Privatsphäre)
     const loadImage = (src, useCors = true) => {
       return new Promise((resolve) => {
         const img = new Image();
@@ -707,13 +704,7 @@ export const ActualEngine = {
       });
     };
 
-    // 1. Priorität: Proxy mit garantierten CORS-Headern
-    let result = await loadImage(proxyUrl, true);
-    // 2. Fallback: Direkte URL falls Proxy nicht antwortet
-    if (!result) {
-      result = await loadImage(imgUrl, true);
-    }
-    return result;
+    return await loadImage(imgUrl, true);
   },
 
   /**

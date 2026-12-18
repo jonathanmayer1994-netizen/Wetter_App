@@ -2,12 +2,15 @@
  * BEST WEATHER — Offline Tour-Pack Manager
  * Pre-caches weather bundles (10-day, 24h, micro-climate, AQI) & basemap tiles
  * for the current location and all favorites before heading into the mountains.
+ * Supports both Browser CacheStorage (PWA) and IndexedDB map_tiles fallback (iOS WKWebView).
  */
 
 import { state } from './state.js';
 import { BASE_LAYERS } from './constants.js';
 import { WeatherTourCache } from './weatherTourCache.js';
 import { MicroEngine } from '../microEngine.js';
+import { AlpineStorage } from '../storage.js';
+import { isNativeIosApp, isNativeNetworkOnline } from './nativeBridge.js';
 
 const TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const MAX_STATIC_TILES = 320;
@@ -91,44 +94,65 @@ export async function cacheLocationBundleForOffline(loc) {
 }
 
 export async function precacheBasemapTilesForLocations(locs, { zooms = [11, 12], onProgress = null } = {}) {
-  if (typeof caches === 'undefined' || !Array.isArray(locs) || locs.length === 0) return 0;
+  if (!Array.isArray(locs) || locs.length === 0) return 0;
   const urls = buildBasemapTileUrls(locs, zooms);
   if (urls.length === 0) return 0;
 
+  const hasCaches = typeof caches !== 'undefined';
   let cachedCount = 0;
+
   try {
-    const cache = await caches.open(TILE_CACHE_NAME);
-    const BATCH = 4;
+    const cache = hasCaches ? await caches.open(TILE_CACHE_NAME) : null;
+    const BATCH = hasCaches ? 4 : 3;
     for (let i = 0; i < urls.length; i += BATCH) {
       const slice = urls.slice(i, i + BATCH);
       await Promise.all(slice.map(async (u) => {
         try {
-          const existing = await cache.match(u);
-          if (existing) {
-            cachedCount++;
-            return;
+          if (cache) {
+            const existing = await cache.match(u);
+            if (existing) {
+              cachedCount++;
+              return;
+            }
+          } else {
+            const existing = await AlpineStorage.getMapTile(u);
+            if (existing && existing.data) {
+              cachedCount++;
+              return;
+            }
           }
+
           const res = await fetch(u, { mode: 'cors' });
           if (res && res.ok && res.type !== 'opaque') {
-            const headers = new Headers(res.headers);
-            headers.set('x-bw-cached-at', String(Date.now()));
-            const stampedRes = new Response(await res.clone().arrayBuffer(), {
-              status: res.status,
-              statusText: res.statusText,
-              headers
-            });
-            await cache.put(u, stampedRes);
-            cachedCount++;
+            const buf = await res.clone().arrayBuffer();
+            const contentType = res.headers?.get('content-type') || 'image/png';
+            if (cache) {
+              const headers = new Headers(res.headers);
+              headers.set('x-bw-cached-at', String(Date.now()));
+              const stampedRes = new Response(buf, {
+                status: res.status,
+                statusText: res.statusText,
+                headers
+              });
+              await cache.put(u, stampedRes);
+              cachedCount++;
+            } else {
+              const ok = await AlpineStorage.saveMapTile(u, buf, contentType, MAX_STATIC_TILES);
+              if (ok) cachedCount++;
+            }
           }
         } catch (_) {}
       }));
       if (onProgress) onProgress(Math.min(i + slice.length, urls.length), urls.length);
     }
-    const keys = await cache.keys();
-    if (keys.length > MAX_STATIC_TILES) {
-      const deleteCount = keys.length - MAX_STATIC_TILES;
-      for (let k = 0; k < deleteCount; k++) {
-        await cache.delete(keys[k]);
+
+    if (cache) {
+      const keys = await cache.keys();
+      if (keys.length > MAX_STATIC_TILES) {
+        const deleteCount = keys.length - MAX_STATIC_TILES;
+        for (let k = 0; k < deleteCount; k++) {
+          await cache.delete(keys[k]);
+        }
       }
     }
   } catch (_) {}
@@ -136,7 +160,9 @@ export async function precacheBasemapTilesForLocations(locs, { zooms = [11, 12],
 }
 
 export async function downloadOfflineTourPack({ includeTiles = true, onProgress = null } = {}) {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+    (isNativeIosApp() && isNativeNetworkOnline() === false);
+  if (isOffline) {
     throw new Error('Keine Internetverbindung – Offline-Paket kann nur mit Empfang geladen werden.');
   }
 
@@ -221,6 +247,10 @@ export async function getOfflinePackSummary() {
         }
       } catch (_) {}
     }
+  } else {
+    try {
+      tileCount = await AlpineStorage.countMapTiles();
+    } catch (_) {}
   }
 
   let hasTour = false;
@@ -250,6 +280,7 @@ export async function getOfflinePackSummary() {
 
 export async function clearAllOfflinePacks() {
   await WeatherTourCache.clearOfflineWeatherCache();
+  await AlpineStorage.clearMapTiles();
   if (typeof caches !== 'undefined') {
     for (const cName of OFFLINE_DATA_CACHES) {
       try { await caches.delete(cName); } catch (_) {}

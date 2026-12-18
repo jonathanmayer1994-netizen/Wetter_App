@@ -13,6 +13,7 @@ import { BASE_LAYERS, REGIONAL_STATIONS } from '../core/constants.js';
 import { MicroEngine } from '../microEngine.js';
 import { initMapSolarTransition, updateMapSolarTransition, isMapCurrentlyDark } from './mapSolar.js';
 import { escapeHtml } from '../httpClient.js';
+import { AlpineStorage } from '../storage.js';
 
 import {
   RainViewerRadarStore,
@@ -673,17 +674,46 @@ export function setMapBaseLayer(baseKey) {
   if (tileUrl.includes('{r}')) options.r = isRetina ? '@2x' : '';
 
   const baseLayer = L.tileLayer(tileUrl, options);
-  if (conf.fallbackUrl) {
-    baseLayer.on('tileerror', function (err) {
-      if (err.tile && !err.tile._fallbackTried) {
-        err.tile._fallbackTried = true;
-        const coords = err.coords;
-        err.tile.src = conf.fallbackUrl
-          .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-          .replace('{s}', 'a').replace('{r}', '');
-      }
-    });
-  }
+  const tryLoadCachedTile = async (tileEl, coords) => {
+    if (!tileEl || typeof caches !== 'undefined' || !coords) return false;
+    const candidateUrl = tileUrl
+      .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
+      .replace('{s}', 'a').replace('{r}', options.r || '');
+    const record = await AlpineStorage.getMapTile(candidateUrl);
+    if (!record || !record.data) return false;
+    const blob = new Blob([record.data], { type: record.contentType || 'image/png' });
+    const objUrl = URL.createObjectURL(blob);
+    const cleanup = () => {
+      try { URL.revokeObjectURL(objUrl); } catch (_) {}
+    };
+    tileEl.addEventListener('load', cleanup, { once: true });
+    tileEl.addEventListener('error', cleanup, { once: true });
+    tileEl.src = objUrl;
+    return true;
+  };
+  baseLayer.on('tileerror', function (err) {
+    if (!err.tile) return;
+    if (!err.tile._idbTried && typeof caches === 'undefined') {
+      err.tile._idbTried = true;
+      tryLoadCachedTile(err.tile, err.coords).then((hit) => {
+        if (!hit && conf.fallbackUrl && !err.tile._fallbackTried) {
+          err.tile._fallbackTried = true;
+          const coords = err.coords;
+          err.tile.src = conf.fallbackUrl
+            .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
+            .replace('{s}', 'a').replace('{r}', '');
+        }
+      }).catch(() => {});
+      return;
+    }
+    if (conf.fallbackUrl && !err.tile._fallbackTried) {
+      err.tile._fallbackTried = true;
+      const coords = err.coords;
+      err.tile.src = conf.fallbackUrl
+        .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
+        .replace('{s}', 'a').replace('{r}', '');
+    }
+  });
   baseLayer.addTo(state.map.instance);
   state.map.baseTileLayer = baseLayer;
 

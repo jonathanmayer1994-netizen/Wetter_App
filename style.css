@@ -7886,7 +7886,8 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   outline: none !important;
 }
 
-.ms-map-attribution {
+.ms-map-attribution,
+.sports-map-attribution {
   position: absolute;
   top: 68px;
   left: 12px;
@@ -7902,6 +7903,13 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+.sports-map-attribution {
+  top: auto;
+  bottom: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
 }
 
 .ms-radar-watermark {

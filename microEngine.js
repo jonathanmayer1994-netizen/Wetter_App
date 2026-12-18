@@ -859,12 +859,15 @@ export const MicroEngine = {
 
     const bsUrl = `https://api.brightsky.dev/weather?lat=${qLat}&lon=${qLon}&date=${todayKey}&last_date=${endKey}`;
     const bsCurUrl = `https://api.brightsky.dev/current_weather?lat=${qLat}&lon=${qLon}`;
+    const isNativeIos = typeof window !== 'undefined' && Boolean(window.BestWeatherNative?.isNativeIosApp);
     const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${qLat}&lon=${qLon}&altitude=${Math.round(elev)}`;
 
     const [bsRes, bsCurRes, metRes] = await Promise.all([
       resilientFetch(bsUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null),
       resilientFetch(bsCurUrl, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null),
-      resilientFetch(metUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null)
+      isNativeIos
+        ? Promise.resolve(null)
+        : resilientFetch(metUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null)
     ]);
 
     const points = [];
@@ -4018,7 +4021,8 @@ export const MicroEngine = {
       }
 
       // 5. Italienischer Alpenbogen (IT-21 Piemont, IT-23 Aosta, IT-25 Lombardei, IT-34 Veneto/Dolomiten, IT-36 Friaul)
-      if (lat >= 44.0 && lat <= 46.9 && lon >= 6.6 && lon <= 13.95) {
+      const isNativeIos = typeof window !== 'undefined' && Boolean(window.BestWeatherNative?.isNativeIosApp);
+      if (!isNativeIos && lat >= 44.0 && lat <= 46.9 && lon >= 6.6 && lon <= 13.95) {
         let itReg = 'IT-34';
         if (lon < 7.95 && lat >= 45.45) itReg = 'IT-23';
         else if (lon < 8.4) itReg = 'IT-21';

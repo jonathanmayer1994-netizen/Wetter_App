@@ -7,7 +7,7 @@
 import { calculateHaversineDistanceKm } from './core/domUtils.js';
 
 const DB_NAME = 'BestWeatherAlpineDB';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let dbPromise = null;
 let debouncedTourTimer = null;
@@ -41,6 +41,9 @@ function getDB() {
       }
       if (!db.objectStoreNames.contains('device_favorites')) {
         db.createObjectStore('device_favorites', { keyPath: 'deviceId' });
+      }
+      if (!db.objectStoreNames.contains('map_tiles')) {
+        db.createObjectStore('map_tiles', { keyPath: 'key' });
       }
     };
 
@@ -475,10 +478,11 @@ export const AlpineStorage = {
     try {
       const db = await getDB();
       return await new Promise((resolve) => {
-        const tx = db.transaction(['weather', 'tours', 'gpx_raw'], 'readwrite');
-        tx.objectStore('weather').clear();
-        tx.objectStore('tours').clear();
-        tx.objectStore('gpx_raw').clear();
+        const stores = db.objectStoreNames.contains('map_tiles')
+          ? ['weather', 'tours', 'gpx_raw', 'map_tiles']
+          : ['weather', 'tours', 'gpx_raw'];
+        const tx = db.transaction(stores, 'readwrite');
+        stores.forEach((s) => tx.objectStore(s).clear());
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
       });
@@ -492,8 +496,10 @@ export const AlpineStorage = {
     try {
       const db = await getDB();
       await new Promise((resolve) => {
-        const tx = db.transaction(['weather', 'tours', 'gpx_raw'], 'readonly');
-        const stores = ['weather', 'tours', 'gpx_raw'];
+        const stores = db.objectStoreNames.contains('map_tiles')
+          ? ['weather', 'tours', 'gpx_raw', 'map_tiles']
+          : ['weather', 'tours', 'gpx_raw'];
+        const tx = db.transaction(stores, 'readonly');
         let pending = stores.length;
         const done = () => { if (--pending <= 0) resolve(); };
         stores.forEach((name) => {
@@ -502,8 +508,12 @@ export const AlpineStorage = {
             const c = e.target.result;
             if (c) {
               try {
-                const json = JSON.stringify(c.value);
-                total += typeof Blob !== 'undefined' ? new Blob([json]).size : json.length;
+                if (name === 'map_tiles' && c.value && c.value.data) {
+                  total += Number(c.value.size || c.value.data.byteLength || 0);
+                } else {
+                  const json = JSON.stringify(c.value);
+                  total += typeof Blob !== 'undefined' ? new Blob([json]).size : json.length;
+                }
               } catch (_) {}
               c.continue();
             } else {
@@ -681,6 +691,107 @@ export const AlpineStorage = {
           favorites: list,
           updatedAt: Date.now()
         });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (_) {
+      return false;
+    }
+  },
+
+  /**
+   * Speichert einzelne Kartenkachel binär in IndexedDB (Fallback für iOS WKWebView ohne CacheStorage)
+   */
+  async saveMapTile(url, arrayBuffer, contentType = 'image/png', maxTiles = 320) {
+    if (!url || !arrayBuffer) return false;
+    try {
+      const db = await getDB();
+      if (!db.objectStoreNames.contains('map_tiles')) return false;
+      await new Promise((resolve) => {
+        const tx = db.transaction('map_tiles', 'readwrite');
+        tx.objectStore('map_tiles').put({
+          key: String(url),
+          data: arrayBuffer,
+          contentType: contentType || 'image/png',
+          size: arrayBuffer.byteLength || 0,
+          timestamp: Date.now()
+        });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+      // Altes Limit durchsetzen
+      if (maxTiles > 0) {
+        const metaList = await new Promise((resolve) => {
+          const tx = db.transaction('map_tiles', 'readonly');
+          const req = tx.objectStore('map_tiles').openCursor();
+          const entries = [];
+          req.onsuccess = (e) => {
+            const c = e.target.result;
+            if (c) {
+              entries.push({ key: c.value.key, timestamp: c.value.timestamp || 0 });
+              c.continue();
+            } else {
+              resolve(entries);
+            }
+          };
+          req.onerror = () => resolve([]);
+        });
+        if (metaList.length > maxTiles) {
+          metaList.sort((a, b) => a.timestamp - b.timestamp);
+          const toDelete = metaList.slice(0, metaList.length - maxTiles);
+          await new Promise((resolve) => {
+            const tx = db.transaction('map_tiles', 'readwrite');
+            const store = tx.objectStore('map_tiles');
+            toDelete.forEach((item) => store.delete(item.key));
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          });
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  },
+
+  async getMapTile(url) {
+    if (!url) return null;
+    try {
+      const db = await getDB();
+      if (!db.objectStoreNames.contains('map_tiles')) return null;
+      return await new Promise((resolve) => {
+        const tx = db.transaction('map_tiles', 'readonly');
+        const req = tx.objectStore('map_tiles').get(String(url));
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async countMapTiles() {
+    try {
+      const db = await getDB();
+      if (!db.objectStoreNames.contains('map_tiles')) return 0;
+      return await new Promise((resolve) => {
+        const tx = db.transaction('map_tiles', 'readonly');
+        const req = tx.objectStore('map_tiles').count();
+        req.onsuccess = () => resolve(Number(req.result || 0));
+        req.onerror = () => resolve(0);
+      });
+    } catch (_) {
+      return 0;
+    }
+  },
+
+  async clearMapTiles() {
+    try {
+      const db = await getDB();
+      if (!db.objectStoreNames.contains('map_tiles')) return true;
+      return await new Promise((resolve) => {
+        const tx = db.transaction('map_tiles', 'readwrite');
+        tx.objectStore('map_tiles').clear();
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
       });

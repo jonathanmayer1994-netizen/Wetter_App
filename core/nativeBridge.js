@@ -1,7 +1,7 @@
 /**
  * BEST WEATHER — Native iOS App Store Bridge Adapter
  * Erkennt ob die App im nativen WKWebView-App-Store-Container läuft (`window.BestWeatherNative`)
- * und trennt sauber zwischen Web-PWA (GitLab Pages) und App-Store-Release.
+ * und verbindet Konnektivität, CoreLocation, UNUserNotificationCenter & externe Links nativ mit Swift.
  */
 
 export const DEFAULT_APP_STORE_LINKS = {
@@ -37,6 +37,73 @@ export function openExternalUrl(url) {
   window.open(String(url), '_blank', 'noopener,noreferrer');
 }
 
+export function isNativeNetworkOnline() {
+  if (!isNativeIosApp()) return null;
+  const native = window.BestWeatherNative;
+  if (typeof native.isOnline === 'boolean') return native.isOnline;
+  return true;
+}
+
+export async function getNativeNetworkOnline() {
+  if (!isNativeIosApp()) return null;
+  try {
+    if (typeof window.BestWeatherNative.getNetworkStatus === 'function') {
+      return await window.BestWeatherNative.getNetworkStatus();
+    }
+  } catch (_) {}
+  return isNativeNetworkOnline();
+}
+
+export function onNativeNetworkChange(callback) {
+  if (typeof window === 'undefined' || typeof callback !== 'function') return () => {};
+  const handler = (ev) => {
+    if (ev && ev.detail && typeof ev.detail.online === 'boolean') {
+      callback(ev.detail.online);
+    }
+  };
+  window.addEventListener('bw:networkStatus', handler);
+  return () => window.removeEventListener('bw:networkStatus', handler);
+}
+
+export async function getNativeGeolocationPermission() {
+  if (!isNativeIosApp()) return null;
+  try {
+    if (typeof window.BestWeatherNative.getLocationPermission === 'function') {
+      return await window.BestWeatherNative.getLocationPermission();
+    }
+  } catch (_) {}
+  return 'prompt';
+}
+
+export async function getNativeCurrentPosition(options = {}) {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.getCurrentPosition !== 'function') {
+    throw new Error('Native CoreLocation nicht verfügbar');
+  }
+  const coords = await window.BestWeatherNative.getCurrentPosition({
+    timeout: options.timeout || 10000,
+    maximumAge: options.maximumAge || 0
+  });
+  return {
+    coords: {
+      latitude: Number(coords.latitude),
+      longitude: Number(coords.longitude),
+      accuracy: Number(coords.accuracy ?? 50),
+      altitude: coords.altitude !== null && coords.altitude !== undefined ? Number(coords.altitude) : null
+    },
+    timestamp: Number(coords.timestamp || Date.now())
+  };
+}
+
+export async function getNativePushPermissionState() {
+  if (!isNativeIosApp()) return null;
+  try {
+    if (typeof window.BestWeatherNative.getPushPermission === 'function') {
+      return await window.BestWeatherNative.getPushPermission();
+    }
+  } catch (_) {}
+  return 'default';
+}
+
 export async function requestNativePushPermission() {
   if (!isNativeIosApp()) return null;
   try {
@@ -45,6 +112,27 @@ export async function requestNativePushPermission() {
     }
   } catch (_) {}
   return null;
+}
+
+export async function sendNativeLocalNotification({ id = '', title = 'Best Weather', body = '', tab = 'tab-overview' } = {}) {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.sendLocalNotification !== 'function') {
+    return { ok: false, error: 'Native Mitteilungen nicht verfügbar' };
+  }
+  return await window.BestWeatherNative.sendLocalNotification({ id, title, body, tab });
+}
+
+export async function scheduleNativeDailyBriefing({ enabled = false, hour = 7, minute = 0, title = '', body = '' } = {}) {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.scheduleDailyBriefing !== 'function') {
+    return { ok: false };
+  }
+  return await window.BestWeatherNative.scheduleDailyBriefing({ enabled, hour, minute, title, body });
+}
+
+export async function cancelNativeLocalNotifications() {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.cancelLocalNotifications !== 'function') {
+    return { ok: false };
+  }
+  return await window.BestWeatherNative.cancelLocalNotifications();
 }
 
 export function initNativeLegalLinks() {
