@@ -11,15 +11,11 @@ import { WeatherTourCache } from './weatherTourCache.js';
 import { MicroEngine } from '../microEngine.js';
 import { AlpineStorage } from '../storage.js';
 import { isNativeIosApp, isNativeNetworkOnline } from './nativeBridge.js';
+import { CACHE_CONFIG } from './cacheConfig.js';
 
-const TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
-const MAX_STATIC_TILES = 480;
-const OFFLINE_DATA_CACHES = [
-  'best-weather-static-tiles-v1',
-  'best-weather-terrarium-tiles-v1',
-  'best-weather-radar-tiles-v1',
-  'best-weather-api-v1'
-];
+const TILE_CACHE_NAME = CACHE_CONFIG.staticTileCacheName;
+const MAX_STATIC_TILES = CACHE_CONFIG.maxStaticTiles;
+const OFFLINE_DATA_CACHES = CACHE_CONFIG.offlineDataCaches;
 
 function latLonToTileXY(lat, lon, z) {
   const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));

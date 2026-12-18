@@ -173,8 +173,8 @@ export const ActualEngine = {
         isSyntheticGroundTruth: isSyn,
         temp: Math.round(elevAdjustedTemp * 10) / 10,
         apparentTemp: stationData.current.apparent_temperature || Math.round(elevAdjustedTemp * 10) / 10,
-        windSpeed: stationData.current.wind_speed_10m || 0,
-        windGusts: stationData.current.wind_gusts_10m || (stationData.current.wind_speed_10m ? Math.round(stationData.current.wind_speed_10m * 1.35) : 0),
+        windSpeed: stationData.current.wind_speed_10m ?? stationData.current.wind_speed_10 ?? stationData.current.wind_speed ?? 0,
+        windGusts: stationData.current.wind_gusts_10m ?? stationData.current.wind_gust_speed_10 ?? ((stationData.current.wind_speed_10m ?? stationData.current.wind_speed_10) ? Math.round((stationData.current.wind_speed_10m ?? stationData.current.wind_speed_10) * 1.35) : 0),
         precip: stationData.current.precipitation_60 ?? 0,
         weatherCode: stationData.current.weather_code || 0,
         pressureHpa: stationData.current.surface_pressure || null

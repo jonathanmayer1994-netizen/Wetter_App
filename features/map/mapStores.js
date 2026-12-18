@@ -33,7 +33,7 @@ function triggerOverlayRefresh(overlays) {
 // =============================================================================
 export const RainViewerRadarStore = {
   TILE_SIZE: 512,
-  MAX_CACHE: 160,
+  MAX_CACHE: (typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints || 0) > 1)) ? 48 : 120,
   tiles: new Map(), // key -> { status: 'loading'|'ready'|'error', dbzX10, snowMask, hasData }
   decodeCanvas: null,
   decodeCtx: null,

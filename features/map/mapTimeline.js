@@ -502,7 +502,7 @@ export function startPredictive3RingPreload(frames, host) {
   const liveIdx = state.map && state.map.liveRadarIndex !== undefined ? state.map.liveRadarIndex : 4;
 
   setTimeout(() => {
-    if (state.activeTab && state.activeTab !== 'tab-map' && document.hidden) return;
+    if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
     const r1Start = Math.max(0, liveIdx - 8);
     const r1End = Math.min(frames.length - 1, liveIdx + 24);
     for (let i = r1Start; i <= r1End; i++) {
@@ -518,7 +518,7 @@ export function startPredictive3RingPreload(frames, host) {
     : (cb) => setTimeout(cb, 100);
 
   runIdle(() => {
-    if (state.activeTab && state.activeTab !== 'tab-map' && document.hidden) return;
+    if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
     const r2Start = Math.min(frames.length - 1, liveIdx + 25);
     const r2End = Math.min(frames.length - 1, liveIdx + 96);
     for (let i = r2Start; i <= r2End; i++) {
@@ -527,7 +527,7 @@ export function startPredictive3RingPreload(frames, host) {
   });
 
   runIdle(() => {
-    if (state.activeTab && state.activeTab !== 'tab-map' && document.hidden) return;
+    if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
     const r3Start = Math.min(frames.length - 1, liveIdx + 97);
     const r3End = frames.length - 1;
     for (let i = r3Start; i <= r3End; i++) {

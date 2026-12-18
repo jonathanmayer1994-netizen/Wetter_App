@@ -89,10 +89,19 @@ export function setupFavorites(options = {}) {
   if (favToggle) favToggle.addEventListener('click', toggleFavoriteCurrent);
 
   if (gpsCard) {
-    gpsCard.addEventListener('click', () => {
+    const activateGpsCard = () => {
       if (window.triggerExactGps) window.triggerExactGps();
       if (onSwitchTabCallback) onSwitchTabCallback('tab-overview');
       else if (window.switchTab) window.switchTab('tab-overview');
+    };
+    if (!gpsCard.hasAttribute('tabindex')) gpsCard.setAttribute('tabindex', '0');
+    if (!gpsCard.hasAttribute('role')) gpsCard.setAttribute('role', 'button');
+    gpsCard.addEventListener('click', activateGpsCard);
+    gpsCard.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activateGpsCard();
+      }
     });
   }
 

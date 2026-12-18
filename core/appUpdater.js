@@ -206,15 +206,19 @@ async function fetchOriginSignature() {
   ]);
 
   if (!vData && !headSig) return null;
-  // Primär deterministische version.json verwenden; HEAD-ETag nur wenn version.json fehlt (verhindert Funkloch-Fehl-Reloads!)
-  const sig = vData
-    ? `v:${vData.version || ''}|b:${vData.build || ''}`
-    : `h:${headSig || ''}`;
-  return {
-    sig,
-    hasVersionFile: Boolean(vData),
-    token: hashShort(sig)
-  };
+  // Nur deterministische version.json verwenden; HEAD-ETag nur wenn version.json noch nie gesehen wurde
+  // (verhindert Flapping zwischen v:- und h:-Signaturen bei Funkloch/Proxy-Caching).
+  if (vData) {
+    const sig = `v:${vData.version || ''}|b:${vData.build || ''}`;
+    return { sig, hasVersionFile: true, token: hashShort(sig) };
+  }
+  let prevSig = null;
+  try { prevSig = localStorage.getItem(STORAGE_SIG_KEY); } catch (_) {}
+  if (prevSig && prevSig.startsWith('v:')) {
+    return null;
+  }
+  const sig = `h:${headSig || ''}`;
+  return { sig, hasVersionFile: false, token: hashShort(sig) };
 }
 
 export async function checkForAppUpdate({ reason = 'auto' } = {}) {
@@ -249,10 +253,10 @@ export async function checkForAppUpdate({ reason = 'auto' } = {}) {
       if (originInfo.sig !== prevSig) {
         try { localStorage.setItem(STORAGE_SIG_KEY, originInfo.sig); } catch (_) {}
         const isExplicitPtr = reason === 'ptr' && !isDeepLinkOpen();
-        if (originInfo.hasVersionFile && isExplicitPtr) {
+        const reg = await registerAndActivateSw(originInfo.token, { activateImmediately: isExplicitPtr });
+        if (originInfo.hasVersionFile && isExplicitPtr && reg?.active) {
           await clearNonTileCaches(originInfo.token);
         }
-        const reg = await registerAndActivateSw(originInfo.token, { activateImmediately: isExplicitPtr });
         if (isExplicitPtr) {
           userRequestedReload = true;
           const reloaded = triggerHardReload(reason);

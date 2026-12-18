@@ -13,11 +13,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.5.0">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.68.3">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.5.0">
-  <link rel="manifest" href="manifest.json?v=2.5.0">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.68.3">
+  <link rel="manifest" href="manifest.json?v=2.68.3">
   <meta name="theme-color" content="#0b1329">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- Instant Critical Dark Paint (Eliminates White Flash / FOUC on WebKit Boot) -->
   <style>
@@ -69,82 +70,15 @@
   <!-- Typography: Native Apple System Fonts (-apple-system / SF Pro / SF Mono) -->
 
 
-  <!-- Leaflet 2D High-Performance Map Engine (Lokal gebündelt für zuverlässigen Offline-/Funkloch-Start) -->
+  <!-- Leaflet 2D High-Performance Map Engine (Lokal gebündelt, defer unblocks HTML parsing) -->
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-  <script src="./vendor/leaflet/leaflet.js"></script>
+  <script src="./vendor/leaflet/leaflet.js" defer></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.3.0">
+  <link rel="stylesheet" href="style.css?v=2.68.3">
 
-  <!-- Adaptive Edge-to-Edge Viewport Sync (bypasses iOS Standalone black-translucent ~59px ICB cutoff) -->
-  <script>
-    (function () {
-      var lastFullHeight = 0;
-      function syncAppViewportMetrics() {
-        var root = document.documentElement;
-        if (!root) return;
-        var ua = navigator.userAgent || '';
-        var isAppleTouch = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-        var isStandalone = (window.navigator && window.navigator.standalone === true) ||
-          (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
-
-        var innerW = window.innerWidth || root.clientWidth || 0;
-        var innerH = window.innerHeight || root.clientHeight || 0;
-        var vv = window.visualViewport;
-        var vvH = vv ? Math.round(vv.height) : innerH;
-
-        var activeTag = document.activeElement && document.activeElement.tagName;
-        var isInputFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || Boolean(document.activeElement && document.activeElement.isContentEditable);
-
-        var isLandscape = innerW > innerH;
-        var sw = window.screen ? (isLandscape ? Math.max(window.screen.width, window.screen.height) : Math.min(window.screen.width, window.screen.height)) : innerW;
-        var sh = window.screen ? (isLandscape ? Math.min(window.screen.width, window.screen.height) : Math.max(window.screen.width, window.screen.height)) : innerH;
-
-        var targetH = innerH;
-        if (isAppleTouch && isStandalone && sh > 0 && Math.abs(innerW - sw) <= 6) {
-          if (sh > innerH && (sh - innerH) <= 130) {
-            targetH = sh;
-          } else if (!isInputFocused) {
-            targetH = Math.max(innerH, sh);
-          } else if (lastFullHeight >= sh - 2) {
-            targetH = lastFullHeight;
-          }
-        } else if (!isInputFocused) {
-          targetH = Math.max(innerH, vvH);
-        } else if (lastFullHeight > 0) {
-          targetH = lastFullHeight;
-        }
-
-        if (!isInputFocused && targetH > 0) {
-          lastFullHeight = targetH;
-        }
-        if (targetH > 0) {
-          root.style.setProperty('--app-height', targetH + 'px');
-        }
-      }
-
-      window.__syncAppViewportMetrics = syncAppViewportMetrics;
-      syncAppViewportMetrics();
-
-      window.addEventListener('resize', syncAppViewportMetrics, { passive: true });
-      window.addEventListener('orientationchange', function () {
-        setTimeout(syncAppViewportMetrics, 60);
-        setTimeout(syncAppViewportMetrics, 260);
-      }, { passive: true });
-      window.addEventListener('pageshow', syncAppViewportMetrics, { passive: true });
-      document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) setTimeout(syncAppViewportMetrics, 40);
-      });
-      document.addEventListener('focusout', function () {
-        setTimeout(function () {
-          syncAppViewportMetrics();
-        }, 80);
-      });
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', syncAppViewportMetrics, { passive: true });
-      }
-    })();
-  </script>
+  <!-- Adaptive Edge-to-Edge Viewport Sync & Inline-Handler Replacements (CSP-safe) -->
+  <script src="./core/viewportSync.js?v=2.68.3"></script>
 </head>
 
 <body class="weather-clear-day">
@@ -185,8 +119,8 @@
       <!-- Top Global App Bar -->
       <header class="global-navbar">
         <div class="nav-brand">
-          <img src="./logo.png" srcset="./logo.png 1x, ./apple-touch-icon.png 2x" alt="Best Weather Logo"
-            class="brand-logo" width="38" height="38" onerror="this.onerror=null; this.src='./favicon.png';">
+          <img src="./logo.png" alt="Best Weather Logo"
+            class="brand-logo" width="38" height="38">
           <div class="brand-text" id="brand-text">
             <span class="brand-title">Best Weather</span>
             <span class="brand-badge" id="location-type-badge" style="display:none;" aria-hidden="true">📍 Ort</span>
@@ -234,7 +168,7 @@
       </header>
 
       <!-- Main Navigation Tabs (Desktop Top / Mobile Bottom) -->
-      <nav class="main-tab-bar" id="main-tab-bar">
+      <nav class="main-tab-bar" id="main-tab-bar" aria-label="Hauptnavigation" role="tablist">
         <button type="button" class="tab-btn active" data-tab="tab-overview">
           <span class="tab-icon">🌤️</span>
           <span class="tab-label">Übersicht</span>
@@ -3403,8 +3337,7 @@
       <div class="tab-pane" id="tab-networks" data-hydrated="false">
         <template id="tpl-tab-networks">
           <div class="networks-top-nav">
-            <button type="button" class="networks-back-btn"
-              onclick="window.switchTab ? window.switchTab('tab-overview') : null">
+            <button type="button" class="networks-back-btn">
               <span>←</span>
               <span>Zurück zum Wetter</span>
             </button>
@@ -4417,7 +4350,7 @@
         <img id="webcam-modal-img" alt="Webcam Live View" class="webcam-modal-img">
         <div class="webcam-modal-meta" id="webcam-modal-meta">--</div>
         <div class="webcam-modal-actions">
-          <a id="webcam-official-link" href="#" onclick="if(this.getAttribute('href')==='#') return false;"
+          <a id="webcam-official-link" href="#"
             target="_blank" rel="noopener noreferrer" class="action-btn" style="display:none;"></a>
           <a id="webcam-external-link" href="#" target="_blank" rel="noopener noreferrer" class="action-btn"
             style="background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);">🏔️ Auf bergfex ansehen</a>
@@ -4624,7 +4557,7 @@
   <!-- =================================================================== -->
   <!-- NATIVE MOBILE BOTTOM TAB BAR (iOS / TOUCH SCREENS) -->
   <!-- =================================================================== -->
-  <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" role="tablist">
     <button class="mbn-btn active" data-tab="tab-overview" type="button">
       <span class="mbn-icon">🌤️</span>
       <span class="mbn-label">Wetter</span>
@@ -4654,10 +4587,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Autonome iOS-PWA & Service-Worker Update-Engine -->
-  <script type="module">
-    import { initAppUpdater } from './core/appUpdater.js';
-    initAppUpdater();
-  </script>
+  <script type="module" src="./core/updaterBoot.js?v=2.68.3"></script>
 </body>
 
 </html>

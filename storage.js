@@ -5,9 +5,10 @@
  */
 
 import { calculateHaversineDistanceKm } from './core/domUtils.js';
+import { CACHE_CONFIG } from './core/cacheConfig.js';
 
 const DB_NAME = 'BestWeatherAlpineDB';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 let dbPromise = null;
 let debouncedTourTimer = null;
@@ -27,14 +28,21 @@ function getDB() {
 
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
+      const tx = e.target.transaction;
       if (!db.objectStoreNames.contains('tours')) {
         db.createObjectStore('tours', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('gpx_raw')) {
         db.createObjectStore('gpx_raw', { keyPath: 'id' });
       }
+      let weatherStore;
       if (!db.objectStoreNames.contains('weather')) {
-        db.createObjectStore('weather', { keyPath: 'id' });
+        weatherStore = db.createObjectStore('weather', { keyPath: 'id' });
+      } else {
+        weatherStore = tx.objectStore('weather');
+      }
+      if (weatherStore && !weatherStore.indexNames.contains('timestamp')) {
+        weatherStore.createIndex('timestamp', 'timestamp', { unique: false });
       }
       if (!db.objectStoreNames.contains('meta')) {
         db.createObjectStore('meta', { keyPath: 'key' });
@@ -42,8 +50,14 @@ function getDB() {
       if (!db.objectStoreNames.contains('device_favorites')) {
         db.createObjectStore('device_favorites', { keyPath: 'deviceId' });
       }
+      let tileStore;
       if (!db.objectStoreNames.contains('map_tiles')) {
-        db.createObjectStore('map_tiles', { keyPath: 'key' });
+        tileStore = db.createObjectStore('map_tiles', { keyPath: 'key' });
+      } else {
+        tileStore = tx.objectStore('map_tiles');
+      }
+      if (tileStore && !tileStore.indexNames.contains('timestamp')) {
+        tileStore.createIndex('timestamp', 'timestamp', { unique: false });
       }
     };
 
@@ -462,7 +476,7 @@ export const AlpineStorage = {
 
   async clearOfflineWeatherCache() {
     try {
-      ['alpine_offline_weather', 'alpine_offline_weather_data', 'alpine_offline_last_location', 'tour_current_tour', 'bw_http_l2_index'].forEach(k => {
+      ['alpine_offline_weather', 'alpine_offline_weather_data', 'alpine_offline_last_location', 'tour_current_tour', CACHE_CONFIG.httpL2IndexKey].forEach(k => {
         try { localStorage.removeItem(k); } catch (_) {}
       });
       for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -701,13 +715,14 @@ export const AlpineStorage = {
 
   /**
    * Speichert einzelne Kartenkachel binär in IndexedDB (Fallback für iOS WKWebView ohne CacheStorage)
+   * Nutzt timestamp-Index + openKeyCursor(), damit keine binären ArrayBuffer für Eviction geladen werden.
    */
-  async saveMapTile(url, arrayBuffer, contentType = 'image/png', maxTiles = 320) {
+  async saveMapTile(url, arrayBuffer, contentType = 'image/png', maxTiles = CACHE_CONFIG.maxIdbMapTiles) {
     if (!url || !arrayBuffer) return false;
     try {
       const db = await getDB();
       if (!db.objectStoreNames.contains('map_tiles')) return false;
-      await new Promise((resolve) => {
+      const saved = await new Promise((resolve) => {
         const tx = db.transaction('map_tiles', 'readwrite');
         tx.objectStore('map_tiles').put({
           key: String(url),
@@ -718,31 +733,33 @@ export const AlpineStorage = {
         });
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
       });
-      // Altes Limit durchsetzen
+      if (!saved) return false;
+
       if (maxTiles > 0) {
-        const metaList = await new Promise((resolve) => {
+        const totalCount = await new Promise((resolve) => {
           const tx = db.transaction('map_tiles', 'readonly');
-          const req = tx.objectStore('map_tiles').openCursor();
-          const entries = [];
-          req.onsuccess = (e) => {
-            const c = e.target.result;
-            if (c) {
-              entries.push({ key: c.value.key, timestamp: c.value.timestamp || 0 });
-              c.continue();
-            } else {
-              resolve(entries);
-            }
-          };
-          req.onerror = () => resolve([]);
+          const req = tx.objectStore('map_tiles').count();
+          req.onsuccess = () => resolve(Number(req.result || 0));
+          req.onerror = () => resolve(0);
         });
-        if (metaList.length > maxTiles) {
-          metaList.sort((a, b) => a.timestamp - b.timestamp);
-          const toDelete = metaList.slice(0, metaList.length - maxTiles);
+        const excess = totalCount - maxTiles;
+        if (excess > 0) {
           await new Promise((resolve) => {
             const tx = db.transaction('map_tiles', 'readwrite');
             const store = tx.objectStore('map_tiles');
-            toDelete.forEach((item) => store.delete(item.key));
+            const src = store.indexNames.contains('timestamp') ? store.index('timestamp') : store;
+            const req = typeof src.openKeyCursor === 'function' ? src.openKeyCursor() : src.openCursor();
+            let deleted = 0;
+            req.onsuccess = (e) => {
+              const c = e.target.result;
+              if (c && deleted < excess) {
+                store.delete(c.primaryKey);
+                deleted++;
+                c.continue();
+              }
+            };
             tx.oncomplete = () => resolve();
             tx.onerror = () => resolve();
           });

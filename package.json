@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check app.js microEngine.js sw.js storage.js httpClient.js gpx.worker.js background.worker.js physics.worker.js data/*.js core/*.js features/*.js features/map/*.js scripts/*.mjs"
+    "check": "node scripts/check-syntax.mjs",
+    "check:version": "node scripts/check-version-sync.mjs",
+    "sync:version": "node scripts/check-version-sync.mjs --fix"
   },
   "keywords": [
     "alpine-weather",

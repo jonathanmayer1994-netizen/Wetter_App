@@ -1358,13 +1358,17 @@ export const MicroEngine = {
       // 1. ZAMG (Österreich) via GeoSphere Austria TAWES API (CORS: *)
       if (best.network === 'ZAMG' && best.zamgId) {
         try {
-          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,RR,RRM&station_ids=${best.zamgId}`;
+          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,RR,RRM,FF,FX&station_ids=${best.zamgId}`;
           const res = await resilientFetch(url, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh });
           const feat = res?.features?.[0];
           const t = feat?.properties?.parameters?.TL?.data?.[0];
           const rr10 = feat?.properties?.parameters?.RR?.data?.[0];
           const rrm10 = feat?.properties?.parameters?.RRM?.data?.[0];
+          const ffMs = feat?.properties?.parameters?.FF?.data?.[0];
+          const fxMs = feat?.properties?.parameters?.FX?.data?.[0];
           const precip10 = (typeof rr10 === 'number') ? rr10 : (typeof rrm10 === 'number' ? rrm10 : null);
+          const windKmh = (typeof ffMs === 'number' && Number.isFinite(ffMs)) ? Math.round(ffMs * 3.6 * 10) / 10 : null;
+          const gustKmh = (typeof fxMs === 'number' && Number.isFinite(fxMs)) ? Math.round(fxMs * 3.6 * 10) / 10 : null;
           if (typeof t === 'number') {
             const timeIso = feat?.properties?.timestamp || new Date().toISOString();
             return {
@@ -1382,6 +1386,8 @@ export const MicroEngine = {
               },
               current: {
                 temperature: t,
+                wind_speed_10m: windKmh,
+                wind_gusts_10m: gustKmh,
                 precipitation_10: precip10,
                 precipitation_60: precip10 !== null ? Math.round(precip10 * 6 * 10) / 10 : null,
                 timestamp: timeIso
@@ -3183,10 +3189,39 @@ export const MicroEngine = {
       const wGfs = strategy.weights.gfs;
       const wTotal = (wReg + wEc + wGfs) || 1;
 
-      // Gewichteter Multi-Modell Konsens
-      const weightedCurrentTemp = Math.round((((regTemp ?? 10) * wReg + (ecmwfTemp ?? 10) * wEc + (gfsTemp ?? 10) * wGfs) / wTotal) * 10) / 10;
-      const weightedPrecip24h = Math.round(((regPrecipSum * wReg + ecmwfPrecipSum * wEc + gfsPrecipSum * wGfs) / wTotal) * 10) / 10;
-      const weightedMaxWind = Math.round((regMaxWind * wReg + ecmwfMaxWind * wEc + gfsMaxWind * wGfs) / wTotal);
+      const blendMetric = (entries, fallback) => {
+        if (entries.length === 0) return fallback;
+        let sumW = 0;
+        let sumVal = 0;
+        for (const [val, w] of entries) {
+          const wt = w > 0 ? w : 0.1;
+          sumVal += val * wt;
+          sumW += wt;
+        }
+        return sumW > 0 ? (sumVal / sumW) : fallback;
+      };
+
+      // Gewichteter Multi-Modell Konsens (nur tatsächlich verfügbare finite Werte mischen — keine Dummy-10°C!)
+      const currentTempEntries = [
+        [regTemp, wReg],
+        [ecmwfTemp, wEc],
+        [gfsTemp, wGfs]
+      ].filter(([v, w]) => typeof v === 'number' && Number.isFinite(v) && w > 0);
+      const weightedCurrentTemp = Math.round(blendMetric(currentTempEntries, 0) * 10) / 10;
+
+      const precipEntries = [
+        [regPrecipSum, wReg],
+        [ecmwfPrecipSum, wEc],
+        [gfsPrecipSum, wGfs]
+      ].filter(([v, w]) => typeof v === 'number' && Number.isFinite(v) && w > 0);
+      const weightedPrecip24h = Math.round(blendMetric(precipEntries, 0) * 10) / 10;
+
+      const windEntries = [
+        [regMaxWind, wReg],
+        [ecmwfMaxWind, wEc],
+        [gfsMaxWind, wGfs]
+      ].filter(([v, w]) => typeof v === 'number' && Number.isFinite(v) && w > 0);
+      const weightedMaxWind = Math.round(blendMetric(windEntries, 0));
 
       // Stündlicher gewichteter Vektor (nur über tatsächlich verfügbare Modell-Werte je Zeitschritt)
       const sliceLen = Math.min(maxSlice, h.time.length - idx);
@@ -3199,18 +3234,6 @@ export const MicroEngine = {
       const hourlyPrecipP10 = [];
       const hourlyPrecipP50 = [];
       const hourlyPrecipP90 = [];
-
-      const blendMetric = (entries, fallback) => {
-        if (entries.length === 0) return fallback;
-        let sumW = 0;
-        let sumVal = 0;
-        for (const [val, w] of entries) {
-          const wt = w > 0 ? w : 0.1;
-          sumVal += val * wt;
-          sumW += wt;
-        }
-        return sumW > 0 ? (sumVal / sumW) : fallback;
-      };
 
       for (let s = 0; s < sliceLen; s++) {
         const i = idx + s;

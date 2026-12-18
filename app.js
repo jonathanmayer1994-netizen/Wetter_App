@@ -32,6 +32,20 @@ import { initNotifications, openNotificationModal } from './features/notificatio
 import { TelemetryEngine } from './core/telemetryEngine.js';
 import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
 
+// Global Error Boundaries (prevents silent unhandled crashes in production)
+if (typeof window !== 'undefined' && !window.__bwErrorBoundaryBound) {
+  window.__bwErrorBoundaryBound = true;
+  window.addEventListener('error', (ev) => {
+    console.error('[BestWeather ErrorBoundary]', ev?.message || ev?.error || ev);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const msg = ev?.reason?.message || String(ev?.reason || '');
+    if (msg && !/AbortError/i.test(msg)) {
+      console.error('[BestWeather UnhandledRejection]', ev?.reason || ev);
+    }
+  });
+}
+
 // Central Dispatcher Event Bus Subscriptions
 export function setupDispatcherSubscriptions() {
   dispatcher.on(ACTIONS.LOCATION_SELECT, (targetLoc) => {
@@ -362,6 +376,13 @@ export async function loadLocation(loc, options = {}) {
     Object.keys(tabScrollPositions).forEach(k => { delete tabScrollPositions[k]; });
     Object.keys(tabHorizontalScrolls).forEach(k => { delete tabHorizontalScrolls[k]; });
   }
+  // Bricht laufende Vorhersage-Anfragen des vorherigen Standorts sofort ab & sichert Sequenz-Token
+  if (activeLocationAbortController) {
+    try { activeLocationAbortController.abort(); } catch (_) {}
+  }
+  activeLocationAbortController = new AbortController();
+  const currentSeq = ++activeLocationSequence;
+
   state.currentLocation = validLoc;
   state.isOfflineMode = typeof navigator !== 'undefined' && navigator.onLine === false;
   state.offlineMeta = null;
@@ -372,13 +393,6 @@ export async function loadLocation(loc, options = {}) {
   if (state.activeTab === 'tab-map' || forceRefresh) {
     ensureFreshMapRadar(forceRefresh);
   }
-
-  // Bricht laufende Vorhersage-Anfragen des vorherigen Standorts zuverlässig ab
-  if (activeLocationAbortController) {
-    try { activeLocationAbortController.abort(); } catch (_) {}
-  }
-  activeLocationAbortController = new AbortController();
-  const currentSeq = ++activeLocationSequence;
 
   // SÄULE 3: 0ms Warm Start & Instant Cache-Hydration (Stale-While-Revalidate)
   // Zeige SOFORT die zuletzt gespeicherten Daten dieses Standorts an, noch bevor das Netz anfragt!
@@ -400,6 +414,7 @@ export async function loadLocation(loc, options = {}) {
           cached = nearestInfo.entry;
         }
       }
+      if (currentSeq !== activeLocationSequence) return { ok: false, aborted: true };
       if (cached?.weatherData) {
         state.weatherData = cached.weatherData;
         if (cached.microData) state.microData = { ...cached.microData, weatherRaw: cached.weatherData };
@@ -681,6 +696,7 @@ export async function loadLocation(loc, options = {}) {
         nearestInfo = { entry: anyLatest, distanceKm: null };
       }
     }
+    if (currentSeq !== activeLocationSequence) return { ok: false, aborted: true };
     if (cached?.weatherData) {
       hideConnectionErrorOverlay();
       const networkDown = (typeof navigator !== 'undefined' && navigator.onLine === false) ||

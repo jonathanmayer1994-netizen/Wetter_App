@@ -361,7 +361,7 @@ export function renderSearchRecentsAndPresetsDropdown() {
 
 export function determineIfMountain(name, featureCode, elevation) {
   const n = name.toLowerCase();
-  if (OFFICIAL_KNOWN_ELEVATIONS[n] && OFFICIAL_KNOWN_ELEVATIONS[n].isMountain !== undefined) {
+  if (Object.hasOwn(OFFICIAL_KNOWN_ELEVATIONS, n) && OFFICIAL_KNOWN_ELEVATIONS[n].isMountain !== undefined) {
     return OFFICIAL_KNOWN_ELEVATIONS[n].isMountain;
   }
   if (featureCode && featureCode.startsWith('PPL')) {
@@ -776,7 +776,7 @@ export function setupSearch(options = {}) {
             let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
             let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
 
-            if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
+            if (Object.hasOwn(OFFICIAL_KNOWN_ELEVATIONS, nLower)) {
               officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
               isMtn = OFFICIAL_KNOWN_ELEVATIONS[nLower].isMountain;
             }
@@ -897,7 +897,7 @@ export function setupSearch(options = {}) {
           const nLower = item.name.toLowerCase();
           let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
           let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
-          if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
+          if (Object.hasOwn(OFFICIAL_KNOWN_ELEVATIONS, nLower)) {
             officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
             isMtn = OFFICIAL_KNOWN_ELEVATIONS[nLower].isMountain;
           }
@@ -1164,7 +1164,7 @@ export function setupSpotlightAndQuickGps() {
             const nLower = item.name.toLowerCase();
             let officialElev = Number.isFinite(Number(item.elevation)) ? Math.round(Number(item.elevation)) : 500;
             let isMtn = determineIfMountain(item.name, item.feature_code, officialElev);
-            if (OFFICIAL_KNOWN_ELEVATIONS[nLower]) {
+            if (Object.hasOwn(OFFICIAL_KNOWN_ELEVATIONS, nLower)) {
               officialElev = OFFICIAL_KNOWN_ELEVATIONS[nLower].elevation;
               isMtn = OFFICIAL_KNOWN_ELEVATIONS[nLower].isMountain;
             }

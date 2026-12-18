@@ -1,28 +1,45 @@
 # =============================================================================
-# BEST WEATHER — All-in-GitLab CI/CD Pipeline (Pages Hosting + Web Push Engine)
+# BEST WEATHER — All-in-GitLab CI/CD Pipeline (Verify + Pages + Web Push)
 # =============================================================================
-# 1. `pages` runs ONLY on `git push` to default branch -> deploys PWA to GitLab Pages
-# 2. `weather_push_dispatch` runs ONLY on `schedule` / `api` / `web` / `trigger`
+# 1. `verify` runs syntax checks & unit tests on push / merge requests
+# 2. `pages` runs ONLY on `git push` to default branch -> deploys PWA to GitLab Pages
+# 3. `weather_push_dispatch` runs ONLY on `schedule` / `api` / `web` / `trigger`
 #    -> evaluates all anonymous UUID devices (WEATHER_PUSH_DEV_<UUID_HEX>)
 #    -> persists state to WEATHER_PUSH_STATE (+ cache fallback)
 #    -> supports instant E2E test push via PUSH_TEST_DEVICE_ID
 # =============================================================================
 
 stages:
+  - verify
   - deploy
   - notify
+
+# 0. QUALITÄTS-GATE (Syntax & Unit-Tests)
+verify:
+  stage: verify
+  image: node:20-alpine
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - node scripts/check-syntax.mjs
+    - npm test
+    - node scripts/check-version-sync.mjs
 
 # 1. GITLAB PAGES DEPLOYMENT
 pages:
   stage: deploy
   image: alpine:3.20
+  needs: ["verify"]
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - mkdir -p public
-    - cp -r index.html privacy.html manifest.json sw.js app.js style.css microEngine.js storage.js httpClient.js gpx.worker.js background.worker.js physics.worker.js version.json core features vendor config data public/
+    - cp -r index.html privacy.html manifest.json sw.js app.js style.css microEngine.js storage.js httpClient.js gpx.worker.js background.worker.js physics.worker.js version.json core features vendor data public/
     - cp -f apple-touch-icon.png favicon.png icon-192.png icon-512.png logo.png public/ 2>/dev/null || true
     - echo "✓ Best Weather PWA erfolgreich für GitLab Pages gepackt."
   artifacts:

@@ -296,12 +296,23 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     }
 
     const t = e.touches[0];
+    const currentPane = getActiveTabPane();
+    if (!currentPane || (currentPane.id !== 'tab-overview' && currentPane.id !== 'tab-mountain')) {
+      gestureActive = false;
+      gestureTarget = null;
+      directionLocked = null;
+      activeTouchId = null;
+      isPulling = false;
+      activePaneEl = null;
+      return;
+    }
     if (!canPull(e.target)) {
       gestureActive = false;
       gestureTarget = null;
       directionLocked = null;
       activeTouchId = null;
       isPulling = false;
+      activePaneEl = null;
       return;
     }
 
@@ -312,7 +323,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     gestureActive = true;
     directionLocked = null;
     isPulling = false;
-    activePaneEl = getActiveTabPane();
+    activePaneEl = currentPane;
   }
 
   function handleTouchMove(e) {
@@ -338,8 +349,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       // Sofort beim ersten Abwärts-Mikro-Impuls preventDefault() aufrufen,
       // bevor iOS UIScrollView die Geste als nativen Scroll kapert!
       if (diffY > 0 && (diffY >= diffX * 0.75 || diffX <= 3)) {
-        const liveTarget = resolveLiveTarget(gestureTarget, e.target, x, y);
-        if (!canPull(liveTarget)) {
+        if (!activePaneEl || (activePaneEl.scrollTop > 3) || (getScrollY() > 3)) {
           directionLocked = 'native';
           gestureActive = false;
           gestureTarget = null;

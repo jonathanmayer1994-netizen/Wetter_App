@@ -8,16 +8,17 @@
  */
 
 import { escapeHtml, getLocalCalendarDateKey as getLocalDateKey } from './core/domUtils.js';
+import { CACHE_CONFIG } from './core/cacheConfig.js';
 export { escapeHtml, getLocalDateKey };
 
-const L2_INDEX_KEY = 'bw_http_l2_index_v1';
+const L2_INDEX_KEY = CACHE_CONFIG.httpL2IndexKey;
 const L2_ENTRY_PREFIX = 'bw_l2_';
 const COOLDOWN_STORAGE_KEY = 'bw_api_cooldowns_v1';
 const STATS_STORAGE_KEY = 'bw_api_quota_stats_v1';
 
-const MAX_L2_ENTRIES = 40;
-const MAX_L2_TOTAL_CHARS = 2_200_000;
-const MAX_L2_ENTRY_CHARS = 550_000;
+const MAX_L2_ENTRIES = CACHE_CONFIG.maxHttpL2Entries;
+const MAX_L2_TOTAL_CHARS = CACHE_CONFIG.maxHttpL2TotalChars;
+const MAX_L2_ENTRY_CHARS = 350_000;
 const DEFAULT_STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24h Stale-Fallback Aufbewahrung
 const DEFAULT_429_COOLDOWN_MS = 90 * 1000;
 const MIN_429_COOLDOWN_MS = 15 * 1000;
@@ -303,6 +304,15 @@ function readL2Cache(cacheKey, overrideTtlMs = null) {
     }
 
     const staleByDay = isForecastCacheStaleForToday(parsed.v, parsed.ts, effectiveTtl);
+
+    // LRU-Reihenfolge bei Cache-Hit aktualisieren
+    const idx = loadL2Index(ls);
+    const pos = idx.findIndex((e) => e && e.id === id);
+    if (pos >= 0 && pos < idx.length - 1) {
+      const [hitItem] = idx.splice(pos, 1);
+      idx.push(hitItem);
+      saveL2Index(ls, idx);
+    }
 
     return {
       data: parsed.v,
@@ -706,9 +716,11 @@ export async function resilientFetch(url, options = {}) {
     );
   }
 
-  // 4. In-Flight Request Deduplication: Nur Requests ohne eigenes AbortSignal teilen dasselbe Promise
+  // 4. In-Flight Request Deduplication: Nur Requests ohne eigenes AbortSignal teilen dasselbe Roh-Promise;
+  //    transformResponse wird erst nach Abschluss pro Aufrufer ausgeführt (kein Cross-Caller Leak).
   if (!cancelCategory && !forceRefresh && !options.signal && inFlightRequests.has(key)) {
-    return inFlightRequests.get(key);
+    const shared = await inFlightRequests.get(key);
+    return typeof transformResponse === 'function' ? transformResponse(clonePayload(shared)) : clonePayload(shared);
   }
 
   // 5. Vorherige Anfrage gleicher Kategorie abbrechen (z. B. Tipp-Suche)
@@ -763,7 +775,6 @@ export async function resilientFetch(url, options = {}) {
       });
 
       const res = await Promise.race([networkPromise, timeoutPromise]);
-      if (timeoutId) clearTimeout(timeoutId);
 
       // HTTP 429: Globaler Circuit Breaker greift SOFORT ohne Retry-Sturm!
       if (res.status === 429) {
@@ -813,23 +824,21 @@ export async function resilientFetch(url, options = {}) {
         }
       } catch (_) {}
 
-      const rawData = await res.json();
+      const rawData = await Promise.race([res.json(), timeoutPromise]);
+      if (timeoutId) clearTimeout(timeoutId);
 
       recordExternalNetworkCall(url, callCost, remainingHeader !== null ? { lastRemainingQuota: remainingHeader } : null);
 
-      const data = typeof transformResponse === 'function'
-        ? transformResponse(rawData)
-        : rawData;
-
-      // Bei Erfolg L1 + L2 Cache aktualisieren
-      if (ttlMs > 0 && data !== undefined && data !== null) {
-        memoryCache.set(key, data, ttlMs, staleTtlMs);
+      // Bei Erfolg Rohdaten in L1 + L2 Cache ablegen (damit geteilte In-Flight-Aufrufer sauber transformieren)
+      if (ttlMs > 0 && rawData !== undefined && rawData !== null) {
+        const cachePayload = typeof transformResponse === 'function' ? transformResponse(clonePayload(rawData)) : rawData;
+        memoryCache.set(key, cachePayload, ttlMs, staleTtlMs);
         if (persist) {
-          writeL2Cache(key, data, ttlMs, staleTtlMs);
+          writeL2Cache(key, cachePayload, ttlMs, staleTtlMs);
         }
       }
 
-      return data;
+      return rawData;
     } catch (err) {
       if (timeoutId) clearTimeout(timeoutId);
 
@@ -872,7 +881,8 @@ export async function resilientFetch(url, options = {}) {
       .catch(() => {});
   }
 
-  return fetchPromise;
+  const result = await fetchPromise;
+  return typeof transformResponse === 'function' ? transformResponse(clonePayload(result)) : result;
 }
 
 if (typeof window !== 'undefined') {

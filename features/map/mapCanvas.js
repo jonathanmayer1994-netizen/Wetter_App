@@ -104,10 +104,18 @@ export const WeatherCanvasEngine = {
           this._windGrid.u = msg.uGrid;
           this._windGrid.v = msg.vGrid;
           this._windGrid.spd = msg.spdGrid;
+          if (this._pendingWindMeta && this._pendingWindMeta.jobId === msg.jobId) {
+            this._windGrid.vpKey = this._pendingWindMeta.vpKey;
+            this._windGrid.frameKey = this._pendingWindMeta.frameKey;
+            this._windGrid.width = this._pendingWindMeta.width;
+            this._windGrid.height = this._pendingWindMeta.height;
+            this._pendingWindMeta = null;
+          }
           this._windGrid.hasData = true;
         }
       };
       this._worker.onerror = () => {
+        this._pendingWindMeta = null;
         this._workerFailed = true;
         try { this._worker.terminate(); } catch (_) {}
         this._worker = null;
@@ -628,14 +636,11 @@ export const WeatherCanvasEngine = {
     const frameKey = frame ? String(frame.timestampMs || frame.minuteOffset || '') : 'live';
     if (wg.hasData && wg.vpKey === vpKey && wg.frameKey === frameKey && wg.width === width && wg.height === height) return;
 
-    wg.vpKey = vpKey;
-    wg.frameKey = frameKey;
-    wg.width = width;
-    wg.height = height;
-
     const worker = this._initWorker();
     if (worker && wg.hasData) {
-      // Laufendes Feld im Hintergrund-Worker neu berechnen (keine doppelte Synchronberechnung!)
+      // Laufendes Feld im Hintergrund-Worker neu berechnen; vpKey/frameKey erst bei Erfolg übernehmen!
+      const jobId = ++this._workerJobId;
+      this._pendingWindMeta = { jobId, vpKey, frameKey, width, height };
       const compactStations = new Array(stations.length);
       for (let i = 0; i < stations.length; i++) {
         const s = stations[i];
@@ -647,7 +652,7 @@ export const WeatherCanvasEngine = {
         };
       }
       worker.postMessage({
-        jobId: ++this._workerJobId,
+        jobId,
         type: 'windGrid',
         cols,
         rows,
@@ -671,6 +676,10 @@ export const WeatherCanvasEngine = {
         wg.spd[idx] = vec.speed;
       }
     }
+    wg.vpKey = vpKey;
+    wg.frameKey = frameKey;
+    wg.width = width;
+    wg.height = height;
     wg.hasData = true;
   },
 
@@ -1227,9 +1236,8 @@ export const WeatherCanvasEngine = {
         peakTemp += t; peakElev += elev; peakCount++;
       }
     }
-    const microInv = state.microClimate && Number.isFinite(state.microClimate.inversionTopMeters)
-      ? state.microClimate.inversionTopMeters
-      : null;
+    const rawMicroInv = state.microData?.atmosphere?.inversionTopMeters ?? state.microClimate?.inversionTopMeters;
+    const microInv = Number.isFinite(rawMicroInv) ? rawMicroInv : null;
     if (microInv !== null && (!frame || Math.abs(frame.minuteOffset || 0) <= 60)) {
       return Math.max(550, Math.min(2000, microInv));
     }

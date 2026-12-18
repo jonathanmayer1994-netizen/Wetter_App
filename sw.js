@@ -15,7 +15,7 @@ const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
 const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const API_CACHE_NAME = 'best-weather-api-v1';
-const MAX_STATIC_TILES = 320;
+const MAX_STATIC_TILES = 480; // Synchron mit core/cacheConfig.js (CACHE_CONFIG.maxStaticTiles)
 const MAX_TERRARIUM_TILES = 64;
 const MAX_RADAR_TILES = 80;
 const MAX_API_ENTRIES = 30;
@@ -43,6 +43,11 @@ const STATIC_ASSETS = [
   './core/alpinePhysics.js',
   './core/dailyReportEngine.js',
   './core/offlinePackManager.js',
+  './core/cacheConfig.js',
+  './core/timeUtils.js',
+  './core/modalManager.js',
+  './core/viewportSync.js',
+  './core/updaterBoot.js',
   './core/domUtils.js',
   './core/appUpdater.js',
   './core/dispatcher.js',
@@ -103,6 +108,8 @@ const CORE_PRECACHE_ASSETS = [
   './vendor/leaflet/images/marker-icon-2x.png',
   './vendor/leaflet/images/marker-shadow.png',
   './app.js',
+  './core/viewportSync.js',
+  './core/updaterBoot.js',
   './core/domUtils.js',
   './core/appUpdater.js',
   './manifest.json',
