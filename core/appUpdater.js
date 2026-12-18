@@ -3,6 +3,8 @@
  * Solves GitHub Pages Varnish `max-age=600` caching & iOS Home-Screen WebKit suspend/resume locks.
  */
 
+import { isNativeIosApp } from './nativeBridge.js';
+
 const STORAGE_SIG_KEY = 'bw_deploy_sig';
 const RELOAD_TS_KEY = 'bw_last_update_reload_ts';
 const RELOAD_COOLDOWN_MS = 15000;
@@ -140,7 +142,7 @@ async function clearNonTileCaches(preserveToken = '') {
 }
 
 async function registerAndActivateSw(token, { activateImmediately = false } = {}) {
-  if (!('serviceWorker' in navigator)) return null;
+  if (isNativeIosApp() || !('serviceWorker' in navigator)) return null;
   const swUrl = token ? `./sw.js?v=${encodeURIComponent(token)}` : './sw.js';
   try {
     const reg = await navigator.serviceWorker.register(swUrl, {
@@ -222,6 +224,7 @@ export async function checkForAppUpdate({ reason = 'auto' } = {}) {
   const now = Date.now();
   const bypassThrottle = reason === 'boot' || reason === 'visibility' || reason === 'pageshow' || reason === 'online' || reason === 'ptr';
   if (activeCheckPromise) return activeCheckPromise;
+  if (isNativeIosApp()) return { updated: false, nativeBundle: true };
   if (!bypassThrottle && (now - lastCheckAt) < MIN_CHECK_GAP_MS) {
     return { updated: false, throttled: true };
   }

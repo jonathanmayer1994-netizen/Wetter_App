@@ -13,6 +13,7 @@
 import { AlpineStorage } from '../storage.js';
 import { state } from '../core/state.js';
 import { escapeHtml, validateHttpsUrl } from '../core/domUtils.js';
+import { isNativeIosApp, initNativeLegalLinks, requestNativePushPermission } from '../core/nativeBridge.js';
 import { recommendStormBoostCron } from '../core/nowcastEngine.js';
 import { haversineDistanceKm, refreshGpsForPushSilently } from './search.js';
 import {
@@ -581,6 +582,17 @@ async function gitlabApiFetch(apiPath, options = {}, allowRetry = true) {
 // =============================================================================
 
 export function checkPushSupport() {
+  if (isNativeIosApp()) {
+    return {
+      supported: true,
+      hasSW: false,
+      hasPush: true,
+      hasNotification: true,
+      isIOS: true,
+      isStandalone: true,
+      permission: currentConfig.enabled ? 'granted' : 'default'
+    };
+  }
   const hasSW = 'serviceWorker' in navigator;
   const hasPush = 'PushManager' in window;
   const hasNotification = 'Notification' in window;
@@ -639,6 +651,20 @@ export function saveNotificationState() {
 }
 
 export async function enablePushNotifications() {
+  if (isNativeIosApp()) {
+    const granted = await requestNativePushPermission();
+    if (granted === false) {
+      currentConfig.enabled = false;
+      saveNotificationState();
+      updateUIElements();
+      throw new Error('Berechtigung für Benachrichtigungen wurde abgelehnt.');
+    }
+    currentConfig.enabled = true;
+    saveNotificationState();
+    updateUIElements();
+    return { native: true, granted: Boolean(granted) };
+  }
+
   const support = checkPushSupport();
   if (!support.supported) {
     if (support.isIOS && !support.isStandalone) {
@@ -1302,8 +1328,15 @@ function updateUIElements() {
     settingsOpenFeedBtn.style.display = currentConfig.enabled ? '' : 'none';
   }
 
+  const gitlabSection = document.getElementById('notif-section-gitlab');
+  if (gitlabSection) {
+    gitlabSection.style.display = isNativeIosApp() ? 'none' : '';
+  }
+
   if (supportHint) {
-    if (support.isIOS && !support.isStandalone) {
+    if (isNativeIosApp()) {
+      supportHint.style.display = 'none';
+    } else if (support.isIOS && !support.isStandalone) {
       supportHint.style.display = 'block';
       supportHint.innerHTML = '📱 <strong>iOS Hinweis:</strong> Füge die App über das Teilen-Symbol <span style="font-size:1.1em">⎋</span> zu deinem <strong>Home-Bildschirm</strong> hinzu, um native Push-Mitteilungen auf dem Sperrbildschirm zu empfangen.';
     } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
@@ -1805,6 +1838,7 @@ function readFormValues() {
 // =============================================================================
 
 export function initNotifications() {
+  initNativeLegalLinks();
   loadNotificationState();
   populateNotificationFormFromState();
   updateUIElements();

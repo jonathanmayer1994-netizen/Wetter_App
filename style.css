@@ -21413,6 +21413,7 @@ body.glass-eco .beacon-wave {
   #settings-sec-notifications { order: 4; }
   #settings-sec-system { order: 5; }
   #settings-sec-offline { order: 6; }
+  #settings-sec-legal { order: 7; }
 }
 
 @media (min-width: 1024px) {

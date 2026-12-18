@@ -28,6 +28,7 @@ let activeBustToken = DEPLOY_TOKEN;
 const STATIC_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './version.json',
   './style.css',
   './app.js',
@@ -38,6 +39,7 @@ const STATIC_ASSETS = [
   './background.worker.js',
   './physics.worker.js',
   './core/telemetryEngine.js',
+  './core/nativeBridge.js',
   './core/alpinePhysics.js',
   './core/dailyReportEngine.js',
   './core/offlinePackManager.js',
@@ -93,6 +95,7 @@ const STATIC_ASSETS = [
 const CORE_PRECACHE_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './version.json',
   './style.css',
   './vendor/leaflet/leaflet.css',

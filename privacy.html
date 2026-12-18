@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Datenschutzerklärung — Best Weather</title>
+  <meta name="theme-color" content="#0b1329">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: max(24px, env(safe-area-inset-top)) 16px max(36px, env(safe-area-inset-bottom));
+      background: linear-gradient(180deg, #0b1329 0%, #111c3a 100%);
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      padding: 24px 22px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .updated { font-size: 13px; color: #94a3b8; margin-bottom: 22px; }
+    h2 { font-size: 17px; margin: 22px 0 8px; color: #e2e8f0; }
+    p, li { font-size: 14.5px; color: #cbd5e1; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <a class="back-link" href="./index.html">← Zurück zu Best Weather</a>
+    <h1>Datenschutzerklärung</h1>
+    <div class="updated">Stand: Dezember 2026 • Best Weather</div>
+
+    <h2>1. Grundprinzip: Datensparsamkeit &amp; kein Tracking</h2>
+    <p>
+      Best Weather verfolgt keine Nutzeraktivitäten über andere Apps oder Websites hinweg. Es werden
+      <strong>keine Werbe-IDs (IDFA)</strong>, keine Analyse-Tracker und keine personenbezogenen Nutzerkonten eingesetzt.
+    </p>
+
+    <h2>2. Standortdaten (GPS)</h2>
+    <p>
+      Die Freigabe deines Standorts ist vollständig freiwillig. Alle Kernfunktionen (Orts- und Bergsuche,
+      Kartenansicht, GPX-Routenanalyse und Offline-Pakete) funktionieren auch ohne GPS-Freigabe.
+    </p>
+    <ul>
+      <li><strong>Zweck:</strong> Abruf lokaler Wetter-, Höhen-, Lawinen- und Kartendaten für deine aktuelle Position.</li>
+      <li><strong>Verarbeitung:</strong> Es werden ausschließlich geografische Koordinaten (Breitengrad/Längengrad) an die jeweiligen Wetter- und Geocoding-Dienste übermittelt – niemals Name, Geräte-ID oder Nutzerprofil.</li>
+      <li><strong>Lokale Speicherung:</strong> Der zuletzt gewählte Standort und Offline-Wetterdaten bleiben lokal auf deinem Gerät gespeichert und können jederzeit in den Einstellungen gelöscht werden.</li>
+    </ul>
+
+    <h2>3. Externe Wetter-, Lawinen- &amp; Kartendienste</h2>
+    <p>Zur Berechnung der Prognosen ruft die App per verschlüsseltem HTTPS-Verbindungsaufbau Daten von öffentlichen meteorologischen Schnittstellen ab, darunter:</p>
+    <ul>
+      <li>Open-Meteo (Wetter-, Höhen- und Luftqualitätsmodelle)</li>
+      <li>Offizielle Lawinenwarndienste &amp; Messnetze (SLF Davos, LWD Bayern, Albina / avalanche.report, GeoSphere Austria, DWD / BrightSky, MET Norway, AINEVA)</li>
+      <li>Karten- &amp; Radar-Kacheln (OpenStreetMap, OpenTopoMap, ArcGIS, RainViewer) sowie öffentliche Berg-Webcams</li>
+    </ul>
+
+    <h2>4. GPX-Routen &amp; Favoriten</h2>
+    <p>
+      Importierte GPX-Dateien und gespeicherte Favoriten werden ausschließlich lokal in deinem Gerät (Browser- bzw. App-Speicher) verarbeitet. Nur die Wegpunkt-Koordinaten der Route werden zur Wetterabfrage an die Wetter-API gesendet.
+    </p>
+
+    <h2>5. Push-Benachrichtigungen (optional)</h2>
+    <p>
+      Sofern du Benachrichtigungen aktivierst, wird ein rein zufälliges, anonymes Push-Token (bzw. eine anonyme Geräte-UUID ohne Gerätemetadaten) ausschließlich zum Versand von Wetter-, Unwetter- und Frostwarnungen verwendet. Du kannst Benachrichtigungen jederzeit in den Geräteeinstellungen deaktivieren.
+    </p>
+
+    <h2>6. Kontakt &amp; Support</h2>
+    <p>
+      Bei Fragen zum Datenschutz oder Support-Anliegen erreichst du uns über das Projekt-Support-Portal:
+      <a href="https://github.com/jonathanmayer1994-netizen/Wetter_App/issues" target="_blank" rel="noopener noreferrer">Best Weather Support</a>.
+    </p>
+  </main>
+</body>
+</html>
