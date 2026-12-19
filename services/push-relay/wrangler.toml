@@ -1,0 +1,40 @@
+name = "bestweather-push-relay"
+main = "src/worker.mjs"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+ALLOWED_ORIGINS = "https://jonathanmayer1994-netizen.github.io"
+MAX_DEVICES = "10000"
+MAX_CLUSTERS_PER_CRON = "25"
+APP_ENV = "production"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bestweather-push-prod"
+database_id = "REPLACE_WITH_PROD_D1_ID"
+
+[[kv_namespaces]]
+binding = "WEATHER_CACHE"
+id = "REPLACE_WITH_PROD_KV_ID"
+
+[env.staging]
+name = "bestweather-push-relay-staging"
+
+[env.staging.vars]
+ALLOWED_ORIGINS = "https://jonathanmayer1994-netizen.github.io,http://localhost:8080"
+MAX_DEVICES = "500"
+MAX_CLUSTERS_PER_CRON = "10"
+APP_ENV = "staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "bestweather-push-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+
+[[env.staging.kv_namespaces]]
+binding = "WEATHER_CACHE"
+id = "REPLACE_WITH_STAGING_KV_ID"

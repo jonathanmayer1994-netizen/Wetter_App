@@ -1,0 +1,15 @@
+/**
+ * BEST WEATHER — Clean @layer overrides (no !important needed)
+ * New accessibility & motion polish rules live here and override @layer legacy safely.
+ */
+:focus-visible {
+  outline: 2px solid rgb(56 189 248 / 85%);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topline-progress-bar,
+  .topline-progress-bar .tpb-fill {
+    transition: none;
+  }
+}

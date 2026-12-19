@@ -37,7 +37,7 @@ function bestWeatherTargetPlugin(isIos) {
       handler(html) {
         let out = html
           // Remove manual ?v=... cache-busting so Vite resolves & hashes CSS/modules cleanly
-          .replace(/href="style\.css\?v=[^"]+"/g, 'href="./style.css"')
+          .replace(/href="style\.css\?v=[^"]+"/g, 'href="./styles/main.css"')
           .replace(/src="\.\/core\/updaterBoot\.js\?v=[^"]+"/g, 'src="./core/updaterBoot.js"')
           .replace(/src="\.\/core\/viewportSync\.js\?v=[^"]+"/g, 'src="./core/viewportSync.js"')
           .replace(/href="(apple-touch-icon\.png|favicon\.png|manifest\.json)\?v=[^"]+"/g, 'href="./$1"');

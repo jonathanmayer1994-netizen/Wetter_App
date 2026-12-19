@@ -1,0 +1,10 @@
+/**
+ * BEST WEATHER — CSS @layer Cascade Entry (Phase P5)
+ * Declares deterministic layer precedence so extracted view/component sheets
+ * override legacy style.css cleanly WITHOUT needing !important.
+ */
+@layer reset, tokens, legacy, base, layout, components, views, utilities, overrides;
+
+@import "./tokens.css" layer(tokens);
+@import "../style.css" layer(legacy);
+@import "./overrides.css" layer(overrides);

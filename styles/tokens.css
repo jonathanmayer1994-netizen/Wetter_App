@@ -1,0 +1,42 @@
+/**
+ * BEST WEATHER — Canonical Design Tokens (CSS @layer tokens)
+ * Gradual Strangler-Fig migration target for P5 (style.css -> styles/).
+ * Standardized breakpoints: 480px (sm) / 768px (md) / 1024px (lg) / 1280px (xl).
+ */
+:root {
+  /* Breakpoint reference tokens */
+  --bw-bp-sm: 480px;
+  --bw-bp-md: 768px;
+  --bw-bp-lg: 1024px;
+  --bw-bp-xl: 1280px;
+
+  /* Hardware-friendly glass blur tiers (target: <45 active backdrop-filters) */
+  --bw-blur-sm: 8px;
+  --bw-blur-md: 12px;
+  --bw-blur-lg: 20px;
+
+  /* Corner radii */
+  --bw-radius-sm: 0.625rem;
+  --bw-radius-md: 1rem;
+  --bw-radius-lg: 1.5rem;
+  --bw-radius-pill: 999px;
+
+  /* Z-index scale */
+  --bw-z-base: 1;
+  --bw-z-sticky: 40;
+  --bw-z-nav: 80;
+  --bw-z-modal: 900;
+  --bw-z-toast: 9900;
+
+  /* Motion (GPU-composited only: transform, opacity) */
+  --bw-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --bw-dur-fast: 150ms;
+  --bw-dur-med: 240ms;
+
+  /* Scalable rem typography scale (supports iOS Dynamic Type) */
+  --bw-text-xs: 0.75rem;
+  --bw-text-sm: 0.8125rem;
+  --bw-text-base: 0.9375rem;
+  --bw-text-lg: 1.125rem;
+  --bw-text-xl: 1.375rem;
+}

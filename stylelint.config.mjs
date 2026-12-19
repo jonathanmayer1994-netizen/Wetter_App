@@ -36,7 +36,7 @@ export default {
     'value-no-vendor-prefix': null,
     'selector-no-vendor-prefix': null,
     'no-descending-specificity': null,
-    'declaration-block-single-line-max-declarations': null,
+    'color-function-alias-notation': null,
     'declaration-block-no-shorthand-property-overrides': null,
     'font-family-no-missing-generic-family-keyword': null,
     'import-notation': null
