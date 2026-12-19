@@ -54,6 +54,33 @@ function isAllowedWebPushEndpoint(rawUrl) {
   }
 }
 
+function sanitizeLocName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, 60);
+}
+
+export function validateLocationPatch(body) {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, error: 'Invalid JSON body' };
+  }
+  const latRounded = roundCoord(body.lat);
+  const lonRounded = roundCoord(body.lon);
+  if (!Number.isFinite(latRounded) || latRounded < -90 || latRounded > 90) {
+    return { ok: false, error: 'lat must be within [-90, 90]' };
+  }
+  if (!Number.isFinite(lonRounded) || lonRounded < -180 || lonRounded > 180) {
+    return { ok: false, error: 'lon must be within [-180, 180]' };
+  }
+  const tz = typeof body.tz === 'string' && /^[A-Za-z0-9_+\-/]{1,64}$/.test(body.tz.trim())
+    ? body.tz.trim()
+    : null;
+  const locName = sanitizeLocName(body.locName);
+  return {
+    ok: true,
+    data: { latRounded, lonRounded, tz, locName: locName || null }
+  };
+}
+
 export function validateDeviceRegistration(body) {
   if (!body || typeof body !== 'object') {
     return { ok: false, error: 'Invalid JSON body' };
@@ -111,6 +138,7 @@ export function validateDeviceRegistration(body) {
     ? r.briefingTime
     : '07:00';
 
+  const locName = sanitizeLocName(r.locName || body.locName);
   const rules = {
     briefingAlert: Boolean(r.briefingAlert),
     briefingTime,
@@ -123,7 +151,8 @@ export function validateDeviceRegistration(body) {
     frostThreshold: Math.round(clampNum(r.frostThreshold, 0, -20, 5)),
     nowcastRainAlert: Boolean(r.nowcastRainAlert),
     pollenAlert: Boolean(r.pollenAlert),
-    pollenThreshold: Math.round(clampNum(r.pollenThreshold, 2, 1, 4))
+    pollenThreshold: Math.round(clampNum(r.pollenThreshold, 2, 1, 4)),
+    ...(locName ? { locName } : {})
   };
 
   return {
@@ -148,7 +177,7 @@ export function buildCorsHeaders(request, allowedOriginsCsv = '') {
     .filter(Boolean);
   const headers = {
     'Vary': 'Origin',
-    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, PATCH, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400'
   };

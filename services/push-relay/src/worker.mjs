@@ -2,23 +2,35 @@
  * BEST WEATHER — Zero-Knowledge Push-Relay Worker (Cloudflare Workers + D1 + KV)
  * Endpoints:
  *   GET    /v1/health
+ *   GET    /v1/config
  *   PUT    /v1/devices/me
+ *   PATCH  /v1/devices/me/location
  *   DELETE /v1/devices/me
- *   POST   /v1/devices/me/test
+ *   POST   /v1/devices/me/test   ({ kind?: "test" | "briefing" })
  * Cron:
- *   every 10 minutes — processes up to MAX_CLUSTERS_PER_CRON rounded-location clusters
- *   to respect Cloudflare Workers Free-Tier subrequest limits (< 50 subrequests/run).
+ *   every 10 minutes — fetches cluster weather (KV-cached), evaluates alert &
+ *   morning briefing rules via shared core/push/alertEngine.js, dispatches
+ *   APNs / RFC 8291 encrypted Web Push, commits cooldown state only after send,
+ *   and removes dead (404/410) devices automatically.
  */
 
 import {
   sha256Hex,
   extractBearerToken,
   validateDeviceRegistration,
+  validateLocationPatch,
   buildCorsHeaders,
   checkRateLimit
 } from './security.mjs';
 import { sendApnsNotification } from './apns.mjs';
-import { sendWebPushTrigger } from './webpush.mjs';
+import { sendWebPushNotification } from './webpush.mjs';
+import {
+  getLocalTimeInfo,
+  evaluateAlertRules,
+  buildMorningBriefingPayload
+} from '../../../core/push/alertEngine.js';
+
+const MAX_CRON_SUBREQUESTS = 40; // Leave headroom under Cloudflare Free Tier 50-subrequest cap
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
@@ -31,25 +43,64 @@ function jsonResponse(payload, status = 200, extraHeaders = {}) {
   });
 }
 
-async function fetchClusterWeatherCached(lat, lon, tz, env) {
-  const cacheKey = `wx:${lat.toFixed(2)},${lon.toFixed(2)}:${tz}`;
-  if (env.WEATHER_CACHE) {
-    const cached = await env.WEATHER_CACHE.get(cacheKey, 'json');
-    if (cached) return cached;
+function getCapabilities(env) {
+  return {
+    webpush: Boolean(env?.VAPID_PUBLIC_KEY && env?.VAPID_PRIVATE_KEY),
+    apns: Boolean(env?.APNS_KEY_P8 && env?.APNS_KEY_ID && env?.APNS_TEAM_ID && env?.APNS_BUNDLE_ID)
+  };
+}
+
+function safeParseJson(raw, fallback = {}) {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : fallback;
+  } catch {
+    return fallback;
   }
+}
+
+async function fetchClusterWeatherCached(lat, lon, tz, env, fetchImpl = fetch) {
+  const cacheKey = `wx:${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${tz || 'Europe/Berlin'}`;
+  if (env?.WEATHER_CACHE) {
+    const cached = await env.WEATHER_CACHE.get(cacheKey, 'json');
+    if (cached) return { data: cached, fromCache: true };
+  }
+  const hourlyParams = 'temperature_2m,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,freezing_level_height,sunshine_duration,uv_index,cape';
+  const dailyParams = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,uv_index_max,snowfall_sum';
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&current=temperature_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m` +
-    `&hourly=temperature_2m,precipitation,weather_code,wind_gusts_10m,freezing_level_height,cape` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunshine_duration` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m` +
+    `&hourly=${hourlyParams}` +
+    `&minutely_15=precipitation,rain,weather_code&forecast_minutely_15=8` +
+    `&daily=${dailyParams}` +
     `&timezone=${encodeURIComponent(tz || 'Europe/Berlin')}&forecast_days=2`;
-  const res = await fetch(url);
+  const res = await fetchImpl(url);
   if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
   const data = await res.json();
-  if (env.WEATHER_CACHE) {
+  if (env?.WEATHER_CACHE) {
     await env.WEATHER_CACHE.put(cacheKey, JSON.stringify(data), { expirationTtl: 600 });
   }
-  return data;
+  return { data, fromCache: false };
+}
+
+async function deliverToDevice(row, payload, env, deps = {}) {
+  const apnsSender = deps.sendApnsNotification || sendApnsNotification;
+  const webPushSender = deps.sendWebPushNotification || sendWebPushNotification;
+  if (row.platform === 'apns') {
+    return await apnsSender({
+      deviceToken: row.push_target,
+      apnsEnv: row.apns_env || 'production',
+      payload,
+      env
+    });
+  }
+  return await webPushSender({
+    subscription: row.push_target,
+    payload,
+    env,
+    fetchImpl: deps.fetchImpl
+  });
 }
 
 export async function handleRequest(request, env, deps = {}) {
@@ -61,7 +112,32 @@ export async function handleRequest(request, env, deps = {}) {
   }
 
   if (url.pathname === '/v1/health' && request.method === 'GET') {
-    return jsonResponse({ ok: true, service: 'bestweather-push-relay', env: env?.APP_ENV || 'dev' }, 200, cors);
+    return jsonResponse(
+      {
+        ok: true,
+        service: 'bestweather-push-relay',
+        env: env?.APP_ENV || 'dev',
+        capabilities: getCapabilities(env)
+      },
+      200,
+      cors
+    );
+  }
+
+  if (url.pathname === '/v1/config' && request.method === 'GET') {
+    const caps = getCapabilities(env);
+    return jsonResponse(
+      {
+        ok: true,
+        env: env?.APP_ENV || 'dev',
+        vapidPublicKey: env?.VAPID_PUBLIC_KEY || null,
+        webPushEnabled: caps.webpush,
+        apnsEnabled: caps.apns,
+        cronIntervalMin: 10
+      },
+      200,
+      cors
+    );
   }
 
   if (!url.pathname.startsWith('/v1/devices/me')) {
@@ -123,7 +199,48 @@ export async function handleRequest(request, env, deps = {}) {
       nowSec
     ).run();
 
-    return jsonResponse({ ok: true, latRounded: d.latRounded, lonRounded: d.lonRounded }, 200, cors);
+    return jsonResponse({ ok: true, latRounded: d.latRounded, lonRounded: d.lonRounded, tz: d.tz }, 200, cors);
+  }
+
+  if (url.pathname === '/v1/devices/me/location' && request.method === 'PATCH') {
+    const rl = await checkRateLimit(env.DB, `loc:${deviceHash}`, 30, 3600, nowSec);
+    if (!rl.allowed) {
+      return jsonResponse({ error: 'Rate limit exceeded' }, 429, { ...cors, 'Retry-After': String(rl.retryAfterSec) });
+    }
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Malformed JSON body' }, 400, cors);
+    }
+    const validated = validateLocationPatch(body);
+    if (!validated.ok) {
+      return jsonResponse({ error: validated.error }, 400, cors);
+    }
+    const row = await env.DB.prepare('SELECT tz, rules_json FROM devices WHERE device_hash = ?').bind(deviceHash).first();
+    if (!row) {
+      return jsonResponse({ error: 'Device not registered' }, 404, cors);
+    }
+    const nextTz = validated.data.tz || row.tz || 'Europe/Berlin';
+    const nextRules = safeParseJson(row.rules_json, {});
+    if (validated.data.locName) {
+      nextRules.locName = validated.data.locName;
+    }
+    await env.DB.prepare(
+      'UPDATE devices SET lat_rounded = ?, lon_rounded = ?, tz = ?, rules_json = ?, updated_at = ? WHERE device_hash = ?'
+    ).bind(
+      validated.data.latRounded,
+      validated.data.lonRounded,
+      nextTz,
+      JSON.stringify(nextRules),
+      nowSec,
+      deviceHash
+    ).run();
+    return jsonResponse(
+      { ok: true, latRounded: validated.data.latRounded, lonRounded: validated.data.lonRounded, tz: nextTz },
+      200,
+      cors
+    );
   }
 
   if (url.pathname === '/v1/devices/me' && request.method === 'DELETE') {
@@ -133,50 +250,70 @@ export async function handleRequest(request, env, deps = {}) {
   }
 
   if (url.pathname === '/v1/devices/me/test' && request.method === 'POST') {
-    const rl = await checkRateLimit(env.DB, `test:${deviceHash}`, 3, 600, nowSec);
+    const rl = await checkRateLimit(env.DB, `test:${deviceHash}`, 5, 600, nowSec);
     if (!rl.allowed) {
       return jsonResponse({ error: 'Rate limit exceeded' }, 429, { ...cors, 'Retry-After': String(rl.retryAfterSec) });
     }
-    const row = await env.DB.prepare('SELECT platform, push_target, apns_env FROM devices WHERE device_hash = ?').bind(deviceHash).first();
+    const row = await env.DB.prepare(
+      'SELECT platform, push_target, apns_env, lat_rounded, lon_rounded, tz, rules_json FROM devices WHERE device_hash = ?'
+    ).bind(deviceHash).first();
     if (!row) {
       return jsonResponse({ error: 'Device not registered' }, 404, cors);
     }
 
-    const apnsSender = deps.sendApnsNotification || sendApnsNotification;
-    const testPayload = {
-      type: 'test',
-      title: 'Best Weather — Test-Push aktiv',
-      body: 'Verbindung zum Push-Relay erfolgreich hergestellt.',
-      tag: `bw-test-${nowSec}`,
-      data: { tab: 'tab-overview' }
-    };
+    let reqBody = {};
+    try {
+      const text = await request.text();
+      if (text) reqBody = JSON.parse(text);
+    } catch {
+      reqBody = {};
+    }
 
-    if (row.platform === 'apns') {
-      const res = await apnsSender({
-        deviceToken: row.push_target,
-        apnsEnv: row.apns_env || 'production',
-        payload: testPayload,
-        env
-      });
-      return jsonResponse(res, res.ok ? 200 : 502, cors);
+    let payload;
+    if (reqBody?.kind === 'briefing') {
+      const rules = safeParseJson(row.rules_json, {});
+      const { data: weather } = await fetchClusterWeatherCached(
+        row.lat_rounded,
+        row.lon_rounded,
+        row.tz || 'Europe/Berlin',
+        env,
+        deps.fetchImpl
+      );
+      const timeInfo = getLocalTimeInfo(row.tz || 'Europe/Berlin', 22, 6, new Date(nowSec * 1000));
+      const deviceConfig = {
+        location: {
+          name: rules.locName || 'Dein Standort',
+          lat: row.lat_rounded,
+          lon: row.lon_rounded,
+          tz: row.tz || 'Europe/Berlin'
+        },
+        rules
+      };
+      payload = buildMorningBriefingPayload(deviceConfig, weather, timeInfo);
+    } else {
+      payload = {
+        type: 'test',
+        title: 'Best Weather — Test-Push aktiv',
+        body: 'Verbindung zum Cloudflare Push-Relay erfolgreich hergestellt.',
+        tag: `bw-test-${nowSec}`,
+        data: { url: './', tab: 'tab-overview', type: 'test' }
+      };
     }
-    const webPushSender = deps.sendWebPushTrigger || sendWebPushTrigger;
-    const wpRes = await webPushSender({
-      subscription: row.push_target,
-      env
-    });
-    if (wpRes.skipped) {
-      return jsonResponse({ ok: true, queued: true, platform: 'webpush', reason: wpRes.reason }, 202, cors);
+
+    const res = await deliverToDevice(row, payload, env, deps);
+    if (res?.skipped) {
+      return jsonResponse({ ok: false, skipped: true, reason: res.reason }, 503, cors);
     }
-    return jsonResponse(wpRes, wpRes.ok ? 200 : 502, cors);
+    return jsonResponse({ ...res, title: payload.title }, res.ok ? 200 : 502, cors);
   }
 
   return jsonResponse({ error: 'Method not allowed' }, 405, cors);
 }
 
-export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000)) {
-  const maxClusters = Math.max(1, Math.min(25, Number(env.MAX_CLUSTERS_PER_CRON) || 25));
+export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), deps = {}) {
+  const maxClusters = Math.max(1, Math.min(20, Number(env.MAX_CLUSTERS_PER_CRON) || 20));
   const staleCutoffSec = nowSec - 180 * 24 * 3600;
+  const nowMs = nowSec * 1000;
 
   // Cleanup expired inactive devices (> 180 days)
   await env.DB.prepare('DELETE FROM devices WHERE updated_at < ?').bind(staleCutoffSec).run();
@@ -188,18 +325,93 @@ export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000)) 
   ).bind(maxClusters).all();
 
   let checkedClusters = 0;
+  let sentCount = 0;
+  let removedGone = 0;
+  let subrequestsUsed = 0;
+
   for (const cluster of (clusters || [])) {
+    if (subrequestsUsed >= MAX_CRON_SUBREQUESTS) break;
     try {
-      await fetchClusterWeatherCached(cluster.lat_rounded, cluster.lon_rounded, cluster.tz, env);
-      await env.DB.prepare(
-        'UPDATE devices SET last_checked_at = ? WHERE lat_rounded = ? AND lon_rounded = ? AND tz = ?'
-      ).bind(nowSec, cluster.lat_rounded, cluster.lon_rounded, cluster.tz).run();
+      const { data: weather, fromCache } = await fetchClusterWeatherCached(
+        cluster.lat_rounded,
+        cluster.lon_rounded,
+        cluster.tz,
+        env,
+        deps.fetchImpl
+      );
+      if (!fromCache) subrequestsUsed++;
+
+      const { results: devices } = await env.DB.prepare(
+        'SELECT device_hash, platform, push_target, apns_env, lat_rounded, lon_rounded, tz, rules_json, state_json, consecutive_410 ' +
+        'FROM devices WHERE lat_rounded = ? AND lon_rounded = ? AND tz = ?'
+      ).bind(cluster.lat_rounded, cluster.lon_rounded, cluster.tz).all();
+
+      const timeInfo = getLocalTimeInfo(cluster.tz || 'Europe/Berlin', 22, 6, new Date(nowMs));
+
+      for (const row of (devices || [])) {
+        if (subrequestsUsed >= MAX_CRON_SUBREQUESTS) break;
+        const rules = safeParseJson(row.rules_json, {});
+        const deviceState = safeParseJson(row.state_json, {});
+        const deviceConfig = {
+          location: {
+            name: rules.locName || 'Dein Standort',
+            lat: row.lat_rounded,
+            lon: row.lon_rounded,
+            tz: row.tz || 'Europe/Berlin'
+          },
+          rules
+        };
+
+        const alerts = evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs, { deferStateCommit: true });
+        let stateDirty = false;
+        let goneHit = false;
+
+        for (const alert of alerts) {
+          if (subrequestsUsed >= MAX_CRON_SUBREQUESTS) break;
+          const cleanPayload = { ...alert };
+          const commitFn = cleanPayload._onSent;
+          delete cleanPayload._onSent;
+          subrequestsUsed++;
+
+          try {
+            const res = await deliverToDevice(row, cleanPayload, env, deps);
+            if (res?.ok) {
+              if (typeof commitFn === 'function') commitFn();
+              stateDirty = true;
+              sentCount++;
+            } else if (res?.gone) {
+              goneHit = true;
+              break;
+            }
+          } catch (err) {
+            console.error('[PushRelay Cron] Delivery failed:', row.device_hash.slice(0, 8), err?.message || err);
+          }
+        }
+
+        if (goneHit) {
+          const nextGone = Number(row.consecutive_410 || 0) + 1;
+          if (nextGone >= 2) {
+            await env.DB.prepare('DELETE FROM devices WHERE device_hash = ?').bind(row.device_hash).run();
+            await env.DB.prepare('DELETE FROM rate_limits WHERE bucket_key LIKE ?').bind(`%:${row.device_hash}`).run();
+            removedGone++;
+          } else {
+            await env.DB.prepare('UPDATE devices SET consecutive_410 = ?, last_checked_at = ? WHERE device_hash = ?')
+              .bind(nextGone, nowSec, row.device_hash).run();
+          }
+        } else if (stateDirty) {
+          await env.DB.prepare('UPDATE devices SET state_json = ?, consecutive_410 = 0, last_checked_at = ? WHERE device_hash = ?')
+            .bind(JSON.stringify(deviceState), nowSec, row.device_hash).run();
+        } else {
+          await env.DB.prepare('UPDATE devices SET last_checked_at = ? WHERE device_hash = ?')
+            .bind(nowSec, row.device_hash).run();
+        }
+      }
       checkedClusters++;
     } catch (err) {
       console.error('[PushRelay Cron] Cluster fetch failed:', cluster.lat_rounded, cluster.lon_rounded, err?.message || err);
     }
   }
-  return { checkedClusters };
+  return { checkedClusters, sentCount, removedGone, subrequestsUsed };
 }
 
 export default {

@@ -2877,8 +2877,7 @@
           <!-- Quick Navigation Pills -->
           <div class="notif-quick-nav" role="navigation" aria-label="Abschnittsnavigation">
             <button type="button" class="notif-nav-pill" data-scroll-to="notif-section-rules">⚡ Alarmregeln</button>
-            <button type="button" class="notif-nav-pill" data-scroll-to="notif-section-schedule">⏱️ Zeitplan &amp;
-              Taktung</button>
+            <button type="button" class="notif-nav-pill" data-scroll-to="notif-section-schedule">🌙 Ruhezeit &amp; Tests</button>
           </div>
 
           <!-- Master Toggle Card -->
@@ -2893,6 +2892,9 @@
               <span class="ios-slider"></span>
             </label>
           </div>
+
+          <!-- Cloudflare Push-Relay Status Card -->
+          <div class="notif-backend-banner" id="notif-backend-status-banner" style="display:none;" role="status"></div>
 
           <!-- Push-Standort Quelle (Echter GPS-Standort vs. Fester Ort) -->
           <div class="notif-section-card" id="notif-section-location">
@@ -2926,33 +2928,37 @@
             </div>
 
             <details class="notif-shortcut-accordion" id="notif-shortcut-accordion">
-              <summary class="notif-dev-summary">📱 iPhone Kurzbefehl: Auto-GPS auch bei geschlossener App</summary>
+              <summary class="notif-dev-summary">📱 iPhone Kurzbefehl: Auto-GPS bei geschlossener App</summary>
               <div class="notif-dev-content">
                 <p class="notif-card-desc">
-                  Auf iOS dürfen geschlossene Web-Apps kein Hintergrund-GPS abrufen. Mit einer 2-Schritt-Automation in der Apple-App <strong>Kurzbefehle</strong> (z.&nbsp;B. täglich um 06:45 Uhr) bleibt dein Morgenbericht immer exakt an deinem echten Aufenthaltsort — selbst ohne die App vorher zu öffnen:
+                  Mit einer 2-Schritt-Automation in der Apple-App <strong>Kurzbefehle</strong> (z.&nbsp;B. täglich um 06:45&nbsp;Uhr) bleibt dein Morgenbericht immer an deinem echten Aufenthaltsort — ohne Konto und ohne die App vorher zu öffnen:
                 </p>
                 <ol class="notif-shortcut-steps">
                   <li>Automation → <strong>Tageszeit 06:45 Uhr</strong> → <em>Sofort ausführen</em>.</li>
                   <li>Aktion <strong>„Aktuellen Standort abrufen“</strong> hinzufügen.</li>
-                  <li>Aktion <strong>„Inhalte von URL abrufen“</strong> hinzufügen (Methode: <code>PUT</code>):</li>
+                  <li>Aktion <strong>„Inhalte von URL abrufen“</strong> hinzufügen (Methode: <code>PATCH</code>):</li>
                 </ol>
                 <div class="notif-field notif-field-full">
-                  <span class="nrr-label">1. Endpunkt-URL (Geräte-Standort-Variable <code id="notif-shortcut-var-name">WEATHER_PUSH_LOC_…</code>):</span>
+                  <span class="nrr-label">1. Endpunkt-URL (Cloudflare Push-Relay):</span>
                   <div class="nrr-copy-line">
-                    <code id="notif-shortcut-url" class="nrr-code">https://gitlab.com/api/v4/projects/…</code>
+                    <code id="notif-shortcut-url" class="nrr-code">https://bestweather-push-relay-staging.bestweather-app.workers.dev/v1/devices/me/location</code>
                     <button type="button" id="notif-copy-shortcut-url-btn" class="nrr-copy-btn">📋 Kopieren</button>
                   </div>
                 </div>
                 <div class="notif-field notif-field-full">
-                  <span class="nrr-label">2. Request-Body (JSON → Feld <code>value</code> mit Kurzbefehl-Variablen befüllen):</span>
+                  <span class="nrr-label">2. Request-Body (JSON, mit Kurzbefehl-Variablen befüllen):</span>
                   <div class="nrr-copy-line">
-                    <code id="notif-shortcut-body" class="nrr-code">{"value":"{\"lat\":LAT,\"lon\":LON}"}</code>
+                    <code id="notif-shortcut-body" class="nrr-code">{"lat":LAT,"lon":LON}</code>
                     <button type="button" id="notif-copy-shortcut-body-btn" class="nrr-copy-btn">📋 Kopieren</button>
                   </div>
                 </div>
-                <p class="notif-card-desc" style="margin:0; opacity:0.78;">
-                  Header: <code>PRIVATE-TOKEN: &lt;dein GitLab Token mit api-Scope&gt;</code> &amp; <code>Content-Type: application/json</code>. Falls die Variable noch nicht existiert, einmal oben rechts auf <strong>„Jetzt aktualisieren“</strong> tippen.
-                </p>
+                <div class="notif-field notif-field-full">
+                  <span class="nrr-label">3. Header (<code>Content-Type: application/json</code> + anonymes Geräte-Secret):</span>
+                  <div class="nrr-copy-line">
+                    <code id="notif-shortcut-auth" class="nrr-code">Authorization: Bearer ••••••••</code>
+                    <button type="button" id="notif-copy-shortcut-auth-btn" class="nrr-copy-btn">🔑 Kopieren</button>
+                  </div>
+                </div>
               </div>
             </details>
           </div>
@@ -2986,7 +2992,7 @@
                 </div>
               </div>
 
-              <!-- 3. Frost & Glätte -->
+              <!-- 2. Frost & Glätte -->
               <div class="notif-rule-item" id="notif-rule-item-frost">
                 <div class="notif-rule-icon">❄️</div>
                 <div class="notif-rule-info">
@@ -2999,13 +3005,12 @@
                 </label>
               </div>
 
-              <!-- 4. Täglicher Bericht -->
+              <!-- 3. Täglicher Bericht -->
               <div class="notif-rule-item" id="notif-rule-item-briefing">
                 <div class="notif-rule-icon">📊</div>
                 <div class="notif-rule-info">
                   <div class="notif-rule-title">Täglicher Bericht</div>
-                  <div class="notif-rule-desc">Intelligente 24h-Tageszusammenfassung (Sonne, Schneefallgrenze &amp;
-                    Unwetter).</div>
+                  <div class="notif-rule-desc">Intelligente 24h-Tageszusammenfassung (Sonne, Schneefallgrenze &amp; Unwetter).</div>
                 </div>
                 <div class="notif-rule-control">
                   <input type="time" id="notif-rule-briefing-time" class="notif-time-input" value="07:00"
@@ -3017,7 +3022,7 @@
                 </div>
               </div>
 
-              <!-- 5. Akute Unwetter & DWD Gefahren -->
+              <!-- 4. Akute Unwetter & Gewitter -->
               <div class="notif-rule-item" id="notif-rule-item-severe">
                 <div class="notif-rule-icon">⚡</div>
                 <div class="notif-rule-info">
@@ -3030,7 +3035,7 @@
                 </label>
               </div>
 
-              <!-- 6. Regen-Nowcast-Push -->
+              <!-- 5. Regen-Nowcast-Push -->
               <div class="notif-rule-item" id="notif-rule-item-nowcast-rain">
                 <div class="notif-rule-icon">🌧️</div>
                 <div class="notif-rule-info">
@@ -3043,7 +3048,7 @@
                 </label>
               </div>
 
-              <!-- 7. Multi-Parameter Hagel- & Gewitter-Alarm -->
+              <!-- 6. Multi-Parameter Hagel- & Gewitter-Alarm -->
               <div class="notif-rule-item" id="notif-rule-item-hail">
                 <div class="notif-rule-icon">🧊</div>
                 <div class="notif-rule-info">
@@ -3061,30 +3066,16 @@
                   </label>
                 </div>
               </div>
-
-              <!-- 8. Gewitter-Turbo -->
-              <div class="notif-rule-item" id="notif-rule-item-storm-boost">
-                <div class="notif-rule-icon">🚀</div>
-                <div class="notif-rule-info">
-                  <div class="notif-rule-title">Gewitter-Turbo (alle 15 Min.)</div>
-                  <div class="notif-rule-desc">Prüft an gewitterträchtigen Nachmittagen (12–21 Uhr) automatisch alle 15 Min. statt stündlich</div>
-                </div>
-                <label class="ios-switch">
-                  <input type="checkbox" id="notif-rule-storm-boost" aria-label="Gewitter-Turbo alle 15 Minuten aktivieren">
-                  <span class="ios-slider"></span>
-                </label>
-              </div>
             </div>
           </div>
 
-          <!-- Zeitplan & Nachtruhe-Visualisierung Card -->
+          <!-- Ruhezeit-Visualisierung Card -->
           <div class="notif-section-card" id="notif-section-schedule">
             <div class="notif-card-header">
-              <span class="notif-card-icon">⏱️</span>
-              <span class="notif-card-title">Zeitplan &amp; 24h Ruhezeit-Fenster</span>
+              <span class="notif-card-icon">🌙</span>
+              <span class="notif-card-title">Ruhezeit &amp; Automatische Prüfung</span>
             </div>
 
-            <!-- 24-Stunden Zeitstrahl Visualizer -->
             <div class="notif-timeline-card">
               <div class="ntc-header">
                 <div class="ntc-title">
@@ -3116,57 +3107,21 @@
               </div>
 
               <div class="notif-timeline-legend">
-                <div class="ntl-item"><span class="ntl-dot dot-active"></span> 06:00–22:00 Uhr: Alarme aktiv</div>
-                <div class="ntl-item"><span class="ntl-dot dot-quiet"></span> 22:00–06:00 Uhr: Nachtruhe (0
-                  Compute-Min.)</div>
+                <div class="ntl-item"><span class="ntl-dot dot-active"></span> 06:00–22:00 Uhr: Alle 10 Min. aktiv</div>
+                <div class="ntl-item"><span class="ntl-dot dot-quiet"></span> 22:00–06:00 Uhr: Nachtruhe (außer Akutwarnungen)</div>
               </div>
-            </div>
-
-            <!-- Taktung Preset Cards -->
-            <div class="notif-presets-grid" id="notif-presets-grid">
-              <div class="notif-preset-card is-selected" data-preset="eco" role="button" tabindex="0">
-                <span class="npc-badge">⭐ Empfohlen</span>
-                <div class="npc-title">Eco</div>
-                <div class="npc-runs">12 Läufe/Tag • 360 Min./Mo.</div>
-                <div class="npc-runs" style="font-size:0.68rem; margin-top:2px;">100% Free-Tier Safe (&le; 400 Min.)
-                </div>
-              </div>
-              <div class="notif-preset-card" data-preset="hourly" role="button" tabindex="0">
-                <span class="npc-badge">Stündlich</span>
-                <div class="npc-title">Stündlich</div>
-                <div class="npc-runs">16 Läufe/Tag • 480 Min./Mo.</div>
-                <div class="npc-runs" style="font-size:0.68rem; margin-top:2px;">Prüfung zur vollen Stunde</div>
-              </div>
-              <div class="notif-preset-card" data-preset="highfreq" role="button" tabindex="0">
-                <span class="npc-badge">High-Freq</span>
-                <div class="npc-title">20-Minuten</div>
-                <div class="npc-runs">48 Läufe/Tag • Unbegrenzt</div>
-                <div class="npc-runs" style="font-size:0.68rem; margin-top:2px;">Ideal für eigenen Runner</div>
-              </div>
-            </div>
-
-            <!-- Form Select (synced with preset cards) -->
-            <div class="notif-field notif-field-full" style="margin-top: 4px;">
-              <label for="notif-gitlab-schedule" class="notif-field-label">Ausgewähltes Intervall:</label>
-              <select id="notif-gitlab-schedule" class="stsp-glass-input notif-schedule-select" style="cursor:pointer;"
-                aria-label="Zeitintervall">
-                <option value="eco" selected>Eco • 06–22 Uhr (12×/Tag, Free-Tier Safe)</option>
-                <option value="hourly">Stündlich • 06–22 Uhr (16×/Tag)</option>
-                <option value="highfreq">Alle 20 Min • 06–22 Uhr (48×/Tag)</option>
-              </select>
             </div>
           </div>
 
-          <!-- Action & Status Card (Minimalistisch & Nativ für Endnutzer) -->
+          <!-- Action & Status Card -->
           <div class="notif-section-card notif-user-actions-card">
             <div class="notif-user-actions-row">
               <button type="button" class="action-btn action-btn-secondary" id="notif-local-test-btn"
-                title="Zeigt sofort ein Banner auf diesem iPhone an, um iOS-Mitteilungen lokal zu testen">📱
-                Banner-Test</button>
+                title="Zeigt sofort ein Banner auf diesem Gerät an, um Mitteilungen lokal zu testen">📱 Banner-Test</button>
               <button type="button" class="action-btn action-btn-secondary" id="notif-test-btn"
-                title="Sendet einen echten Server-Push über GitLab CI & Apple APNs">🧪 Test-Push senden</button>
+                title="Sendet einen echten verschlüsselten Test-Push über das Cloudflare Push-Relay">🧪 Test-Push senden</button>
               <button type="button" class="action-btn action-btn-secondary" id="notif-test-briefing-btn"
-                title="Testet den echten Morgenbericht (buildDailyReport) über GitLab CI -> Apple APNs">📊 Morgenbericht testen</button>
+                title="Testet den echten Morgenbericht über das Cloudflare Push-Relay">📊 Morgenbericht testen</button>
               <button type="button" class="action-btn" id="notif-save-sync-btn">✓ Einstellungen sichern</button>
             </div>
             <div class="notif-footer-status">
@@ -3175,108 +3130,31 @@
             </div>
           </div>
 
-          <!-- Technische System-Informationen (Geräte-ID & Backend-Status) -->
+          <!-- Kompaktes System- & Datenschutz-Akkordeon (Cloudflare Zero-Knowledge) -->
           <details class="notif-dev-accordion" id="notif-tech-accordion">
-            <summary class="notif-dev-summary">🔒 Geräte-ID &amp; Systemstatus</summary>
+            <summary class="notif-dev-summary">🔒 Push-System &amp; Datenschutz</summary>
             <div class="notif-dev-content">
-              <!-- Anonyme Geräte-UUID Info-Leiste (100% individuell pro Gerät, 0 Gerätedaten) -->
               <div class="notif-device-privacy-bar" id="notif-device-privacy-bar"
-                title="Jedes Gerät erhält eine lokal erzeugte Zufalls-UUID für komplett eigene Benachrichtigungsregeln. Es werden keinerlei Gerätedaten, Modellnamen oder User-Agent übertragen.">
+                title="Auf dem Cloudflare-Relay wird ausschließlich der SHA-256-Hash deines zufälligen Geräte-Secrets gespeichert — keine Konten, keine präzisen GPS-Koordinaten (~1,1 km Rundung).">
                 <span class="ndp-icon" aria-hidden="true">🔒</span>
                 <div class="ndp-text">
                   <span>Geräte-ID: <code class="ndp-uuid" id="notif-device-uuid-label">--------</code></span>
-                  <span class="ndp-badge">Anonym • eigene Regeln • keine Gerätedaten</span>
+                  <span class="ndp-badge">Zero-Knowledge &middot; ~1,1 km Rundung &middot; kein Konto</span>
                 </div>
               </div>
 
-              <!-- Ehrlicher Backend-Verbindungsstatus (warnt transparent wenn kein Push-Server aktiv ist) -->
-              <div class="notif-backend-banner" id="notif-backend-status-banner" style="display:none;" role="status">
-              </div>
-            </div>
-          </details>
-
-          <!-- GitLab OAuth 2.0 PKCE & CI Backend Einstellungen -->
-          <details class="notif-dev-accordion" id="notif-section-gitlab">
-            <summary class="notif-dev-summary">🦊 GitLab Konto &amp; OAuth 2.0 PKCE Verbindung</summary>
-            <div class="notif-dev-content">
-              <p class="notif-card-desc">
-                <strong>100% in deinem GitLab-Account (OAuth 2.0 PKCE):</strong> Lege einmalig eine GitLab OAuth-App
-                (<code>Confidential: Aus</code>, Scope: <code>api</code>) an. Danach meldet sich jedes Apple-Gerät per 1
-                Tipp mit Face ID / Touch ID an — ohne Token-Kopieren!
-              </p>
-
-              <!-- OAuth Connect / Status Row -->
-              <div class="notif-oauth-box">
-                <div class="notif-oauth-status" id="notif-oauth-status-badge">⚪ Noch nicht mit GitLab verbunden</div>
-                <div class="notif-oauth-btns">
-                  <button type="button" class="action-btn action-btn-primary" id="notif-gitlab-oauth-btn">🦊 Mit GitLab
-                    verbinden (OAuth PKCE)</button>
-                  <button type="button" class="action-btn action-btn-secondary" id="notif-gitlab-disconnect-btn"
-                    style="display:none;">🔌 Trennen</button>
-                </div>
-                <div class="notif-redirect-row">
-                  <span class="nrr-label">Redirect URI für deine GitLab OAuth-App:</span>
-                  <div class="nrr-copy-line">
-                    <code id="notif-oauth-redirect-uri" class="nrr-code">https://…</code>
-                    <button type="button" id="notif-copy-redirect-btn" class="nrr-copy-btn">📋 Kopieren</button>
-                  </div>
-                  <a href="https://gitlab.com/-/user_settings/applications" target="_blank" rel="noopener noreferrer"
-                    class="notif-help-link">🦊 GitLab OAuth-App erstellen (Confidential: Aus, Scope: api) ↗</a>
-                </div>
-              </div>
-
-              <div class="notif-form-grid">
-                <div class="notif-field">
-                  <label for="notif-gitlab-host" class="notif-field-label">GitLab Host URL:</label>
-                  <input type="url" id="notif-gitlab-host" class="stsp-glass-input" value="https://gitlab.com"
-                    placeholder="https://gitlab.com">
-                </div>
-                <div class="notif-field">
-                  <label for="notif-gitlab-project" class="notif-field-label">Projekt-ID oder Pfad:</label>
-                  <input type="text" id="notif-gitlab-project" class="stsp-glass-input"
-                    placeholder="z. B. 12345678 oder benutzer/wetter_app">
-                </div>
-                <div class="notif-field">
-                  <label for="notif-gitlab-client-id" class="notif-field-label">GitLab OAuth Application ID (Client ID —
-                    öffentlich, kein Secret):</label>
-                  <input type="text" id="notif-gitlab-client-id" class="stsp-glass-input"
-                    placeholder="z. B. 8f2a9c4e1b…">
-                </div>
-                <div class="notif-field">
-                  <label for="notif-gitlab-token" class="notif-field-label">Optionaler Fallback: Personal Access Token
-                    (glpat-...):</label>
-                  <div class="notif-input-wrapper">
-                    <input type="password" id="notif-gitlab-token" class="stsp-glass-input"
-                      placeholder="glpat-... (nur nötig ohne OAuth)" autocomplete="off">
-                    <button type="button" id="notif-token-toggle-eye" class="notif-toggle-eye-btn"
-                      title="Token anzeigen/verbergen" aria-label="Token anzeigen">👁️</button>
-                  </div>
-                  <a href="https://gitlab.com/-/user_settings/personal_access_tokens?name=BestWeatherPush&amp;scopes=api"
-                    target="_blank" rel="noopener noreferrer" class="notif-help-link">🔑 Alternativ: GitLab Access Token
-                    erstellen (Scope: api) ↗</a>
-                </div>
-              </div>
-
-              <!-- Limit & Runner Analyse Box -->
-              <div class="notif-quota-box">
-                <div class="nqb-title">⏱️ Zeitplan &amp; GitLab Compute-Limit</div>
-                <div class="nqb-text">
-                  • <strong>Nachtruhe 22:00 bis 06:00 Uhr</strong>: 8 Stunden Pause spart täglich 33% Compute-Zeit und
-                  schützt vor nächtlichen Push-Tönen!<br>
-                  • <strong>Eco-Takt (12 Läufe/Tag)</strong> = <strong>~120 Min./Monat</strong> (max. 360 Min.
-                  konservativ) &rarr; Garantiert unter dem kostenlosen 400-Minuten-Limit auf GitLab.com!<br>
-                  • <strong>Stündlich (16 Läufe/Tag)</strong> = ~160 Min./Monat (Free-Tier Safe) |
-                  <strong>20-Minuten-Takt</strong> = 48 Läufe/Tag.<br>
-                  • <strong>Multi-Device &amp; State-Persistenz</strong>: Jedes Apple-Gerät hat seine eigene anonyme
-                  UUID-Variable (<code>WEATHER_PUSH_DEV_*</code>) + isolierten Cooldown-State.
-                </div>
+              <div class="notif-field notif-field-full">
+                <label for="notif-relay-env-select" class="notif-field-label">Push-Relay Umgebung:</label>
+                <select id="notif-relay-env-select" class="stsp-glass-input notif-schedule-select" style="cursor:pointer;"
+                  aria-label="Push-Relay Umgebung">
+                  <option value="staging" selected>Staging (Test-Relay · aktiv)</option>
+                  <option value="production">Production (Live-Relay)</option>
+                </select>
               </div>
 
               <div class="notif-actions-row">
-                <button type="button" class="action-btn action-btn-secondary" id="notif-create-schedule-btn">📅
-                  Pipeline-Schedule einrichten</button>
-                <button type="button" class="action-btn action-btn-secondary" id="notif-trigger-pipeline-btn">⚡ Pipeline
-                  jetzt starten</button>
+                <button type="button" class="action-btn action-btn-secondary" id="notif-relay-reconnect-btn">🔄 Relay neu verbinden</button>
+                <button type="button" class="action-btn action-btn-secondary" id="notif-relay-delete-btn">🗑️ Auf Server löschen</button>
               </div>
             </div>
           </details>

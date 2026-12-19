@@ -2,12 +2,15 @@
  * BEST WEATHER — Zero-Knowledge Push-Relay Client
  * Connects opt-in devices to the Cloudflare Workers + D1 + KV Push-Relay.
  * Privacy guarantees:
- *   - Generates a random local deviceSecret (never leaves device except over HTTPS Authorization: Bearer; server stores SHA-256 only).
+ *   - Generates a random local deviceSecret (server stores SHA-256 only).
  *   - Rounds coordinates to 0.01° (~1.1 km) before transmitting.
- *   - Feature-flagged off by default (`bw_push_relay_enabled`) until Production & APNs are activated.
+ *   - Fetches the live VAPID public key from `GET /v1/config` (never hardcoded).
  */
 
-export const DEFAULT_PUSH_RELAY_URL = 'https://bestweather-push-relay-staging.bestweather-app.workers.dev';
+export const STAGING_PUSH_RELAY_URL = 'https://bestweather-push-relay-staging.bestweather-app.workers.dev';
+export const PRODUCTION_PUSH_RELAY_URL = 'https://bestweather-push-relay.bestweather-app.workers.dev';
+export const DEFAULT_PUSH_RELAY_URL = STAGING_PUSH_RELAY_URL;
+
 export const PUSH_RELAY_ENABLED_KEY = 'bw_push_relay_enabled';
 export const PUSH_RELAY_SECRET_KEY = 'bw_push_relay_device_secret';
 export const PUSH_RELAY_URL_KEY = 'bw_push_relay_base_url';
@@ -35,6 +38,21 @@ function bytesToBase64Url(bytes) {
 }
 
 /**
+ * Converts a base64url VAPID public key into a Uint8Array for PushManager.subscribe().
+ * @param {string} base64String
+ * @returns {Uint8Array<ArrayBuffer>}
+ */
+export function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (String(base64String || '').length % 4)) % 4);
+  const base64 = (String(base64String || '') + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const buffer = new ArrayBuffer(raw.length);
+  const out = new Uint8Array(buffer);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/**
  * Generates a cryptographically strong URL-safe device secret (43 chars, 256-bit entropy).
  * @returns {string}
  */
@@ -42,6 +60,20 @@ export function generateDeviceSecret() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   return bytesToBase64Url(bytes);
+}
+
+/**
+ * Returns an anonymous short fingerprint (first 8 hex chars of SHA-256) for UI display.
+ * @param {string} secret
+ * @returns {Promise<string>}
+ */
+export async function getDeviceSecretFingerprint(secret) {
+  const bytes = new TextEncoder().encode(String(secret || ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 4)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -98,7 +130,7 @@ export function setPushRelayEnabled(enabled, storage) {
     if (enabled) s.setItem(PUSH_RELAY_ENABLED_KEY, '1');
     else s.removeItem(PUSH_RELAY_ENABLED_KEY);
   } catch {
-    // Ignore storage quota/privacy mode errors
+    // Ignore storage errors
   }
 }
 
@@ -114,7 +146,7 @@ export function getOrCreateDeviceSecret(storage) {
       return existing;
     }
   } catch {
-    // Fallback to ephemeral secret below
+    // Fallback below
   }
   const fresh = generateDeviceSecret();
   try {
@@ -156,6 +188,23 @@ export function getConfiguredRelayUrl(storage) {
 }
 
 /**
+ * @param {string} rawUrl
+ * @param {Storage | null} [storage]
+ * @returns {string | null}
+ */
+export function setConfiguredRelayUrl(rawUrl, storage) {
+  const normalized = normalizeRelayBaseUrl(rawUrl);
+  if (!normalized) return null;
+  const s = resolveStorage(storage);
+  try {
+    s?.setItem(PUSH_RELAY_URL_KEY, normalized);
+  } catch {
+    // Ignore storage errors
+  }
+  return normalized;
+}
+
+/**
  * @param {string} baseUrl
  * @param {string} path
  * @param {RequestInit} init
@@ -185,6 +234,14 @@ async function relayFetchJson(baseUrl, path, init, fetchImpl = fetch) {
  */
 export function checkRelayHealth({ baseUrl = DEFAULT_PUSH_RELAY_URL, fetchImpl = fetch } = {}) {
   return relayFetchJson(baseUrl, '/v1/health', { method: 'GET' }, fetchImpl);
+}
+
+/**
+ * Fetches live relay config (including active VAPID public key).
+ * @param {{ baseUrl?: string, fetchImpl?: typeof fetch }} [options]
+ */
+export function fetchRelayConfig({ baseUrl = DEFAULT_PUSH_RELAY_URL, fetchImpl = fetch } = {}) {
+  return relayFetchJson(baseUrl, '/v1/config', { method: 'GET' }, fetchImpl);
 }
 
 /**
@@ -246,6 +303,55 @@ export function registerDevice({
 }
 
 /**
+ * Lightweight location-only update (used by iOS Shortcuts & silent GPS refresh).
+ * @param {{
+ *   baseUrl?: string,
+ *   deviceSecret: string,
+ *   lat: number,
+ *   lon: number,
+ *   tz?: string,
+ *   locName?: string,
+ *   fetchImpl?: typeof fetch
+ * }} params
+ */
+export function updateDeviceLocation({
+  baseUrl = DEFAULT_PUSH_RELAY_URL,
+  deviceSecret,
+  lat,
+  lon,
+  tz,
+  locName,
+  fetchImpl = fetch
+}) {
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(String(deviceSecret || ''))) {
+    return Promise.resolve({ ok: false, status: 0, data: { error: 'Invalid deviceSecret' } });
+  }
+  const latRounded = roundRelayCoord(lat);
+  const lonRounded = roundRelayCoord(lon);
+  if (!Number.isFinite(latRounded) || !Number.isFinite(lonRounded)) {
+    return Promise.resolve({ ok: false, status: 0, data: { error: 'Invalid coordinates' } });
+  }
+  return relayFetchJson(
+    baseUrl,
+    '/v1/devices/me/location',
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${deviceSecret}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        lat: latRounded,
+        lon: lonRounded,
+        ...(tz ? { tz } : {}),
+        ...(locName ? { locName } : {})
+      })
+    },
+    fetchImpl
+  );
+}
+
+/**
  * GDPR Art. 17 immediate server-side deletion.
  * @param {{ baseUrl?: string, deviceSecret: string, fetchImpl?: typeof fetch }} params
  */
@@ -267,9 +373,9 @@ export function unregisterDevice({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecre
 }
 
 /**
- * @param {{ baseUrl?: string, deviceSecret: string, fetchImpl?: typeof fetch }} params
+ * @param {{ baseUrl?: string, deviceSecret: string, kind?: 'test' | 'briefing', fetchImpl?: typeof fetch }} params
  */
-export function sendRelayTestPush({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecret, fetchImpl = fetch }) {
+export function sendRelayTestPush({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecret, kind = 'test', fetchImpl = fetch }) {
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(String(deviceSecret || ''))) {
     return Promise.resolve({ ok: false, status: 0, data: { error: 'Invalid deviceSecret' } });
   }
@@ -279,9 +385,71 @@ export function sendRelayTestPush({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecr
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${deviceSecret}`
-      }
+        Authorization: `Bearer ${deviceSecret}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ kind: kind === 'briefing' ? 'briefing' : 'test' })
     },
     fetchImpl
   );
+}
+
+/**
+ * Returns the active browser PushSubscription JSON or null.
+ * @returns {Promise<PushSubscriptionJSON | null>}
+ */
+export async function getCurrentWebPushSubscription() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  const reg = await navigator.serviceWorker.ready;
+  if (!reg?.pushManager) return null;
+  const sub = await reg.pushManager.getSubscription();
+  return sub ? sub.toJSON() : null;
+}
+
+/**
+ * Ensures a browser PushSubscription bound to the relay's live VAPID public key.
+ * Automatically re-subscribes if the server VAPID key rotated.
+ * @param {string} vapidPublicKey
+ * @returns {Promise<PushSubscriptionJSON>}
+ */
+export async function subscribeWebPush(vapidPublicKey) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    throw new Error('Service Worker wird in diesem Browser nicht unterstützt.');
+  }
+  if (!vapidPublicKey) {
+    throw new Error('Der Push-Relay liefert aktuell keinen VAPID Public Key.');
+  }
+  const reg = await navigator.serviceWorker.ready;
+  if (!reg?.pushManager) {
+    throw new Error('Push-Benachrichtigungen werden hier nicht unterstützt (auf iOS bitte zum Home-Bildschirm hinzufügen).');
+  }
+  const targetKey = urlBase64ToUint8Array(vapidPublicKey);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options?.applicationServerKey) {
+    const existing = new Uint8Array(sub.options.applicationServerKey);
+    const matches = existing.length === targetKey.length && existing.every((b, idx) => b === targetKey[idx]);
+    if (!matches) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+    }
+  }
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: targetKey
+    });
+  }
+  return sub.toJSON();
+}
+
+/**
+ * Unsubscribes the browser PushSubscription if present.
+ * @returns {Promise<boolean>}
+ */
+export async function unsubscribeWebPush() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg?.pushManager?.getSubscription();
+  if (!sub) return false;
+  return await sub.unsubscribe();
 }

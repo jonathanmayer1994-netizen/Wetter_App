@@ -13,3 +13,22 @@
     transition: none;
   }
 }
+
+/* Cloudflare Push-Relay status banner refinement (no !important needed) */
+.notif-backend-banner {
+  line-height: 1.5;
+  border-radius: 16px;
+}
+
+.notif-backend-banner.is-info {
+  background: rgb(56 189 248 / 12%);
+  border: 1px solid rgb(56 189 248 / 38%);
+  color: #e0f2fe;
+}
+
+#notif-relay-env-select {
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 14px;
+}

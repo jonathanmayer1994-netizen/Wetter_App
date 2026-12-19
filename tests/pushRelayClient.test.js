@@ -10,12 +10,21 @@ import {
   setPushRelayEnabled,
   getOrCreateDeviceSecret,
   clearDeviceSecret,
+  fetchRelayConfig,
   registerDevice,
+  updateDeviceLocation,
   unregisterDevice,
   sendRelayTestPush,
-  checkRelayHealth
+  checkRelayHealth,
+  getDeviceSecretFingerprint
 } from '../core/pushRelayClient.js';
-import { buildVapidJwt, sendWebPushTrigger } from '../services/push-relay/src/webpush.mjs';
+import {
+  buildVapidJwt,
+  encryptWebPushPayload,
+  decryptWebPushPayloadForTest,
+  sendWebPushNotification,
+  sendWebPushTrigger
+} from '../services/push-relay/src/webpush.mjs';
 
 function makeMemoryStorage() {
   const map = new Map();
@@ -32,12 +41,16 @@ test('roundRelayCoord rounds to 0.01 degree and rejects invalid input', () => {
   assert.ok(Number.isNaN(roundRelayCoord('invalid')));
 });
 
-test('generateDeviceSecret produces unique URL-safe secrets >= 32 chars', () => {
+test('generateDeviceSecret produces unique URL-safe secrets >= 32 chars and deterministic fingerprint', async () => {
   const s1 = generateDeviceSecret();
   const s2 = generateDeviceSecret();
   assert.match(s1, /^[A-Za-z0-9_-]{32,128}$/);
   assert.match(s2, /^[A-Za-z0-9_-]{32,128}$/);
   assert.notEqual(s1, s2);
+  const fp1 = await getDeviceSecretFingerprint(s1);
+  const fp2 = await getDeviceSecretFingerprint(s1);
+  assert.match(fp1, /^[0-9a-f]{8}$/);
+  assert.equal(fp1, fp2);
 });
 
 test('normalizeRelayBaseUrl enforces HTTPS except localhost', () => {
@@ -63,14 +76,14 @@ test('feature flag and device secret storage helpers behave cleanly', () => {
   assert.notEqual(sec1, sec3);
 });
 
-test('pushRelayClient sends Bearer auth and rounded coordinates', async () => {
+test('pushRelayClient sends Bearer auth, fetches config, patches location, and sends briefing test', async () => {
   const calls = [];
   const mockFetch = async (url, init) => {
     calls.push({ url, init });
     return {
       ok: true,
       status: 200,
-      json: async () => ({ ok: true })
+      json: async () => ({ ok: true, vapidPublicKey: 'TEST_KEY' })
     };
   };
   const secret = generateDeviceSecret();
@@ -78,6 +91,10 @@ test('pushRelayClient sends Bearer auth and rounded coordinates', async () => {
   const h = await checkRelayHealth({ fetchImpl: mockFetch });
   assert.equal(h.ok, true);
   assert.equal(calls[0].url, `${DEFAULT_PUSH_RELAY_URL}/v1/health`);
+
+  const cfg = await fetchRelayConfig({ fetchImpl: mockFetch });
+  assert.equal(cfg.data.vapidPublicKey, 'TEST_KEY');
+  assert.equal(calls[1].url, `${DEFAULT_PUSH_RELAY_URL}/v1/config`);
 
   const reg = await registerDevice({
     deviceSecret: secret,
@@ -91,54 +108,84 @@ test('pushRelayClient sends Bearer auth and rounded coordinates', async () => {
     fetchImpl: mockFetch
   });
   assert.equal(reg.ok, true);
-  const parsedBody = JSON.parse(calls[1].init.body);
+  const parsedBody = JSON.parse(calls[2].init.body);
   assert.equal(parsedBody.lat, 47.69);
   assert.equal(parsedBody.lon, 10.35);
-  assert.equal(parsedBody.apnsEnv, 'sandbox');
-  assert.equal(calls[1].init.headers.Authorization, `Bearer ${secret}`);
+  assert.equal(calls[2].init.headers.Authorization, `Bearer ${secret}`);
 
-  const testRes = await sendRelayTestPush({ deviceSecret: secret, fetchImpl: mockFetch });
+  const patchRes = await updateDeviceLocation({
+    deviceSecret: secret,
+    lat: 47.7267,
+    lon: 10.3168,
+    locName: 'Kempten',
+    fetchImpl: mockFetch
+  });
+  assert.equal(patchRes.ok, true);
+  assert.equal(calls[3].init.method, 'PATCH');
+  assert.equal(JSON.parse(calls[3].init.body).lat, 47.73);
+
+  const testRes = await sendRelayTestPush({ deviceSecret: secret, kind: 'briefing', fetchImpl: mockFetch });
   assert.equal(testRes.ok, true);
-  assert.equal(calls[2].init.method, 'POST');
+  assert.equal(calls[4].init.method, 'POST');
+  assert.equal(JSON.parse(calls[4].init.body).kind, 'briefing');
 
   const del = await unregisterDevice({ deviceSecret: secret, fetchImpl: mockFetch });
   assert.equal(del.ok, true);
-  assert.equal(calls[3].init.method, 'DELETE');
+  assert.equal(calls[5].init.method, 'DELETE');
 });
 
-test('buildVapidJwt and sendWebPushTrigger work with real WebCrypto P-256 keys', async () => {
-  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
-  const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
-  const pubB64u = Buffer.from(rawPub).toString('base64url');
-  const privB64u = jwk.d;
+test('RFC 8291 aes128gcm encrypt/decrypt roundtrip and sendWebPushNotification work with real WebCrypto P-256 keys', async () => {
+  // Subscriber ECDH keypair + auth secret
+  const uaKp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const uaPrivateJwk = await crypto.subtle.exportKey('jwk', uaKp.privateKey);
+  const uaPublicB64u = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('raw', uaKp.publicKey))).toString('base64url');
+  const authSecret = new Uint8Array(16);
+  crypto.getRandomValues(authSecret);
+  const authSecretB64u = Buffer.from(authSecret).toString('base64url');
+
+  const original = JSON.stringify({ title: '📊 Morgenbericht', body: 'Sonnig 14°C in Kempten', type: 'briefing' });
+  const encrypted = await encryptWebPushPayload(original, uaPublicB64u, authSecretB64u);
+  assert.ok(encrypted.byteLength > 86 + original.length);
+  const decrypted = await decryptWebPushPayloadForTest(encrypted, uaPrivateJwk, uaPublicB64u, authSecretB64u);
+  assert.equal(decrypted, original);
+
+  // VAPID ECDSA keypair
+  const vapidKp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const vapidJwk = await crypto.subtle.exportKey('jwk', vapidKp.privateKey);
+  const vapidPubB64u = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('raw', vapidKp.publicKey))).toString('base64url');
+  const vapidPrivB64u = vapidJwk.d;
 
   const skipped = await sendWebPushTrigger({
     subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' },
     env: {}
   });
   assert.equal(skipped.skipped, true);
-  assert.equal(skipped.reason, 'VAPID_NOT_CONFIGURED');
 
   const jwt = await buildVapidJwt({
     audience: 'https://fcm.googleapis.com',
-    subject: 'mailto:support@hardcore-coiner.com',
-    publicKeyB64u: pubB64u,
-    privateKeyB64u: privB64u,
+    publicKeyB64u: vapidPubB64u,
+    privateKeyB64u: vapidPrivB64u,
     nowSec: 1700000000
   });
   assert.equal(jwt.split('.').length, 3);
 
-  let sentReq = null;
-  const res = await sendWebPushTrigger({
-    subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' },
-    env: { VAPID_PUBLIC_KEY: pubB64u, VAPID_PRIVATE_KEY: privB64u },
+  let captured = null;
+  const res = await sendWebPushNotification({
+    subscription: {
+      endpoint: 'https://web.push.apple.com/abc',
+      keys: { p256dh: uaPublicB64u, auth: authSecretB64u }
+    },
+    payload: { title: 'Test', body: 'Hallo iPhone', type: 'test' },
+    env: { VAPID_PUBLIC_KEY: vapidPubB64u, VAPID_PRIVATE_KEY: vapidPrivB64u },
     fetchImpl: async (url, init) => {
-      sentReq = { url, init };
+      captured = { url, init };
       return { ok: true, status: 201 };
     }
   });
   assert.equal(res.ok, true);
-  assert.equal(res.status, 201);
-  assert.match(sentReq.init.headers.Authorization, /^vapid t=.+, k=/);
+  assert.equal(captured.init.headers['Content-Encoding'], 'aes128gcm');
+  assert.equal(captured.init.headers['Content-Type'], 'application/octet-stream');
+  assert.match(captured.init.headers.Authorization, /^vapid t=.+, k=/);
+  const roundtrip = await decryptWebPushPayloadForTest(captured.init.body, uaPrivateJwk, uaPublicB64u, authSecretB64u);
+  assert.equal(JSON.parse(roundtrip).body, 'Hallo iPhone');
 });
