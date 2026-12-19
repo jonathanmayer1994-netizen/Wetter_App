@@ -75,8 +75,9 @@ jobs:
 
       - name: Install Playwright & Chromium
         run: |
-          pip install -r tests/e2e/requirements.txt
-          python -m playwright install --with-deps chromium
+          python -m pip install --upgrade pip
+          python -m pip install -r tests/e2e/requirements.txt
+          python -m playwright install --with-deps chromium || (sudo apt-get update && python -m playwright install-deps chromium && python -m playwright install chromium)
 
       - name: Run E2E smoke suite
         env:
