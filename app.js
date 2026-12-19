@@ -953,17 +953,25 @@ function setupConnectionErrorOverlay() {
 // Global Bindings for Tests & Cross-Domain Callbacks
 window.state = state;
 window.switchTab = switchTab;
-export function openSettingsSection(sectionId = 'settings-sec-display') {
+export function openSettingsSection(sectionId = 'settings-sec-display', { instant = false } = {}) {
   switchTab('tab-settings', { skipScrollRestore: true });
   document.querySelectorAll('.settings-jump-pill').forEach(btn => {
     btn.classList.toggle('is-active', btn.dataset.settingsTarget === sectionId);
   });
-  requestAnimationFrame(() => {
+  const scrollToTarget = (behavior) => {
+    if (state.activeTab !== 'tab-settings') return;
     const targetEl = document.getElementById(sectionId);
     if (targetEl) {
-      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      targetEl.scrollIntoView({ behavior, block: 'start' });
     }
-  });
+  };
+  if (instant) {
+    scrollToTarget('instant');
+    requestAnimationFrame(() => scrollToTarget('instant'));
+    setTimeout(() => scrollToTarget('instant'), 90);
+    return;
+  }
+  requestAnimationFrame(() => scrollToTarget('smooth'));
 }
 window.openSettingsSection = openSettingsSection;
 window.loadLocation = loadLocation;
@@ -1391,6 +1399,24 @@ function startApp() {
     loadLocation(cachedGps);
   } else {
     loadLocation(state.currentLocation);
+  }
+
+  // Deep-Link zurück aus privacy.html direkt in die Einstellungen → Datenschutz & Rechtliches
+  if (typeof window !== 'undefined' && window.location.search) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requestedSection = params.get('settingsSection');
+      if (requestedSection) {
+        const targetEl = document.getElementById(requestedSection);
+        if (targetEl && targetEl.closest('#tab-settings')) {
+          params.delete('settingsSection');
+          const nextSearch = params.toString();
+          const cleanUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + (window.location.hash || '');
+          window.history.replaceState({}, document.title, cleanUrl);
+          openSettingsSection(requestedSection, { instant: true });
+        }
+      }
+    } catch (_) {}
   }
 
   // Live-Standort via GPS synchronisieren (nur geräuschlos wenn 'granted', niemals unaufgefordert mit Popup)

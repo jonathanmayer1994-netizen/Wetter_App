@@ -18,7 +18,8 @@ let userRequestedReload = false;
 
 function isDeepLinkOpen() {
   try {
-    return typeof window !== 'undefined' && window.location.search.includes('openNotif=1');
+    return typeof window !== 'undefined' &&
+      (window.location.search.includes('openNotif=1') || window.location.search.includes('settingsSection='));
   } catch (_) {
     return false;
   }
