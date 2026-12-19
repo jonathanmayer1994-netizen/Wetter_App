@@ -27,14 +27,33 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install dev dependencies (lockfile)
+        run: npm ci
+
       - name: Run syntax check (all JS/MJS modules)
         run: node scripts/check-syntax.mjs
 
       - name: Enforce version Single Source of Truth
         run: node scripts/check-version-sync.mjs
 
+      - name: Run TypeScript checkJs verification
+        run: npm run typecheck
+
       - name: Run unit test suite
         run: npm test
+
+      - name: Build Web-PWA target (dist-web/)
+        run: npm run build:web
+
+      - name: Build iOS target (dist-ios/)
+        run: npm run build:ios
+
+      - name: Upload built dist-web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-web
+          path: dist-web
+          retention-days: 3
 
   e2e:
     name: Playwright E2E Smoke Suites
@@ -77,15 +96,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Download built dist-web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-web
+          path: public
 
-      - name: Assemble clean public/ artifact
-        run: |
-          mkdir -p public
-          cp -r index.html privacy.html manifest.json sw.js app.js style.css microEngine.js storage.js httpClient.js gpx.worker.js background.worker.js physics.worker.js version.json core features vendor data public/
-          cp -f apple-touch-icon.png favicon.png icon-192.png icon-512.png logo.png public/
-          touch public/.nojekyll
+      - name: Add .nojekyll marker
+        run: touch public/.nojekyll
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

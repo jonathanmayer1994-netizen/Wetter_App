@@ -25,12 +25,12 @@ if (verObj.version !== target) {
 // 2. sw.js CACHE_NAME & default DEPLOY_TOKEN
 const swPath = 'sw.js';
 let swSrc = fs.readFileSync(swPath, 'utf8');
-const swTokenMatch = swSrc.match(/const DEPLOY_TOKEN = SW_URL\.searchParams\.get\('v'\) \|\| 'v([^']+)';/);
+const swTokenMatch = swSrc.match(/const DEPLOY_TOKEN = (?:self\.__BW_BUILD_HASH \|\| )?SW_URL\.searchParams\.get\('v'\) \|\| 'v([^']+)';/);
 const swCacheMatch = swSrc.match(/const CACHE_NAME = `best-weather-v([^`-]+)-\$\{DEPLOY_TOKEN\}`;/);
 if (!swTokenMatch || swTokenMatch[1] !== target || !swCacheMatch || swCacheMatch[1] !== target) {
   if (fixMode) {
     swSrc = swSrc
-      .replace(/const DEPLOY_TOKEN = SW_URL\.searchParams\.get\('v'\) \|\| 'v[^']+';/, `const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v${target}';`)
+      .replace(/const DEPLOY_TOKEN = (?:self\.__BW_BUILD_HASH \|\| )?SW_URL\.searchParams\.get\('v'\) \|\| 'v[^']+';/, `const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v${target}';`)
       .replace(/const CACHE_NAME = `best-weather-v[^`-]+-\$\{DEPLOY_TOKEN\}`;/, `const CACHE_NAME = \`best-weather-v${target}-\${DEPLOY_TOKEN}\`;`);
     fs.writeFileSync(swPath, swSrc, 'utf8');
   } else {

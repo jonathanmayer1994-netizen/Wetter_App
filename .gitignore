@@ -26,6 +26,8 @@ Packages/
 # Node / Web
 node_modules/
 dist/
+dist-web/
+dist-ios/
 .env
 .env.local
 .env.*.local

@@ -667,7 +667,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
         switchTab('tab-map');
         const b = document.querySelector('.map-overlay-btn[data-overlay="lightning"]');
         if (b) b.click();
-        else if (typeof setMapOverlay === 'function') setMapOverlay('lightning');
+        else if (typeof window.setMapOverlay === 'function') window.setMapOverlay('lightning');
       }
     };
   }
@@ -687,7 +687,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
           switchTab('tab-map');
           const b = document.querySelector('.map-overlay-btn[data-overlay="wind"]');
           if (b) b.click();
-          else if (typeof setMapOverlay === 'function') setMapOverlay('wind');
+          else if (typeof window.setMapOverlay === 'function') window.setMapOverlay('wind');
         }
       };
     }
@@ -728,7 +728,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
           switchTab('tab-map');
           const b = document.querySelector('.map-overlay-btn[data-overlay="precip"]');
           if (b) b.click();
-          else if (typeof setMapOverlay === 'function') setMapOverlay('precip');
+          else if (typeof window.setMapOverlay === 'function') window.setMapOverlay('precip');
         }
       };
     }

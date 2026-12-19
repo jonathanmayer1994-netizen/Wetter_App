@@ -7695,7 +7695,7 @@ export const MicroEngine = {
       }
 
       // Abfahrts-Windchill
-      const prevPt = idx > 0 ? timedPoints[idx - 1] : null;
+      const prevPt = idx > 0 ? (timeline.milestones?.[idx - 1] || null) : null;
       let descentAirSpeed = (category === 'bike' ? bikeSpeed : mtnSpeed);
       if (category === 'bike' && prevPt && Number.isFinite(prevPt.ele) && m.ele < prevPt.ele) descentAirSpeed += 24;
       if (relWindType === 'headwind') descentAirSpeed += relWindKmH;
@@ -9165,9 +9165,6 @@ export const MicroEngine = {
   }
 };
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = MicroEngine;
-}
 if (typeof window !== 'undefined') {
   window.MicroEngine = MicroEngine;
 }

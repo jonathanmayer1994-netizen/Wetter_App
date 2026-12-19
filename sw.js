@@ -9,7 +9,7 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = SW_URL.searchParams.get('v') || 'v2.68.3';
+const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v2.68.3';
 const CACHE_NAME = `best-weather-v2.68.3-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
@@ -326,7 +326,7 @@ function createOfflineFallbackPageResponse() {
 }
 
 async function precacheFreshAssets() {
-  await precacheAssetList(STATIC_ASSETS);
+  await precacheAssetList(Array.isArray(self.__BW_PRECACHE_MANIFEST) ? self.__BW_PRECACHE_MANIFEST : STATIC_ASSETS);
 }
 
 self.addEventListener('message', (event) => {

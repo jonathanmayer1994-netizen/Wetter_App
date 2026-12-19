@@ -24,6 +24,23 @@ function getFocusableElements(container) {
   });
 }
 
+function closeModalEntry(element) {
+  if (!element || typeof document === 'undefined') return;
+  const idx = _stack.findIndex((entry) => entry.element === element);
+  if (idx === -1) return;
+  const [removed] = _stack.splice(idx, 1);
+  if (_stack.length === 0) {
+    document.body.classList.remove('modal-open');
+  }
+  if (removed?.previousFocus && typeof removed.previousFocus.focus === 'function' && removed.previousFocus.isConnected) {
+    try {
+      removed.previousFocus.focus({ preventScroll: true });
+    } catch (_) {
+      removed.previousFocus.focus();
+    }
+  }
+}
+
 function handleGlobalKeydown(e) {
   if (_stack.length === 0) return;
   const top = _stack[_stack.length - 1];
@@ -34,7 +51,7 @@ function handleGlobalKeydown(e) {
     if (typeof top.onClose === 'function') {
       top.onClose();
     } else {
-      ModalManager.close(top.element);
+      closeModalEntry(top.element);
     }
     return;
   }
@@ -107,20 +124,7 @@ export const ModalManager = {
    * @param {HTMLElement} element
    */
   close(element) {
-    if (!element || typeof document === 'undefined') return;
-    const idx = _stack.findIndex((entry) => entry.element === element);
-    if (idx === -1) return;
-    const [removed] = _stack.splice(idx, 1);
-    if (_stack.length === 0) {
-      document.body.classList.remove('modal-open');
-    }
-    if (removed?.previousFocus && typeof removed.previousFocus.focus === 'function' && removed.previousFocus.isConnected) {
-      try {
-        removed.previousFocus.focus({ preventScroll: true });
-      } catch (_) {
-        removed.previousFocus.focus();
-      }
-    }
+    closeModalEntry(element);
   },
 
   get depth() {

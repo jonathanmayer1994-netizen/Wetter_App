@@ -261,6 +261,7 @@ export function setupTabs() {
 // =============================================================================
 // AUTOMATISCHER TAGESWECHSEL- & STALE-CACHE-CHECK (PWA RESUME / MITTERNACHT)
 // =============================================================================
+let _apiCooldownUntil = 0;
 let lastAutoFreshnessCheckAt = 0;
 let lastAutoRolloverAttemptAt = 0;
 
@@ -327,7 +328,7 @@ export function checkFreshnessAndRollover(reason = 'resume') {
 // =============================================================================
 let activeLocationAbortController = null;
 let activeLocationSequence = 0;
-let _apiCooldownUntil = 0;
+// Cooldown tracker moved above checkFreshnessAndRollover (prevents TDZ)
 let lastRenderedFingerprint = '';
 
 function buildWeatherRenderFingerprint(loc, weatherData, microData) {

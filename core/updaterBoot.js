@@ -1,7 +1,11 @@
 /**
  * Autonomous iOS-PWA & Service-Worker Update-Engine Bootstrapper
- * Extracted from inline <script type="module"> in index.html for strict CSP compliance.
+ * Dead-code eliminated in `build:ios` via ENABLE_WEB_SW build-time flag.
  */
-import { initAppUpdater } from './appUpdater.js';
+import { ENABLE_WEB_SW } from './platformFeatures.js';
 
-initAppUpdater();
+if (ENABLE_WEB_SW) {
+  import('./appUpdater.js').then(({ initAppUpdater }) => {
+    initAppUpdater();
+  });
+}

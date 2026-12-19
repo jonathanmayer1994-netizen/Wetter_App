@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": false,
+    "noImplicitThis": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"]
+  },
+  "include": [
+    "core/env.d.ts",
+    "core/cacheConfig.js",
+    "core/timeUtils.js",
+    "core/modalManager.js",
+    "core/platformFeatures.js",
+    "core/domUtils.js",
+    "core/contracts.js",
+    "core/alpinePhysics.js"
+  ]
+}
