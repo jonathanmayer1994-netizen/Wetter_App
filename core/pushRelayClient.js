@@ -424,6 +424,9 @@ export async function subscribeWebPush(vapidPublicKey) {
     throw new Error('Push-Benachrichtigungen werden hier nicht unterstützt (auf iOS bitte zum Home-Bildschirm hinzufügen).');
   }
   const targetKey = urlBase64ToUint8Array(vapidPublicKey);
+  if (targetKey.length !== 65 || targetKey[0] !== 0x04) {
+    throw new Error('Ungültiger VAPID Public Key vom Push-Relay (erwartet 65-Byte P-256 Schlüssel).');
+  }
   let sub = await reg.pushManager.getSubscription();
   if (sub && sub.options?.applicationServerKey) {
     const existing = new Uint8Array(sub.options.applicationServerKey);

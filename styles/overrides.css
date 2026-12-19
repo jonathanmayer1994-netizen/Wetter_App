@@ -32,3 +32,20 @@
   text-align: left;
   padding: 10px 14px;
 }
+
+#settings-sec-legal .card-header {
+  margin-bottom: 2px;
+}
+
+#settings-sec-legal .sr-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#settings-sec-legal .action-btn {
+  min-width: 98px;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+}

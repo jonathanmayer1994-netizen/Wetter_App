@@ -43,9 +43,25 @@ function jsonResponse(payload, status = 200, extraHeaders = {}) {
   });
 }
 
+function isValidVapidPublicKey(raw) {
+  if (typeof raw !== 'string' || raw.length < 80 || raw.length > 96 || !raw.startsWith('B')) {
+    return false;
+  }
+  try {
+    const padded = raw.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const bin = atob(padded + '='.repeat(padLen));
+    return bin.length === 65 && bin.charCodeAt(0) === 0x04;
+  } catch {
+    return false;
+  }
+}
+
 function getCapabilities(env) {
+  const validPub = isValidVapidPublicKey(env?.VAPID_PUBLIC_KEY);
   return {
-    webpush: Boolean(env?.VAPID_PUBLIC_KEY && env?.VAPID_PRIVATE_KEY),
+    webpush: Boolean(validPub && env?.VAPID_PRIVATE_KEY),
+    vapidKeyValid: validPub,
     apns: Boolean(env?.APNS_KEY_P8 && env?.APNS_KEY_ID && env?.APNS_TEAM_ID && env?.APNS_BUNDLE_ID)
   };
 }
@@ -111,6 +127,7 @@ export async function handleRequest(request, env, deps = {}) {
     return new Response(null, { status: 204, headers: cors });
   }
 
+  try {
   if (url.pathname === '/v1/health' && request.method === 'GET') {
     return jsonResponse(
       {
@@ -130,10 +147,12 @@ export async function handleRequest(request, env, deps = {}) {
       {
         ok: true,
         env: env?.APP_ENV || 'dev',
-        vapidPublicKey: env?.VAPID_PUBLIC_KEY || null,
+        // SECURITY: Only ever expose a validated 65-byte uncompressed P-256 public key.
+        vapidPublicKey: caps.vapidKeyValid ? env.VAPID_PUBLIC_KEY : null,
         webPushEnabled: caps.webpush,
         apnsEnabled: caps.apns,
-        cronIntervalMin: 10
+        cronIntervalMin: 10,
+        ...(env?.VAPID_PUBLIC_KEY && !caps.vapidKeyValid ? { error: 'VAPID_PUBLIC_KEY_INVALID' } : {})
       },
       200,
       cors
@@ -308,6 +327,10 @@ export async function handleRequest(request, env, deps = {}) {
   }
 
   return jsonResponse({ error: 'Method not allowed' }, 405, cors);
+  } catch (err) {
+    console.error('[PushRelay] Unhandled request error:', url.pathname, err?.message || err);
+    return jsonResponse({ error: 'Internal push relay error' }, 500, cors);
+  }
 }
 
 export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), deps = {}) {

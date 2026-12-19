@@ -184,12 +184,13 @@ test('getApnsProviderJwt generates ES256 JWT and caches it for 50 minutes', asyn
 
 test('worker full lifecycle: health, config, PUT, PATCH location, DELETE', async () => {
   const db = createMockD1();
+  const validPubKey = 'B' + 'A'.repeat(86);
   const env = {
     DB: db,
     ALLOWED_ORIGINS: 'https://jonathanmayer1994-netizen.github.io',
     APP_ENV: 'staging',
     MAX_DEVICES: '10',
-    VAPID_PUBLIC_KEY: 'PUB_KEY',
+    VAPID_PUBLIC_KEY: validPubKey,
     VAPID_PRIVATE_KEY: 'PRIV_KEY'
   };
   const secret = 's'.repeat(48);
@@ -203,8 +204,18 @@ test('worker full lifecycle: health, config, PUT, PATCH location, DELETE', async
   const cfg = await handleRequest(new Request('https://relay.example/v1/config'), env);
   assert.equal(cfg.status, 200);
   const cJson = await cfg.json();
-  assert.equal(cJson.vapidPublicKey, 'PUB_KEY');
+  assert.equal(cJson.vapidPublicKey, validPubKey);
   assert.equal('VAPID_PRIVATE_KEY' in cJson, false);
+
+  // Security regression guard: never expose a 32-byte private key through /v1/config
+  const badCfg = await handleRequest(
+    new Request('https://relay.example/v1/config'),
+    { ...env, VAPID_PUBLIC_KEY: 'a'.repeat(43) }
+  );
+  const badJson = await badCfg.json();
+  assert.equal(badJson.vapidPublicKey, null);
+  assert.equal(badJson.webPushEnabled, false);
+  assert.equal(badJson.error, 'VAPID_PUBLIC_KEY_INVALID');
 
   const putRes = await handleRequest(new Request('https://relay.example/v1/devices/me', {
     method: 'PUT',
