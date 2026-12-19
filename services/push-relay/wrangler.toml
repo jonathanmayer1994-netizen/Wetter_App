@@ -33,8 +33,8 @@ APP_ENV = "staging"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "bestweather-push-staging"
-database_id = "REPLACE_WITH_STAGING_D1_ID"
+database_id = "33c18f38-fd05-4a71-aeef-15d2ab3e1149"
 
 [[env.staging.kv_namespaces]]
 binding = "WEATHER_CACHE"
-id = "REPLACE_WITH_STAGING_KV_ID"
+id = "a4a94d2bdc3e4cedbde5cc44ccec10f4"
