@@ -3,6 +3,7 @@
   "short_name": "Best Weather",
   "description": "Ultra-präzise Wetter App für iPhone, iPad & Mac mit 10m Alpin-Engine, 24h & 10-Tage Vorhersage und Live-Radar",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0a1128",
   "theme_color": "#0a1128",

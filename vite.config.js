@@ -103,6 +103,20 @@ function bestWeatherTargetPlugin(isIos) {
       }
 
       if (!isIos) {
+        const assetsDir = path.join(outDir, 'assets');
+        if (fs.existsSync(assetsDir)) {
+          for (const f of fs.readdirSync(assetsDir)) {
+            if (/^manifest-.*\.json$/.test(f)) {
+              fs.unlinkSync(path.join(assetsDir, f));
+            }
+          }
+        }
+        const builtIndex = path.join(outDir, 'index.html');
+        if (fs.existsSync(builtIndex)) {
+          const rewritten = fs.readFileSync(builtIndex, 'utf8')
+            .replace(/href="\.\/assets\/manifest-[^"]+\.json"/g, 'href="./manifest.json"');
+          fs.writeFileSync(builtIndex, rewritten, 'utf8');
+        }
         for (const pwaIcon of ['icon-192.png', 'icon-512.png']) {
           if (fs.existsSync(pwaIcon)) {
             fs.copyFileSync(pwaIcon, path.join(outDir, pwaIcon));

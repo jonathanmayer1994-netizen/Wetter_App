@@ -35,3 +35,13 @@ test('GitHub Actions ci.yml enforces verify, e2e, and deploy-pages (no dead GitL
   assert.match(ci, /needs:\s*\[verify,\s*e2e\]/);
   assert.match(ci, /actions\/deploy-pages@v4/);
 });
+
+test('manifest.json keeps root start_url, scope, and valid icon paths', () => {
+  const m = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+  assert.equal(m.start_url, './index.html');
+  assert.equal(m.scope, './');
+  for (const icon of (m.icons || [])) {
+    const clean = String(icon.src || '').replace(/^\.\//, '');
+    assert.equal(fs.existsSync(clean), true, `Missing manifest icon: ${clean}`);
+  }
+});
