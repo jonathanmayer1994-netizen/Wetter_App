@@ -8,6 +8,7 @@ let canvas = null;
 let ctx = null;
 let width = 800;
 let height = 600;
+let dpr = 1;
 let currentMode = 'clear-day';
 let isDay = true;
 let isPaused = false;
@@ -161,8 +162,10 @@ self.onmessage = function (e) {
     ctx = canvas.getContext('2d', { alpha: true });
     width = Math.max(1, payload.width || 300);
     height = Math.max(1, payload.height || 150);
-    canvas.width = width;
-    canvas.height = height;
+    dpr = Math.max(1, Math.min(2, Number(payload.dpr) || 1));
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     currentMode = payload.currentMode || 'clear-day';
     isDay = payload.isDay !== undefined ? payload.isDay : true;
     reducedMotion = payload.reducedMotion || false;
@@ -174,9 +177,13 @@ self.onmessage = function (e) {
     const prevH = height;
     width = payload.width;
     height = payload.height;
+    if (Number.isFinite(Number(payload.dpr))) {
+      dpr = Math.max(1, Math.min(2, Number(payload.dpr)));
+    }
     if (canvas) {
-      canvas.width = width;
-      canvas.height = height;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     const isSmallHeightOnly = Math.abs(width - prevW) <= 2 && Math.abs(height - prevH) <= 120 && stars.length > 0;
     if (isSmallHeightOnly) {

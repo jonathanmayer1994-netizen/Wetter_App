@@ -17,8 +17,8 @@ export class BackgroundCanvasEngine {
     this.worker = null;
     this.rafId = null;
 
-    // DPR Clamping for fillrate optimization on retina mobile & mac screens
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    // DPR scaling for razor-sharp particles & stars on Retina / @3x displays
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.updateDimensions();
 
     // iOS ProMotion & Eco-Engine: 30 FPS Standard schont GPU-Blur-Invalidierungen
@@ -52,6 +52,7 @@ export class BackgroundCanvasEngine {
             canvas: offscreen,
             width: this.width,
             height: this.height,
+            dpr: this.dpr,
             currentMode: this.currentMode,
             isDay: this.isDay,
             reducedMotion: this.reducedMotion
@@ -129,23 +130,28 @@ export class BackgroundCanvasEngine {
   }
 
   updateDimensions() {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = Math.max(window.innerWidth || 0, this.canvas ? this.canvas.clientWidth || 0 : 0);
     this.height = Math.max(window.innerHeight || 0, this.canvas ? this.canvas.clientHeight || 0 : 0);
     if (!this.useWorker && this.canvas) {
-      this.canvas.width = this.width;
-      this.canvas.height = this.height;
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+      if (this.ctx) {
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      }
     }
   }
 
   handleResize() {
     const prevW = this.width || 0;
     const prevH = this.height || 0;
+    const prevDpr = this.dpr || 1;
     this.updateDimensions();
-    if (this.width === prevW && this.height === prevH) return;
+    if (this.width === prevW && this.height === prevH && this.dpr === prevDpr) return;
     if (this.useWorker && this.worker) {
       this.worker.postMessage({
         action: 'resize',
-        payload: { width: this.width, height: this.height }
+        payload: { width: this.width, height: this.height, dpr: this.dpr }
       });
     } else if (this.ctx) {
       const isSmallHeightOnly = Math.abs(this.width - prevW) <= 2 && Math.abs(this.height - prevH) <= 120 && Array.isArray(this.stars) && this.stars.length > 0;

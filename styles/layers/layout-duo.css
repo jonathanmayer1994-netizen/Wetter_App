@@ -1,0 +1,354 @@
+/**
+ * BEST WEATHER — iPhone Duo Adaptive Layout Layer (v1.0)
+ * Covers all 5 hardware modes:
+ *   1. `duo-outer`    : 5.4" Cover Display (466×678 pt, 14.5:10) — "1-Hand-Glance"
+ *   2. `duo-inner`    : 7.6" Inner Display (890×626 pt L / 626×890 pt P) — Unfolded Cockpit
+ *   3. `duo-book`     : Slightly Bent / Book Posture (135°–170° hinge) — Widened Crease Safety
+ *   4. `duo-tabletop` : Half-Folded 70°–135° Posture — "Alpine Desk Clock" + Touch Deck
+ *   5. `duo-tent`     : Steep Tent / Stand Posture (45°–70° hinge) — Far-Distance Clock
+ */
+
+/* ============================================================================
+ * 1. iPHONE DUO — OUTER DISPLAY (466×678 pt, compact height, wider width)
+ * ============================================================================ */
+html[data-device-profile="duo-outer"] .app-layout {
+  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-device-profile="duo-outer"] .hero-card {
+  padding: 14px 16px;
+  border-radius: 20px;
+}
+
+html[data-device-profile="duo-outer"] .hero-temp,
+html[data-device-profile="duo-outer"] #hero-temp {
+  font-size: clamp(2.5rem, 11vw, 3.25rem);
+  line-height: 1;
+}
+
+html[data-device-profile="duo-outer"] .bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html[data-device-profile="duo-outer"] .bento-card {
+  padding: 12px 13px;
+  border-radius: 16px;
+}
+
+html[data-device-profile="duo-outer"] .mobile-bottom-nav {
+  height: 54px;
+  padding: 4px 6px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ============================================================================
+ * 2. iPHONE DUO — INNER DISPLAY (890×626 pt, hinge-safe split cockpit)
+ * ============================================================================ */
+html[data-device-profile="duo-inner"] .top-bar {
+  padding-top: max(8px, env(safe-area-inset-top, 0px));
+  padding-bottom: 8px;
+}
+
+html[data-device-profile="duo-inner"] .app-layout {
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+/* Keep Settings cleanly split left/right around the physical fold */
+html[data-device-profile="duo-inner"] .settings-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: max(28px, var(--bw-hinge-w, 24px));
+  align-items: start;
+}
+
+/* True hinge-safe 2-pane overview cockpit on iPhone Duo Inner Landscape */
+@media (min-width: 760px) {
+  html[data-device-profile="duo-inner"] .desktop-overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: max(28px, var(--bw-hinge-w, 24px));
+    row-gap: 14px;
+    align-items: start;
+  }
+
+  html[data-device-profile="duo-inner"] .desktop-overview-grid > #hero-hazard-alert {
+    grid-column: 1 / -1;
+  }
+
+  html[data-device-profile="duo-inner"] .overview-col-left,
+  html[data-device-profile="duo-inner"] .overview-col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  html[data-device-profile="duo-inner"] .overview-col-left .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+html[data-device-profile="duo-inner"] .overview-grid,
+html[data-device-profile="duo-inner"] #tab-overview .bento-grid {
+  column-gap: max(24px, var(--bw-hinge-w, 24px));
+}
+
+/* Prevent modal sheets & dialogs from straddling the physical crease */
+html[data-device-profile="duo-inner"] .modal-content,
+html[data-device-profile="duo-inner"] .day-detail-modal,
+html[data-device-profile="duo-inner"] .notif-modal-card {
+  max-width: min(440px, calc(var(--bw-pane-left, 440px) - 20px));
+  margin-left: 16px;
+  margin-right: auto;
+}
+
+/* Compact vertical density inside 626px height */
+html[data-device-profile="duo-inner"] .glass-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+/* ============================================================================
+ * 2b. iPHONE DUO — INNER PORTRAIT (626×890 pt, fully unfolded vertical)
+ * ============================================================================ */
+html[data-device-profile="duo-inner"][data-orientation="portrait"] .app-layout {
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-device-profile="duo-inner"][data-orientation="portrait"] .overview-col-left .bento-grid,
+html[data-device-profile="duo-inner"][data-orientation="portrait"] #tab-overview .bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ============================================================================
+ * 2c. iPHONE DUO — BOOK / SLIGHTLY BENT POSTURE (135°–170° hinge angle)
+ * Widens the crease buffer and adds subtle physical fold depth cue.
+ * ============================================================================ */
+html[data-device-profile="duo-book"] .app-layout {
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+}
+
+html[data-device-profile="duo-book"]::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--bw-hinge-x, calc(50% - 19px));
+  width: max(38px, var(--bw-hinge-w, 38px));
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 0%) 0%,
+    rgb(0 0 0 / 12%) 48%,
+    rgb(255 255 255 / 3%) 52%,
+    rgb(0 0 0 / 10%) 56%,
+    rgb(0 0 0 / 0%) 100%
+  );
+}
+
+html[data-device-profile="duo-book"] .desktop-overview-grid,
+html[data-device-profile="duo-book"] .settings-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: max(46px, calc(var(--bw-hinge-w, 38px) + 12px));
+  row-gap: 14px;
+  align-items: start;
+}
+
+html[data-device-profile="duo-book"] .desktop-overview-grid > #hero-hazard-alert {
+  grid-column: 1 / -1;
+}
+
+html[data-device-profile="duo-book"] .overview-col-left,
+html[data-device-profile="duo-book"] .overview-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-device-profile="duo-book"] .modal-content,
+html[data-device-profile="duo-book"] .day-detail-modal,
+html[data-device-profile="duo-book"] .notif-modal-card {
+  max-width: min(420px, calc(var(--bw-pane-left, 420px) - 20px));
+  margin-left: 16px;
+  margin-right: auto;
+}
+
+/* ============================================================================
+ * 3. iPHONE DUO — TABLETOP & TENT POSTURES ("Alpine Desk Clock")
+ * ============================================================================ */
+.bw-tabletop-clock {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  flex-direction: column;
+  background:
+    radial-gradient(600px 300px at 50% 10%, rgb(56 189 248 / 18%), transparent 70%),
+    linear-gradient(180deg, #0f2137 0%, #091224 55%, #050a16 100%);
+  color: #f8fafc;
+  padding:
+    max(16px, env(safe-area-inset-top, 0px))
+    max(18px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px))
+    max(18px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+}
+
+.bw-tabletop-clock.is-active {
+  display: flex;
+}
+
+/* Tent mode: hide bottom touch deck and enlarge far-distance readout */
+.bw-tabletop-clock.is-tent .bwt-bottom-deck,
+.bw-tabletop-clock.is-tent .bwt-hinge-gap {
+  display: none;
+}
+
+.bw-tabletop-clock.is-tent .bwt-top-pane {
+  flex: 1 1 100%;
+  gap: 12px;
+}
+
+.bw-tabletop-clock.is-tent .bwt-time {
+  font-size: clamp(4.8rem, 16vw, 7.2rem);
+}
+
+.bw-tabletop-clock.is-tent .bwt-temp {
+  font-size: clamp(3rem, 10vw, 4.4rem);
+}
+
+.bw-tabletop-clock.is-tent .bwt-icon {
+  font-size: 3.4rem;
+}
+
+.bwt-top-pane {
+  flex: 1 1 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.bwt-loc {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+}
+
+.bwt-time {
+  font-size: clamp(3.4rem, 11vw, 5.2rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.bwt-temp-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.bwt-icon {
+  font-size: 2.3rem;
+}
+
+.bwt-temp {
+  font-size: clamp(2.2rem, 7vw, 3.2rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bwt-minmax {
+  font-size: 0.92rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.bwt-hinge-gap {
+  flex: 0 0 max(20px, var(--bw-hinge-w, 20px));
+}
+
+.bwt-bottom-deck {
+  flex: 1 1 46%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  background: rgb(255 255 255 / 4%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 22px;
+  padding: 16px;
+  backdrop-filter: blur(18px);
+}
+
+.bwt-deck-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.bwt-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bwt-deck-btn {
+  appearance: none;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 7%);
+  color: #f8fafc;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 14px 12px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 120ms ease;
+}
+
+.bwt-deck-btn:active {
+  transform: scale(0.97);
+}
+
+.bwt-deck-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.bwt-action-pill {
+  appearance: none;
+  border: 1px solid rgb(56 189 248 / 38%);
+  background: rgb(56 189 248 / 14%);
+  color: #e0f2fe;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}

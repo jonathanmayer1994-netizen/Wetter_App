@@ -10,6 +10,13 @@
   --bw-bp-lg: 1024px;
   --bw-bp-xl: 1280px;
 
+  /* iPhone Duo / Foldable posture & hinge tokens (updated live by postureBridge.js) */
+  --bw-hinge-x: 50%;
+  --bw-hinge-w: 0px;
+  --bw-pane-left: 100%;
+  --bw-pane-right: 100%;
+  --bw-pane-gap: 16px;
+
   /* Hardware-friendly glass blur tiers (target: <45 active backdrop-filters) */
   --bw-blur-sm: 8px;
   --bw-blur-md: 12px;

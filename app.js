@@ -29,6 +29,7 @@ import { AlpineStorage } from './storage.js';
 import { isNativeIosApp, getNativeNetworkOnline, isNativeNetworkOnline, onNativeNetworkChange } from './core/nativeBridge.js';
 import { IS_IOS_TARGET } from './core/platformFeatures.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
+import { initPostureBridge } from './core/layout/postureBridge.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
 import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
@@ -993,6 +994,7 @@ window.hideConnectionErrorOverlay = hideConnectionErrorOverlay;
 // =============================================================================
 function startApp() {
   TelemetryEngine.init();
+  initPostureBridge();
   setupConnectionErrorOverlay();
   initScrollOptimizer();
   state.canvasEngine = new BackgroundCanvasEngine('weather-canvas');

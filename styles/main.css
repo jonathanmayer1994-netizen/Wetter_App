@@ -1,5 +1,5 @@
 /**
- * BEST WEATHER — CSS @layer Cascade Entry (Phase P5)
+ * BEST WEATHER — CSS @layer Cascade Entry (Phase P5 + Multi-Device M1–M4)
  * Declares deterministic layer precedence so extracted view/component sheets
  * override legacy style.css cleanly WITHOUT needing !important.
  */
@@ -7,4 +7,6 @@
 
 @import "./tokens.css" layer(tokens);
 @import "../style.css" layer(legacy);
+@import "./layers/layout-duo.css" layer(layout);
+@import "./layers/layout-ipad-mac.css" layer(layout);
 @import "./overrides.css" layer(overrides);

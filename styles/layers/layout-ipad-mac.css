@@ -1,0 +1,162 @@
+/**
+ * BEST WEATHER — iPadOS (Stage Manager / Split View) & Mac Desktop Layer
+ * Uses Container Queries so cards adapt to their pane width rather than full screen width,
+ * plus crisp pointer/hover polish for Apple Silicon ("Designed for iPad") & desktop browsers.
+ */
+
+/* Container Queries for resilient Stage Manager / Split View sizing */
+.settings-shell,
+#tab-overview,
+.daily-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 960px) {
+  .settings-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 18px;
+    align-items: start;
+  }
+}
+
+/* Switch 10-day forecast rows to sleek 2-deck compact cards whenever the card pane < 660px
+ * (prevents clipping on iPad 13" portrait, Stage Manager splits & iPhone Duo Inner 2-pane) */
+@container (max-width: 660px) {
+  .daily-table-header {
+    display: none;
+  }
+
+  .daily-interactive-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 10px 12px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .daily-row-mobile-top,
+  .daily-row-mobile-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .daily-row-mobile-bottom {
+    padding-top: 6px;
+    border-top: 1px solid rgb(255 255 255 / 6%);
+  }
+
+  .daily-date-cell,
+  .daily-condition-cell,
+  .daily-precip-cell,
+  .daily-sun-cell,
+  .daily-temp-cell,
+  .daily-action-cell {
+    grid-column: auto;
+    grid-row: auto;
+    min-width: 0;
+  }
+
+  .daily-condition-cell {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .daily-cond-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .daily-temp-cell {
+    flex: 0 0 auto;
+    text-align: right;
+  }
+
+  .daily-action-cell {
+    flex: 0 0 auto;
+  }
+
+  .daily-precip-badge {
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 470px) {
+  .daily-astro-pill {
+    display: none;
+  }
+}
+
+/* iPad 13" Portrait & compact desktop (1024px–1199px): clean 2-row header dock (zero clipping) */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .app-layout {
+    padding: 16px 20px 48px;
+    gap: 16px;
+  }
+
+  .desktop-header-dock {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .desktop-header-dock .nav-brand {
+    order: 1;
+  }
+
+  .desktop-header-dock .search-container {
+    order: 2;
+    margin-left: auto;
+    max-width: 380px;
+  }
+
+  .desktop-header-dock .main-tab-bar {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin: 0;
+    justify-content: center;
+  }
+
+  .desktop-overview-grid {
+    grid-template-columns: minmax(340px, 385px) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* Crisp pointer hover states on iPad Magic Keyboard & Mac */
+@media (hover: hover) and (pointer: fine) {
+  .bwt-deck-btn:hover,
+  .settings-row .action-btn:hover {
+    background: rgb(255 255 255 / 14%);
+    border-color: rgb(255 255 255 / 26%);
+  }
+
+  .bwt-action-pill:hover {
+    background: rgb(56 189 248 / 24%);
+    border-color: rgb(56 189 248 / 56%);
+  }
+}
+
+/* Mac & 13" iPad Landscape breathing room */
+@media (min-width: 1280px) {
+  .app-layout {
+    max-width: 1480px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

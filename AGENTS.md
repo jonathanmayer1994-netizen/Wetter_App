@@ -21,3 +21,10 @@ Diese Regeln gelten strikt für alle Git-Push- und Sync-Vorgänge in diesem Proj
 
 - **Allgemeines Push-Verhalten:**
   - Wenn der Nutzer ungenau „push“ sagt, kurz nachfragen ob `push pwa` oder `push ios` gemeint ist — niemals automatisch beide Repos pushen.
+
+## Workspace- & Multi-Device-Regeln
+
+- **Kanonischer Workspace:** `~/Developer/BestWeather/BestWeather.code-workspace` (außerhalb von iCloud Drive, enthält `Wetter_App` & `BestWeather-iOS`). Die alten Ordner unter `~/Documents/GitHub/` werden erst nach ausdrücklicher Freigabe gelöscht.
+- **Zielgeräte (v1.0):** iPhone (`402×874`), **iPhone Duo Außen** (`466×678`), **iPhone Duo Innen** (`890×626` / `626×890`, falzfrei via `ReservedRegion` + Tabletop-Posture via `DeviceHinge`), iPad (`1032×1376`, Stage Manager / Split View) und Mac („Designed for iPad“ auf Apple Silicon).
+- **Vor `push ios`:** 5-Viewport-Visual-Matrix (`python3 tests/e2e/visual_matrix.py`) prüfen.
+

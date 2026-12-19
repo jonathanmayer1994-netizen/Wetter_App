@@ -2802,7 +2802,7 @@ function drawSportsMapProfileCanvas(timeline) {
   const H = Math.max(70, Math.round(rect.height));
   if (W <= 0 || H <= 0) return;
 
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   const ctx = canvas.getContext('2d');
