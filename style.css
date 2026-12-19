@@ -17532,7 +17532,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (orientation: portrait) {
   .main-tab-bar {
     display: none !important;
   }

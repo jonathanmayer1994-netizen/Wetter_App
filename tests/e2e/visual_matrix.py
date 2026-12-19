@@ -30,6 +30,9 @@ VIEWPORTS = [
     ("iphone_16_393x852", 393, 852, 3, None, "phone-compact"),
     ("iphone_16_pro_402x874", 402, 874, 3, None, "phone-compact"),
     ("iphone_16_pro_max_440x956", 440, 956, 3, None, "phone-compact"),
+    ("iphone_se_land_667x375", 667, 375, 2, None, "phone-landscape"),
+    ("iphone_16_pro_land_874x402", 874, 402, 3, None, "phone-landscape"),
+    ("iphone_16_pro_max_land_956x440", 956, 440, 3, None, "phone-landscape"),
     ("duo_outer_466x678", 466, 678, 3, None, "duo-outer"),
     ("duo_inner_portrait_626x890", 626, 890, 3, None, "duo-inner"),
     ("duo_inner_890x626", 890, 626, 3, None, "duo-inner"),
@@ -115,6 +118,8 @@ def main() -> int:
                             }
                         }
                         const ttTemp = document.getElementById('bwt-temp-val')?.textContent?.trim() || '';
+                        const tabBar = document.querySelector('.main-tab-bar');
+                        const tabBarVisible = tabBar ? getComputedStyle(tabBar).display !== 'none' : false;
                         return {
                             profile: document.documentElement.dataset.deviceProfile,
                             scrollW: document.documentElement.scrollWidth,
@@ -122,16 +127,19 @@ def main() -> int:
                             headerClipped,
                             dailyClipped,
                             ttTemp,
+                            tabBarVisible,
                         };
                     }""")
                     overflow = info["scrollW"] > info["clientW"] + 2
                     tabletop_bad = (expected in ("duo-tabletop", "duo-tent")) and (info["ttTemp"] in ("", "--°"))
+                    tab_hidden_bad = (expected == "phone-landscape") and (not info["tabBarVisible"])
                     ok = (
                         (info["profile"] == expected)
                         and (not overflow)
                         and (len(info["headerClipped"]) == 0)
                         and (len(info["dailyClipped"]) == 0)
                         and (not tabletop_bad)
+                        and (not tab_hidden_bad)
                         and (len(errors) == 0)
                     )
                     status = "✓" if ok else "✗"
@@ -144,6 +152,78 @@ def main() -> int:
                     page.screenshot(path=os.path.join(OUT_DIR, f"{name}.png"))
                     if not ok:
                         failed.append((name, info, errors))
+                    elif name == "iphone_16_pro_land_874x402":
+                        # Extra regression screenshots for Settings (1-col) & Notifications Modal (centered)
+                        page.evaluate("() => window.switchTab && window.switchTab('tab-settings')")
+                        page.wait_for_timeout(300)
+                        s_info = page.evaluate("""() => {
+                            const shell = document.querySelector('.settings-shell');
+                            const nav = document.querySelector('.settings-quick-nav');
+                            const card = document.querySelector('#tab-settings .settings-card, #tab-settings .glass-card');
+                            const cs = shell ? getComputedStyle(shell) : null;
+                            const navR = nav ? nav.getBoundingClientRect() : null;
+                            const cardR = card ? card.getBoundingClientRect() : null;
+                            return {
+                                display: cs ? cs.display : '',
+                                flexDir: cs ? cs.flexDirection : '',
+                                stacked: Boolean(navR && cardR && cardR.top >= navR.bottom - 2),
+                            };
+                        }""")
+                        page.screenshot(path=os.path.join(OUT_DIR, "iphone_16_pro_land_874x402_settings.png"))
+                        if not s_info["stacked"]:
+                            print(f"  ✗ {name} [settings]: NOT stacked vertically! {s_info}")
+                            failed.append((name + "_settings", s_info, []))
+                        else:
+                            print(f"  ✓ {name} [settings]: 1-col stacked cleanly")
+
+                        page.evaluate("() => { if (typeof window.openNotificationsModal === 'function') window.openNotificationsModal(); else document.getElementById('settings-open-notif-feed-btn')?.click(); }")
+                        page.wait_for_timeout(350)
+                        m_info = page.evaluate("""() => {
+                            const m = document.querySelector('.notif-modal-card');
+                            if (!m) return { open: false };
+                            const r = m.getBoundingClientRect();
+                            const vw = document.documentElement.clientWidth;
+                            return {
+                                open: r.width > 0,
+                                width: Math.round(r.width),
+                                leftGap: Math.round(r.left),
+                                rightGap: Math.round(vw - r.right),
+                                centered: Math.abs(r.left - (vw - r.right)) <= 12,
+                            };
+                        }""")
+                        page.screenshot(path=os.path.join(OUT_DIR, "iphone_16_pro_land_874x402_modal.png"))
+                        if m_info.get("open") and not m_info.get("centered"):
+                            print(f"  ✗ {name} [modal]: NOT centered! {m_info}")
+                            failed.append((name + "_modal", m_info, []))
+                        elif m_info.get("open"):
+                            print(f"  ✓ {name} [modal]: centered w={m_info['width']}px (L={m_info['leftGap']}, R={m_info['rightGap']})")
+
+                        # Verify Live Map enters true edge-to-edge fullscreen in phone-landscape
+                        page.evaluate("() => { document.querySelector('.notif-modal-overlay .modal-close-btn, #notif-close-btn, .notif-modal-close')?.click(); const ov = document.querySelector('.notif-modal-overlay'); if (ov) ov.style.display = 'none'; }")
+                        page.wait_for_timeout(150)
+                        page.evaluate("() => window.switchTab && window.switchTab('tab-map')")
+                        page.wait_for_timeout(450)
+                        map_info = page.evaluate("""() => {
+                            const active = document.body.classList.contains('mobile-map-fullscreen-active');
+                            const tabMap = document.getElementById('tab-map');
+                            const r = tabMap ? tabMap.getBoundingClientRect() : null;
+                            const closeBtn = document.getElementById('map-mobile-close-btn');
+                            const closeVis = closeBtn ? getComputedStyle(closeBtn).display !== 'none' : false;
+                            return {
+                                active,
+                                w: r ? Math.round(r.width) : 0,
+                                h: r ? Math.round(r.height) : 0,
+                                vw: document.documentElement.clientWidth,
+                                vh: document.documentElement.clientHeight,
+                                closeVis,
+                            };
+                        }""")
+                        page.screenshot(path=os.path.join(OUT_DIR, "iphone_16_pro_land_874x402_map.png"))
+                        if not (map_info["active"] and map_info["closeVis"] and map_info["w"] >= map_info["vw"] - 2 and map_info["h"] >= map_info["vh"] - 2):
+                            print(f"  ✗ {name} [map]: NOT fullscreen! {map_info}")
+                            failed.append((name + "_map", map_info, []))
+                        else:
+                            print(f"  ✓ {name} [map]: fullscreen {map_info['w']}x{map_info['h']} (close={map_info['closeVis']})")
                     page.close()
                 browser.close()
         finally:

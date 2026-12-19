@@ -1,0 +1,335 @@
+/**
+ * BEST WEATHER — Regular iPhone Landscape Layout Layer (`phone-landscape`)
+ * Targets SE (667×375), mini (812×375), 12–16 (844–852×390–393),
+ * 16 Pro / 17 (874×402) and Plus / Pro Max (926–956×428–440).
+ * Keeps Safe Area insets clear of Dynamic Island / Notch and prevents any
+ * false foldable crease rules (full-width Settings, centered Modals, crisp Tab-Bar).
+ */
+
+/* ============================================================================
+ * 1. SAFE AREAS & COMPACT GLOBAL FRAME
+ * ============================================================================ */
+html[data-device-profile="phone-landscape"] .app-layout {
+  padding-top: max(8px, env(safe-area-inset-top, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+  max-width: 100%;
+}
+
+html[data-device-profile="phone-landscape"] .desktop-header-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  height: auto;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  position: relative;
+  top: auto;
+}
+
+html[data-device-profile="phone-landscape"] .global-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+html[data-device-profile="phone-landscape"] .nav-brand {
+  flex: 0 0 auto;
+}
+
+html[data-device-profile="phone-landscape"] .search-container {
+  flex: 1 1 0;
+  max-width: 460px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-device-profile="phone-landscape"] .search-input-wrapper {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+html[data-device-profile="phone-landscape"] .header-action-group {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Always use the clean top 1-row tab bar in phone landscape — never overlay bottom nav on 375pt height */
+html[data-device-profile="phone-landscape"] .mobile-bottom-nav {
+  display: none;
+}
+
+/* Ensure top tab bar stays visible even below 768px (iPhone SE Landscape 667×375) */
+html[data-device-profile="phone-landscape"] .main-tab-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  justify-content: safe center;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  padding: 4px 6px;
+  margin: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+html[data-device-profile="phone-landscape"] .main-tab-bar::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-device-profile="phone-landscape"] .tab-btn {
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  gap: 4px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+/* On narrowest SE Landscape (667pt), keep tab bar start-aligned so icon #1 is never clipped */
+@media (max-width: 720px) {
+  html[data-device-profile="phone-landscape"] .main-tab-bar {
+    justify-content: flex-start;
+  }
+}
+
+/* ============================================================================
+ * 3. TAB 1: OVERVIEW — BALANCED 2-COLUMN DASHBOARD (no imaginary fold!)
+ * ============================================================================ */
+html[data-device-profile="phone-landscape"] .desktop-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+}
+
+html[data-device-profile="phone-landscape"] .desktop-overview-grid > #hero-hazard-alert {
+  grid-column: 1 / -1;
+}
+
+html[data-device-profile="phone-landscape"] .overview-col-left,
+html[data-device-profile="phone-landscape"] .overview-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-device-profile="phone-landscape"] .hero-card {
+  padding: 12px 14px;
+  border-radius: 18px;
+  gap: 6px;
+}
+
+html[data-device-profile="phone-landscape"] .hero-main-temp {
+  font-size: 46px;
+  line-height: 1;
+}
+
+html[data-device-profile="phone-landscape"] .hero-city-name {
+  font-size: 20px;
+}
+
+html[data-device-profile="phone-landscape"] .overview-col-left .bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+html[data-device-profile="phone-landscape"] .glass-card {
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+/* Single-column fallback on narrowest SE Landscape (667pt) */
+@media (max-width: 720px) {
+  html[data-device-profile="phone-landscape"] .desktop-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-device-profile="phone-landscape"] .global-navbar .brand-title {
+    font-size: 16px;
+  }
+
+  html[data-device-profile="phone-landscape"] .search-input-box {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* ============================================================================
+ * 4. TAB 2–4: LIVE MAP (TRUE FULLSCREEN LIKE PORTRAIT), SPORTS & MOUNTAIN
+ * ============================================================================ */
+html[data-device-profile="phone-landscape"] #tab-map .fullscreen-map-wrapper {
+  height: calc(100dvh - 88px);
+  min-height: 260px;
+  border-radius: 16px;
+}
+
+/* Edge-to-edge Fullscreen Map on iPhone Landscape (matches Portrait behavior) */
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active {
+  overflow: hidden;
+  touch-action: pan-x pan-y;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .desktop-header-dock,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .main-tab-bar,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .mobile-bottom-nav,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #hero-hazard-alert,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .spotlight-banner {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .app-layout,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .main-container {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #tab-map {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  z-index: 99990;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  background: #0f172a;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .map-view-card,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .fullscreen-map-wrapper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .map-view-card > .card-header {
+  display: none;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #interactive-map {
+  width: 100%;
+  height: 100%;
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .ms-map-header-bar {
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .map-mobile-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgb(15 23 42 / 78%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+html[data-device-profile="phone-landscape"] .mountain-stats-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ============================================================================
+ * 5. TAB 5: SETTINGS — ALWAYS FULL-WIDTH 1-COLUMN (pills on top, cards below!)
+ * ============================================================================ */
+html[data-device-profile="phone-landscape"] .settings-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+html[data-device-profile="phone-landscape"] .settings-quick-nav {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+
+html[data-device-profile="phone-landscape"] .settings-quick-nav::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-device-profile="phone-landscape"] .settings-jump-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ============================================================================
+ * 6. MODALS & SHEETS — WIDE & PERFECTLY CENTERED (never pinned left!)
+ * ============================================================================ */
+html[data-device-profile="phone-landscape"] .modal-content,
+html[data-device-profile="phone-landscape"] .day-detail-modal,
+html[data-device-profile="phone-landscape"] .notif-modal-card {
+  width: min(720px, calc(100vw - max(28px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));
+  max-width: 720px;
+  max-height: calc(100dvh - 20px);
+  margin: auto;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgb(10 18 32 / 96%);
+  backdrop-filter: blur(22px);
+  box-sizing: border-box;
+}
+
+html[data-device-profile="phone-landscape"] .notif-feed-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+html[data-device-profile="phone-landscape"] .notif-feed-actions button {
+  white-space: nowrap;
+}

@@ -2,14 +2,15 @@
  * BEST WEATHER — Multi-Device & iPhone Duo Profile Classifier
  * Pure module (zero DOM dependencies) for deterministic layout & unit testing.
  * Profiles:
- *   - 'phone-compact' : Standard iPhone Portrait (< 768px: SE, mini, Pro, Pro Max)
- *   - 'duo-outer'     : iPhone Duo Cover Display (~466×678 pt, wider & shorter)
- *   - 'duo-inner'     : iPhone Duo Unfolded (~890×626 pt L or ~626×890 pt P)
- *   - 'duo-book'      : iPhone Duo Slightly Bent / Book Posture (~135°–170° hinge)
- *   - 'duo-tabletop'  : iPhone Duo Half-Folded Tabletop Posture (~70°–135° hinge, L)
- *   - 'duo-tent'      : iPhone Duo Tent / Stand Posture (~45°–70° hinge)
- *   - 'ipad-regular'  : iPad / Stage Manager (768px–1279px)
- *   - 'mac-desktop'   : Mac / Desktop Widescreen (>= 1280px)
+ *   - 'phone-compact'   : Standard iPhone Portrait (< 768px: SE, mini, Pro, Pro Max)
+ *   - 'phone-landscape' : Standard iPhone Landscape (h <= 520, w > h: SE–Pro Max)
+ *   - 'duo-outer'       : iPhone Duo Cover Display (~466×678 pt, wider & shorter)
+ *   - 'duo-inner'       : iPhone Duo Unfolded (~890×626 pt L or ~626×890 pt P)
+ *   - 'duo-book'        : iPhone Duo Slightly Bent / Book Posture (~135°–170° hinge)
+ *   - 'duo-tabletop'    : iPhone Duo Half-Folded Tabletop Posture (~70°–135° hinge, L)
+ *   - 'duo-tent'        : iPhone Duo Tent / Stand Posture (~45°–70° hinge)
+ *   - 'ipad-regular'    : iPad / Stage Manager (768px–1279px)
+ *   - 'mac-desktop'     : Mac / Desktop Widescreen (>= 1280px)
  */
 
 /**
@@ -33,6 +34,7 @@
 
 const VALID_PROFILES = new Set([
   'phone-compact',
+  'phone-landscape',
   'duo-outer',
   'duo-inner',
   'duo-book',
@@ -61,7 +63,7 @@ export function classifyHingePosture({ hingeAngle = null, isLandscape = true } =
 
 /**
  * @param {DeviceProfileInput} input
- * @returns {'phone-compact'|'duo-outer'|'duo-inner'|'duo-book'|'duo-tabletop'|'duo-tent'|'ipad-regular'|'mac-desktop'}
+ * @returns {'phone-compact'|'phone-landscape'|'duo-outer'|'duo-inner'|'duo-book'|'duo-tabletop'|'duo-tent'|'ipad-regular'|'mac-desktop'}
  */
 export function classifyDeviceProfile(input) {
   const override = typeof input.overrideProfile === 'string' ? input.overrideProfile.trim().toLowerCase() : '';
@@ -94,8 +96,12 @@ export function classifyDeviceProfile(input) {
   if (hasDivision && w >= 580) {
     return 'duo-inner';
   }
-  // iPhone Duo Inner Landscape geometry (~890×626 pt, 14:10 ratio)
-  if (w >= 760 && w <= 960 && h > 0 && h <= 700) {
+  // Regular iPhone Landscape (SE 667×375 up to Pro Max 956×440 — NEVER a Duo foldable!)
+  if (isLandscape && h > 0 && h <= 520 && w <= 1024) {
+    return 'phone-landscape';
+  }
+  // iPhone Duo Inner Landscape geometry (~890×626 pt, 14:10 ratio, taller than regular phones)
+  if (w >= 760 && w <= 960 && h >= 540 && h <= 700) {
     return 'duo-inner';
   }
   // iPhone Duo Inner Portrait geometry (~626×890 pt, 10:14 ratio)

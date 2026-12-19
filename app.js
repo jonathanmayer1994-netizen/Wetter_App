@@ -165,7 +165,7 @@ export function switchTab(tabId, options = {}) {
   }
 
   if (tabId === 'tab-map') {
-    const isMobile = window.innerWidth <= 768 || window.matchMedia('(max-width: 768px)').matches;
+    const isMobile = shouldUseMobileMapFullscreen();
     if (isMobile) {
       enterMobileMapFullscreen();
     }
@@ -201,6 +201,14 @@ export function switchTab(tabId, options = {}) {
   }
 }
 
+function shouldUseMobileMapFullscreen() {
+  return (
+    window.innerWidth <= 768 ||
+    window.matchMedia('(max-width: 768px)').matches ||
+    document.documentElement.dataset.deviceProfile === 'phone-landscape'
+  );
+}
+
 export function setupTabs() {
   document.querySelectorAll('.tab-btn, .mbn-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -211,7 +219,7 @@ export function setupTabs() {
 
   window.addEventListener('resize', () => {
     if (state.activeTab === 'tab-map') {
-      const isMobile = window.innerWidth <= 768;
+      const isMobile = shouldUseMobileMapFullscreen();
       if (isMobile && !document.body.classList.contains('mobile-map-fullscreen-active')) {
         enterMobileMapFullscreen();
       } else if (!isMobile && document.body.classList.contains('mobile-map-fullscreen-active')) {

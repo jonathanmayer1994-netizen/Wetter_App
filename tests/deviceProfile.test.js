@@ -27,6 +27,20 @@ test('classifyDeviceProfile accurately detects all regular iPhones, iPhone Duo m
     assert.equal(classifyDeviceProfile({ width: w, height: h }), 'phone-compact', `${w}x${h}`);
   }
 
+  // All current regular iPhones in Landscape MUST be 'phone-landscape' (NEVER 'duo-inner'!)
+  for (const [w, h] of [
+    [667, 375], // iPhone SE
+    [812, 375], // iPhone mini
+    [844, 390], // iPhone 12/13/14
+    [852, 393], // iPhone 14 Pro / 15 / 16
+    [874, 402], // iPhone 16 Pro / 17
+    [926, 428], // iPhone 12–14 Pro Max / Plus
+    [932, 430], // iPhone 14–16 Plus / 15 Pro Max
+    [956, 440], // iPhone 16/17 Pro Max
+  ]) {
+    assert.equal(classifyDeviceProfile({ width: w, height: h }), 'phone-landscape', `land ${w}x${h}`);
+  }
+
   // iPhone Duo: Outer, Inner Landscape, Inner Portrait (even without divisionRect!), Book, Tabletop, Tent
   assert.equal(classifyDeviceProfile({ width: 466, height: 678 }), 'duo-outer');
   assert.equal(classifyDeviceProfile({ width: 890, height: 626 }), 'duo-inner');

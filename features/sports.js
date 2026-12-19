@@ -3393,9 +3393,16 @@ export function renderSportsWaypointsTable(timeline) {
   container.replaceChildren(fragment);
 }
 
+let _savedSportsMapScrollY = 0;
+let _savedSportsMapLayoutScrollTop = 0;
+
 export function openSportsMapFullscreen() {
   const wrapper = document.getElementById('sports-map-wrapper');
   if (!wrapper) return;
+  _savedSportsMapScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  const appLayout = document.querySelector('.app-layout');
+  _savedSportsMapLayoutScrollTop = appLayout ? appLayout.scrollTop : 0;
+
   wrapper.classList.add('sports-map-fullscreen');
   document.body.classList.add('sports-map-fullscreen-active');
   document.body.style.overflow = 'hidden';
@@ -3423,9 +3430,21 @@ export function openSportsMapFullscreen() {
 export function closeSportsMapFullscreen() {
   const wrapper = document.getElementById('sports-map-wrapper');
   if (!wrapper) return;
+  const targetY = _savedSportsMapScrollY;
+  const targetLayoutTop = _savedSportsMapLayoutScrollTop;
+
   wrapper.classList.remove('sports-map-fullscreen');
   document.body.classList.remove('sports-map-fullscreen-active');
   document.body.style.overflow = '';
+
+  const restoreScroll = () => {
+    const appLayout = document.querySelector('.app-layout');
+    if (appLayout && targetLayoutTop > 0) {
+      appLayout.scrollTop = targetLayoutTop;
+    }
+    window.scrollTo({ top: targetY, behavior: 'instant' });
+  };
+  restoreScroll();
 
   const syncCloseMap = (fit) => {
     if (state.sports.map) {
@@ -3440,6 +3459,7 @@ export function closeSportsMapFullscreen() {
       renderSportsMapElevationProfile(state.sports.timeline);
       updateSportsScrubber(state.sports.scrubberKm || 0);
     }
+    restoreScroll();
   };
   requestAnimationFrame(() => syncCloseMap(true));
   setTimeout(() => syncCloseMap(true), 80);
@@ -3568,8 +3588,8 @@ export function renderSportsMap(timeline) {
         </div>
       </div>
     `,
-    iconSize: null,
-    iconAnchor: null
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
   });
 
   state.sports.startMarker = L.marker([startPt.lat, startPt.lon], { icon: startIcon, zIndexOffset: 2500 }).addTo(state.sports.map);
@@ -3608,8 +3628,8 @@ export function renderSportsMap(timeline) {
         </div>
       </div>
     `,
-    iconSize: null,
-    iconAnchor: null
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
   });
 
   state.sports.endMarker = L.marker([endPt.lat, endPt.lon], { icon: endIcon, zIndexOffset: 2500 }).addTo(state.sports.map);
