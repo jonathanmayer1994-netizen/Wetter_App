@@ -18,6 +18,7 @@ import {
   checkRateLimit
 } from './security.mjs';
 import { sendApnsNotification } from './apns.mjs';
+import { sendWebPushTrigger } from './webpush.mjs';
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
@@ -159,7 +160,15 @@ export async function handleRequest(request, env, deps = {}) {
       });
       return jsonResponse(res, res.ok ? 200 : 502, cors);
     }
-    return jsonResponse({ ok: true, queued: true, platform: 'webpush' }, 202, cors);
+    const webPushSender = deps.sendWebPushTrigger || sendWebPushTrigger;
+    const wpRes = await webPushSender({
+      subscription: row.push_target,
+      env
+    });
+    if (wpRes.skipped) {
+      return jsonResponse({ ok: true, queued: true, platform: 'webpush', reason: wpRes.reason }, 202, cors);
+    }
+    return jsonResponse(wpRes, wpRes.ok ? 200 : 502, cors);
   }
 
   return jsonResponse({ error: 'Method not allowed' }, 405, cors);

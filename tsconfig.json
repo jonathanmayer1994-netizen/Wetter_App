@@ -17,6 +17,7 @@
     "core/timeUtils.js",
     "core/modalManager.js",
     "core/platformFeatures.js",
+    "core/pushRelayClient.js",
     "core/domUtils.js",
     "core/contracts.js",
     "core/alpinePhysics.js",

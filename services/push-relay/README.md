@@ -17,15 +17,27 @@ npx wrangler kv namespace create WEATHER_CACHE --env staging
 npx wrangler d1 execute bestweather-push-staging --env staging --file=schema.sql
 
 # Secrets setzen (niemals committen!)
+# iOS APNs (sobald Apple Developer Account aktiv):
 npx wrangler secret put APNS_KEY_P8 --env staging
 npx wrangler secret put APNS_KEY_ID --env staging
 npx wrangler secret put APNS_TEAM_ID --env staging
 npx wrangler secret put APNS_BUNDLE_ID --env staging
+
+# Web-Push VAPID (optional, für PWA-Push):
+npx web-push generate-vapid-keys
 npx wrangler secret put VAPID_PRIVATE_KEY --env staging
 npx wrangler secret put VAPID_PUBLIC_KEY --env staging
+npx wrangler secret put VAPID_SUBJECT --env staging   # z.B. mailto:support@hardcore-coiner.com
 
 # Deploy Staging
 npx wrangler deploy --env staging
+
+# Production-Ressourcen anlegen (erst vor Livegang):
+npx wrangler d1 create bestweather-push-prod
+npx wrangler kv namespace create WEATHER_CACHE
+# IDs unter Top-Level in wrangler.toml eintragen, dann:
+npx wrangler d1 execute bestweather-push-prod --remote --file=schema.sql
+npx wrangler deploy
 ```
 
 ## Vor Livegang in Production verpflichtend
