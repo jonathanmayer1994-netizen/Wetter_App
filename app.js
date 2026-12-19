@@ -27,6 +27,7 @@ import { initBentoSheets } from './features/bentoSheets.js';
 import { initPullToRefresh } from './features/pullToRefresh.js';
 import { AlpineStorage } from './storage.js';
 import { isNativeIosApp, getNativeNetworkOnline, isNativeNetworkOnline, onNativeNetworkChange } from './core/nativeBridge.js';
+import { IS_IOS_TARGET } from './core/platformFeatures.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
@@ -877,6 +878,10 @@ function setupConnectionErrorOverlay() {
     if (isNativeIosApp()) {
       const nativeOnline = await getNativeNetworkOnline();
       return nativeOnline === false ? applyOffline() : applyOnline();
+    }
+
+    if (IS_IOS_TARGET) {
+      return applyOnline();
     }
 
     if (_netProbeInFlight) return _netProbeInFlight;

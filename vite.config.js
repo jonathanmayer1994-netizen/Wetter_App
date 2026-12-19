@@ -28,6 +28,31 @@ function copyDirRecursive(src, dest) {
   }
 }
 
+function stripElementById(html, tagName, id) {
+  const openRe = new RegExp(`<${tagName}\\b[^>]*\\bid="${id}"[^>]*>`, 'i');
+  const match = openRe.exec(html);
+  if (!match) return html;
+  const start = match.index;
+  const tagRe = new RegExp(`<(\\/?)${tagName}\\b[^>]*>`, 'gi');
+  tagRe.lastIndex = start + match[0].length;
+  let depth = 1;
+  let token;
+  while ((token = tagRe.exec(html)) !== null) {
+    depth += token[1] === '/' ? -1 : 1;
+    if (depth === 0) {
+      let end = tagRe.lastIndex;
+      if (html[end] === '\r') end += 1;
+      if (html[end] === '\n') end += 1;
+      let lineStart = start;
+      while (lineStart > 0 && (html[lineStart - 1] === ' ' || html[lineStart - 1] === '\t')) {
+        lineStart -= 1;
+      }
+      return html.slice(0, lineStart) + html.slice(end);
+    }
+  }
+  return html;
+}
+
 function bestWeatherTargetPlugin(isIos) {
   const outDir = path.resolve(isIos ? 'dist-ios' : 'dist-web');
   return {
@@ -49,6 +74,15 @@ function bestWeatherTargetPlugin(isIos) {
             .replace(/^\s*<link[^>]*rel="apple-touch-startup-image"[^>]*>\s*\n?/gm, '')
             .replace(/^\s*<meta[^>]*name="apple-mobile-web-app-[^"]*"[^>]*>\s*\n?/gm, '')
             .replace(/^\s*<script[^>]*src="\.\/core\/updaterBoot\.js"[^>]*><\/script>\s*\n?/gm, '');
+
+          // Strip GitLab-only UI accordions & tooltips from the App Store bundle
+          // (kept intact in the public Web-PWA build).
+          out = stripElementById(out, 'details', 'notif-shortcut-accordion');
+          out = stripElementById(out, 'details', 'notif-section-gitlab');
+          out = out
+            .replace(/<!--\s*GitLab OAuth 2\.0 PKCE & CI Backend Einstellungen\s*-->\s*\n?/g, '')
+            .replace(/über GitLab CI & Apple APNs/g, 'über Apple-Mitteilungen')
+            .replace(/über GitLab CI -> Apple APNs/g, 'über Apple-Mitteilungen');
         }
         return out;
       }
