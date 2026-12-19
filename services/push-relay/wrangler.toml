@@ -15,11 +15,11 @@ APP_ENV = "production"
 [[d1_databases]]
 binding = "DB"
 database_name = "bestweather-push-prod"
-database_id = "REPLACE_WITH_PROD_D1_ID"
+database_id = "63612f2e-51dc-46c5-840f-3959f61933e4"
 
 [[kv_namespaces]]
 binding = "WEATHER_CACHE"
-id = "REPLACE_WITH_PROD_KV_ID"
+id = "95b2b4f9048c4420916888e2ace1d8cb"
 
 [env.staging]
 name = "bestweather-push-relay-staging"
