@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 
 def run_overview_expert_suite():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
 
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):

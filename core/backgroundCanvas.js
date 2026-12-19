@@ -35,7 +35,7 @@ export class BackgroundCanvasEngine {
 
     if (supportsOffscreen && !this.reducedMotion) {
       try {
-        const candidateWorker = new Worker('./background.worker.js');
+        const candidateWorker = new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module' });
         const offscreen = this.canvas.transferControlToOffscreen();
         this.worker = candidateWorker;
         this.worker.onerror = (err) => {

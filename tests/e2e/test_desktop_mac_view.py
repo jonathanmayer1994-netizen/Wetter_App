@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 from tests.mock_weather_routes import install_weather_mocks, start_test_http_server
 
 def run_desktop_verification():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
     httpd, port = start_test_http_server()
     
     print(f"🚀 Mac Desktop Test Server running on http://127.0.0.1:{port}")

@@ -7,12 +7,16 @@ Tests alpine snow line logic, sunshine distribution, and extreme hazard highligh
 import sys
 import subprocess
 import time
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tests.mock_weather_routes import start_test_http_server
+
 def run_tests():
-    port = 52915
-    server = subprocess.Popen(["python3", "-m", "http.server", str(port)])
-    time.sleep(1)
+    server, port = start_test_http_server()
 
     passed = 0
     failed = 0
@@ -143,7 +147,7 @@ def run_tests():
             browser.close()
 
     finally:
-        server.terminate()
+        server.shutdown()
 
     print(f"\n==========================================")
     print(f"DAILY REPORT SYNTHESIS: {passed}/{passed + failed} PASSED")

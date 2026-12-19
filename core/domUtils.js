@@ -102,17 +102,4 @@ export function getLocalCalendarDateKey(ts = Date.now()) {
   return `${y}-${m}-${day}`;
 }
 
-/**
- * Parst Open-Meteo ISO-Zeitstrings ohne Z/Offset korrekt relativ zur Zielzeitzone
- * (verhindert Versatz bei westlichen/auswärtigen Orten und UTC-CI-Runnern).
- */
-export function parseOpenMeteoTimeMs(rawTime, utcOffsetSeconds = null) {
-  const s = String(rawTime || '').trim();
-  if (!s) return NaN;
-  const hasOffset = typeof utcOffsetSeconds === 'number' && Number.isFinite(utcOffsetSeconds);
-  if (hasOffset && !/Z$|[+-]\d{2}:\d{2}$/.test(s)) {
-    const normalized = s.length === 16 ? `${s}:00Z` : `${s}Z`;
-    return Date.parse(normalized) - utcOffsetSeconds * 1000;
-  }
-  return new Date(s).getTime();
-}
+export { parseOpenMeteoTimeMs } from './timeUtils.js';

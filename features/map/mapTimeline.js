@@ -8,7 +8,7 @@
 
 import { state } from '../../core/state.js';
 import { REGIONAL_STATIONS, WMO_CODES } from '../../core/constants.js';
-import { parseOpenMeteoTimeMs } from '../../core/domUtils.js';
+import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { MicroEngine } from '../../microEngine.js';
 import { updateMapSolarTransition } from '../mapSolar.js';
 import { resilientFetch } from '../../httpClient.js';

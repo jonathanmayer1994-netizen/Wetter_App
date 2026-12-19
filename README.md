@@ -35,7 +35,8 @@ npm run sync:version   # Übernimmt package.json-Version in alle Ziel-Dateien
 - **Worker** — `physics.worker.js`, `gpx.worker.js`, `background.worker.js`, `features/map/mapCanvas.worker.js`.
 - **Service Worker (`sw.js`)** — Differenziertes Caching für App-Shell, statische Kacheln (`480` Limit synchron zu `core/cacheConfig.js`), Terrarium-DEM, Radar und API-Antworten inkl. Header-Bereinigung (`content-encoding`/`content-length`).
 - **Push-Dispatcher (`scripts/weather-push-dispatcher.mjs`)** — Multi-Device Web-Push-Engine mit `deferStateCommit` (Cooldowns erst nach erfolgreichem Versand), strengen Exit-Codes und `ALLOW_MOCK_PUSH=1`-Gate für lokale Dry-Runs.
-- **CI/CD (`.gitlab-ci.yml`)** — `verify`-Stage (Syntax, Tests, Versions-SSoT) → `pages`-Deployment (ohne `config/`) → `notify`-Dispatcher.
+- **CI/CD (`.github/workflows/ci.yml`)** — `verify` (Syntax, Version-SSoT, Unit-Tests) → `e2e` (Playwright Smoke Suites in `tests/e2e/`) → `deploy-pages` (automatisches Deployment der Test-PWA nach GitHub Pages auf `main`).
+- **E2E-Suites (`tests/e2e/`)** — Alle 16 Browser-Testsuiten zentral gebündelt (`run_smoke.py`, `visual_baseline.py`, `requirements.txt`).
 
 ---
 

@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 
 def run_expert_map_suite():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
     Handler = http.server.SimpleHTTPRequestHandler
     Handler.log_message = lambda *args: None
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)

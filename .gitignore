@@ -42,6 +42,7 @@ dist/
 !icon-512.png
 !logo.png
 !vendor/leaflet/images/*.png
+!tests/e2e/baselines/*.png
 scratch/
 __pycache__/
 .pytest_cache/

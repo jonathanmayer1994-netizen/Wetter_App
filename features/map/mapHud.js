@@ -13,7 +13,7 @@ import { selectExactLocation } from '../search.js';
 import { MicroEngine } from '../../microEngine.js';
 import { isMapCurrentlyDark } from '../mapSolar.js';
 import { escapeHtml, resilientFetch } from '../../httpClient.js';
-import { parseOpenMeteoTimeMs } from '../../core/domUtils.js';
+import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { WeatherCanvasEngine } from './mapCanvas.js';
 import { ViewportDemStore, ViewportForecastGridStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';

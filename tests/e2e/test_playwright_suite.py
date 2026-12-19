@@ -18,7 +18,7 @@ def open_mocked_page(browser, url, **ctx_kwargs):
     return p
 
 def run_tests():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
     
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args): pass

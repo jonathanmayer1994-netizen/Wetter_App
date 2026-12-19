@@ -7,7 +7,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 def run_mobile_tests():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
     
     Handler = http.server.SimpleHTTPRequestHandler
     Handler.log_message = lambda *args: None

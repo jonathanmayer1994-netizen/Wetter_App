@@ -15,7 +15,13 @@ import os
 import shutil
 import subprocess
 import time
+from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tests.mock_weather_routes import start_test_http_server
 
 def find_node():
     if shutil.which("node"):
@@ -27,9 +33,7 @@ def find_node():
 
 def run_tests():
     node_bin = find_node()
-    port = 52918
-    server = subprocess.Popen(["python3", "-m", "http.server", str(port)])
-    time.sleep(1)
+    server, port = start_test_http_server()
 
     passed = 0
     failed = 0
@@ -269,7 +273,7 @@ def run_tests():
             browser.close()
 
     finally:
-        server.terminate()
+        server.shutdown()
 
     print(f"\n==========================================")
     print(f"STRICT 1X DAILY BRIEFING SUITE: {passed}/{passed + failed} PASSED")

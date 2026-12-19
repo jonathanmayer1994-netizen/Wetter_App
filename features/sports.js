@@ -1590,7 +1590,7 @@ function getGpxWorkerSingleton() {
   if (_gpxWorkerSingleton) return _gpxWorkerSingleton;
   if (typeof Worker === 'undefined') return null;
   try {
-    _gpxWorkerSingleton = new Worker('./gpx.worker.js', { type: 'module' });
+    _gpxWorkerSingleton = new Worker(new URL('../gpx.worker.js', import.meta.url), { type: 'module' });
     _gpxWorkerSingleton.onmessage = (e) => {
       const { id, status, data } = e.data || {};
       const entry = _gpxWorkerPending.get(id);
