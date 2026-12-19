@@ -1642,7 +1642,7 @@ export function renderDayOverviewSVG({
   }
 
   return `
-    <svg class="inline-day-svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <svg class="inline-day-svg" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <defs>
         <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#38bdf8" />

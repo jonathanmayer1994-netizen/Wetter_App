@@ -22,6 +22,7 @@
     "core/alpinePhysics.js",
     "core/geo/terrain.js",
     "core/gpx/rdp.js",
+    "core/physics/precipAndComfort.js",
     "engines/avalancheMeta.js"
   ]
 }

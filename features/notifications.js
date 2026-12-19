@@ -13,6 +13,7 @@
 import { AlpineStorage } from '../storage.js';
 import { state } from '../core/state.js';
 import { escapeHtml, validateHttpsUrl } from '../core/domUtils.js';
+import { ModalManager } from '../core/modalManager.js';
 import {
   isNativeIosApp,
   initNativeLegalLinks,
@@ -1888,8 +1889,10 @@ function closeUnsavedChangesDialog() {
 function forceCloseNotificationModal() {
   closeUnsavedChangesDialog();
   const modal = document.getElementById('notif-modal-overlay');
-  if (modal) modal.style.display = 'none';
-  document.body.classList.remove('modal-open');
+  if (modal) {
+    modal.style.display = 'none';
+    ModalManager.close(modal);
+  }
 }
 
 /**
@@ -2048,7 +2051,7 @@ export function openNotificationModal(targetView = null) {
   switchNotificationView(viewToOpen);
 
   modal.style.display = 'flex';
-  document.body.classList.add('modal-open');
+  ModalManager.open(modal, { onClose: () => closeNotificationModal(false) });
 }
 
 export function closeNotificationModal(force = false) {

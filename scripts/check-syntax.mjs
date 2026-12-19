@@ -16,7 +16,7 @@ const ROOT_FILES = [
   'background.worker.js',
   'physics.worker.js'
 ];
-const DIRS = ['data', 'core', 'core/geo', 'core/gpx', 'engines', 'features', 'features/map', 'scripts'];
+const DIRS = ['data', 'core', 'core/geo', 'core/gpx', 'core/physics', 'engines', 'features', 'features/map', 'scripts'];
 
 const files = [...ROOT_FILES];
 for (const dir of DIRS) {

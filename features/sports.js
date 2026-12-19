@@ -9,6 +9,7 @@ import { WeatherTourCache } from '../core/weatherTourCache.js';
 import { AlpineStorage } from '../storage.js';
 import { escapeHtml, resilientFetch } from '../httpClient.js';
 import { convertTempValue } from '../core/domUtils.js';
+import { ModalManager } from '../core/modalManager.js';
 import { updateWeatherOverlay } from './map.js';
 import { MicroEngine } from '../microEngine.js';
 import { updateNavigationWarningBadges } from './search.js';
@@ -976,7 +977,7 @@ export function setupSportsTab() {
     };
     const closeEmergencyModal = () => {
       emergencyModal.style.display = 'none';
-      document.body.classList.remove('modal-open');
+      ModalManager.close(emergencyModal);
     };
     const openEmergencyModal = () => {
       const tl = state.sports.timeline;
@@ -1011,7 +1012,7 @@ export function setupSportsTab() {
         if (eleEl) eleEl.innerText = 'Notruf 112 / 140 direkt erreichbar';
       }
       emergencyModal.style.display = 'flex';
-      document.body.classList.add('modal-open');
+      ModalManager.open(emergencyModal, { onClose: closeEmergencyModal });
     };
     if (emergencyBtn) emergencyBtn.addEventListener('click', openEmergencyModal);
     if (globalEmergencyBtn) globalEmergencyBtn.addEventListener('click', openEmergencyModal);
@@ -1020,9 +1021,6 @@ export function setupSportsTab() {
     }
     emergencyModal.addEventListener('click', (e) => {
       if (e.target === emergencyModal) closeEmergencyModal();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && emergencyModal.style.display === 'flex') closeEmergencyModal();
     });
   }
 
