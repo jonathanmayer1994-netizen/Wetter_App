@@ -8,6 +8,7 @@ import { state } from '../core/state.js';
 import { WeatherTourCache } from '../core/weatherTourCache.js';
 import { AlpineStorage } from '../storage.js';
 import { escapeHtml, resilientFetch } from '../httpClient.js';
+import { convertTempValue } from '../core/domUtils.js';
 import { updateWeatherOverlay } from './map.js';
 import { MicroEngine } from '../microEngine.js';
 import { updateNavigationWarningBadges } from './search.js';
@@ -16,10 +17,7 @@ import { RainViewerRadarStore } from './map/mapStores.js';
 import { applyAltitudeAndRainPhysics, classifySpeciesLevel } from '../core/pollenEngine.js';
 
 export function convertTemp(celsius) {
-  if (state.unit === 'fahrenheit') {
-    return (celsius * 9 / 5) + 32;
-  }
-  return celsius;
+  return convertTempValue(celsius, state.unit);
 }
 
 function switchTab(tabId) {

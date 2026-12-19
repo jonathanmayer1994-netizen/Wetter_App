@@ -19,6 +19,9 @@
     "core/platformFeatures.js",
     "core/domUtils.js",
     "core/contracts.js",
-    "core/alpinePhysics.js"
+    "core/alpinePhysics.js",
+    "core/geo/terrain.js",
+    "core/gpx/rdp.js",
+    "engines/avalancheMeta.js"
   ]
 }

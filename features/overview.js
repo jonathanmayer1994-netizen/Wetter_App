@@ -8,7 +8,7 @@ import { MicroEngine } from '../microEngine.js';
 import { state } from '../core/state.js';
 import { WMO_CODES } from '../core/constants.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
-import { formatTemp, formatTempDelta, getTempUnitSymbol } from '../core/domUtils.js';
+import { convertTempValue, formatTemp, formatTempDelta, getTempUnitSymbol } from '../core/domUtils.js';
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots } from '../core/nowcastEngine.js';
 import { RainViewerRadarStore } from './map/mapStores.js';
 import { updateFavStarUI } from './favorites.js';
@@ -222,10 +222,7 @@ export function getHarmonizedHourlyCondition({
 }
 
 export function convertTemp(celsius) {
-  if (state.unit === 'fahrenheit') {
-    return (celsius * 9/5) + 32;
-  }
-  return celsius;
+  return convertTempValue(celsius, state.unit);
 }
 
 function loadLocation(loc) {

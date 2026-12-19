@@ -1,4 +1,5 @@
 import { calculateHaversineDistanceKm } from './core/domUtils.js';
+import { rdpDecimateIterative as rdpDecimate } from './core/gpx/rdp.js';
 
 /**
  * BEST WEATHER — GPX & Alpine Math Web Worker (Task 6a)
@@ -51,81 +52,8 @@ function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
   return calculateHaversineDistanceKm(lat1, lon1, lat2, lon2) * 1000;
 }
 
-/**
- * Echter geometrischer Senkrecht-Abstand (in Metern) im (lat, lon)-Raum für Douglas-Peucker,
- * damit Serpentinen auf der Karte sauber erhalten bleiben.
- */
-function perpendicularDistance(pt, lineStart, lineEnd) {
-  const latScale = 111320;
-  const meanLatRad = ((lineStart.lat + lineEnd.lat) * 0.5) * (Math.PI / 180);
-  const lonScale = 111320 * Math.cos(meanLatRad);
-
-  const ax = lineStart.lon * lonScale;
-  const ay = lineStart.lat * latScale;
-  const bx = lineEnd.lon * lonScale;
-  const by = lineEnd.lat * latScale;
-  const px = pt.lon * lonScale;
-  const py = pt.lat * latScale;
-
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-
-  if (lenSq === 0) {
-    return Math.hypot(px - ax, py - ay);
-  }
-
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-  const projX = ax + t * dx;
-  const projY = ay + t * dy;
-  return Math.hypot(px - projX, py - projY);
-}
-
 const MAX_GPX_BYTES = 10 * 1024 * 1024;
 const MAX_GPX_POINTS = 100000;
-
-/**
- * Iterative Ramer-Douglas-Peucker simplification (stack-based, no recursion overflow, no Array.slice())
- */
-function rdpDecimate(points, epsilon = 8.0) {
-  const n = points.length;
-  if (n <= 2) return points;
-
-  const keep = new Uint8Array(n);
-  keep[0] = 1;
-  keep[n - 1] = 1;
-  const stack = [[0, n - 1]];
-
-  while (stack.length > 0) {
-    const [startIdx, endIdx] = stack.pop();
-    if (endIdx - startIdx <= 1) continue;
-
-    let dmax = 0;
-    let maxIdx = -1;
-    const pStart = points[startIdx];
-    const pEnd = points[endIdx];
-
-    for (let i = startIdx + 1; i < endIdx; i++) {
-      const d = perpendicularDistance(points[i], pStart, pEnd);
-      if (d > dmax) {
-        dmax = d;
-        maxIdx = i;
-      }
-    }
-
-    if (dmax > epsilon && maxIdx > startIdx) {
-      keep[maxIdx] = 1;
-      stack.push([startIdx, maxIdx]);
-      stack.push([maxIdx, endIdx]);
-    }
-  }
-
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    if (keep[i]) out.push(points[i]);
-  }
-  return out;
-}
 
 function parseGPXFast(xmlString) {
   if (typeof xmlString !== 'string' || xmlString.length === 0) {

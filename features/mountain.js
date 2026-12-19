@@ -9,15 +9,12 @@ import { WMO_CODES } from '../core/constants.js';
 import { MicroEngine } from '../microEngine.js';
 import { ActualEngine } from '../core/actualEngine.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
-import { formatTemp, formatTempDelta, validateHttpsUrl } from '../core/domUtils.js';
+import { convertTempValue, formatTemp, formatTempDelta, validateHttpsUrl } from '../core/domUtils.js';
 import { updateNavigationWarningBadges } from './search.js';
 import { getTodayDailyIndex, getClosestHourlyIndex } from './overview.js';
 
 export function convertTemp(celsius) {
-  if (state.unit === 'fahrenheit') {
-    return (celsius * 9/5) + 32;
-  }
-  return celsius;
+  return convertTempValue(celsius, state.unit);
 }
 
 function loadLocation(loc) {
