@@ -40,13 +40,13 @@ export function renderAdaptiveTab2() {
       const icon = desktopTab.querySelector('.tab-icon');
       const label = desktopTab.querySelector('.tab-label');
       if (icon) icon.innerText = '🏔️';
-      if (label) label.innerText = 'Berg & Höhe';
+      if (label) label.innerText = 'Wetter Details';
     }
     if (mobileTab) {
       const icon = mobileTab.querySelector('.mbn-icon');
       const label = mobileTab.querySelector('.mbn-label');
       if (icon) icon.innerText = '🏔️';
-      if (label) label.innerText = 'Berg & Höhe';
+      if (label) label.innerText = 'Wetter Details';
     }
     renderMountainPanel();
     renderAltitudeHoursScroller();
@@ -58,13 +58,13 @@ export function renderAdaptiveTab2() {
       const icon = desktopTab.querySelector('.tab-icon');
       const label = desktopTab.querySelector('.tab-label');
       if (icon) icon.innerText = '🏙️';
-      if (label) label.innerText = 'Stadtklima & Umwelt';
+      if (label) label.innerText = 'Wetter Details';
     }
     if (mobileTab) {
       const icon = mobileTab.querySelector('.mbn-icon');
       const label = mobileTab.querySelector('.mbn-label');
       if (icon) icon.innerText = '🏙️';
-      if (label) label.innerText = 'Stadtklima';
+      if (label) label.innerText = 'Wetter Details';
     }
     renderCityPanel();
   }

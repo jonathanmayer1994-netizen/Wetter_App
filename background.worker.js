@@ -36,9 +36,17 @@ function initStars() {
   }
 }
 
+function clearFullCanvas() {
+  if (!ctx || !canvas) return;
+  // Clear in physical backing-store pixels first to avoid iOS WebKit OffscreenCanvas DPR trail artifacts
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
 function renderStaticFrame() {
   if (!ctx) return;
-  ctx.clearRect(0, 0, width, height);
+  clearFullCanvas();
 
   if (!isDay || currentMode === 'clear-night') {
     for (const star of stars) {
@@ -105,7 +113,7 @@ function renderFrame(now) {
   }
   lastFrameTime = now || performance.now();
 
-  ctx.clearRect(0, 0, width, height);
+  clearFullCanvas();
 
   if (!isDay || currentMode === 'clear-night') {
     for (const star of stars) {

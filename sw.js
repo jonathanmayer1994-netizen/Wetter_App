@@ -1065,16 +1065,17 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      // Wenn noch kein Fenster offen ist, Standalone-PWA mit Same-Origin-validiertem Deep-Link öffnen
+      // Wenn noch kein Fenster offen ist, Standalone-PWA mit Scope- & Same-Origin-validiertem Deep-Link öffnen
       if (clients.openWindow) {
+        const scopeBase = (self.registration && self.registration.scope) ? self.registration.scope : self.location.href;
         let safeUrl;
         try {
-          safeUrl = new URL(targetUrl, self.location.origin);
+          safeUrl = new URL(targetUrl, scopeBase);
           if (safeUrl.origin !== self.location.origin || (safeUrl.protocol !== 'https:' && safeUrl.protocol !== 'http:')) {
-            safeUrl = new URL('./index.html', self.location.origin);
+            safeUrl = new URL('./index.html', scopeBase);
           }
         } catch (_) {
-          safeUrl = new URL('./index.html', self.location.origin);
+          safeUrl = new URL('./index.html', scopeBase);
         }
         safeUrl.searchParams.set('openNotif', '1');
         safeUrl.searchParams.set('tab', targetTab);

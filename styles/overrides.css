@@ -96,6 +96,27 @@
   line-height: 1.2;
 }
 
+/* ============================================================================
+ * NATIVE iOS APP ONLY (`BestWeather-iOS` Liquid Glass SwiftUI TabView)
+ * Activated ONLY when native `bestWeatherNative` bridge is present.
+ * Web-PWA on GitHub Pages NEVER gets this class.
+ * ============================================================================ */
+html.is-ios-native-nav .main-tab-bar,
+html.is-ios-native-nav .mobile-bottom-nav {
+  display: none;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html.is-ios-native-nav .app-layout {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+html.is-ios-native-nav body.mobile-map-fullscreen-active .app-layout,
+html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
+  padding-bottom: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .topline-progress-bar,
   .topline-progress-bar .tpb-fill {

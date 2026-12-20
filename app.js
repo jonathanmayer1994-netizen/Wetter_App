@@ -30,6 +30,7 @@ import { isNativeIosApp, getNativeNetworkOnline, isNativeNetworkOnline, onNative
 import { IS_IOS_TARGET } from './core/platformFeatures.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initPostureBridge } from './core/layout/postureBridge.js';
+import { initNativeNavSync, pushNativeNavState } from './core/layout/nativeNavSync.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
 import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
@@ -106,6 +107,7 @@ export function switchTab(tabId, options = {}) {
     state.previousTab = prevTab;
   }
   state.activeTab = tabId;
+  pushNativeNavState();
   document.querySelectorAll('.tab-btn, .mbn-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
 
@@ -1003,6 +1005,7 @@ window.hideConnectionErrorOverlay = hideConnectionErrorOverlay;
 function startApp() {
   TelemetryEngine.init();
   initPostureBridge();
+  initNativeNavSync();
   setupConnectionErrorOverlay();
   initScrollOptimizer();
   state.canvasEngine = new BackgroundCanvasEngine('weather-canvas');

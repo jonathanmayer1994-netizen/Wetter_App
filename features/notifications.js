@@ -1182,7 +1182,7 @@ export function initNotifications() {
     }
   });
 
-  // Deep-link ?openNotif=1
+  // Deep-link ?openNotif=1 (Cold launch from iOS notification tap)
   try {
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.has('openNotif')) {
@@ -1194,6 +1194,20 @@ export function initNotifications() {
       openNotificationModal('feed');
     }
   } catch {}
+
+  // Warm launch from iOS / PWA notification tap (Service Worker postMessage)
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const msg = event?.data;
+      if (!msg || msg.type !== 'NOTIFICATION_OPENED') return;
+      _activeHighlightNotifId = msg.notifId || null;
+      if (msg.tab && typeof window.switchTab === 'function' && document.getElementById(msg.tab)) {
+        window.switchTab(msg.tab);
+      }
+      openNotificationModal('feed');
+      renderNotificationFeed().catch(() => {});
+    });
+  }
 
   window.addEventListener('best-weather:notif-updated', () => {
     renderNotificationFeed().catch(() => {});

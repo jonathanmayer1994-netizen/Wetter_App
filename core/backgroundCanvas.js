@@ -255,9 +255,17 @@ export class BackgroundCanvasEngine {
     }
   }
 
+  clearFullCanvas() {
+    if (!this.ctx || !this.canvas) return;
+    // Clear in physical backing-store pixels to avoid iOS WebKit DPR trail artifacts
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
   renderStaticFrame() {
     if (!this.ctx) return;
-    this.ctx.clearRect(0, 0, this.width, this.height);
+    this.clearFullCanvas();
     if (!this.isDay || this.currentMode === 'clear-night') {
       for (const star of this.stars) {
         this.ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
@@ -309,7 +317,7 @@ export class BackgroundCanvasEngine {
     }
     this.lastFrameTime = now || performance.now();
 
-    this.ctx.clearRect(0, 0, this.width, this.height);
+    this.clearFullCanvas();
 
     if (!this.isDay || this.currentMode === 'clear-night') {
       for (const star of this.stars) {

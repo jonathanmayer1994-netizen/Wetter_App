@@ -310,12 +310,12 @@ export function updateLocationHeaderUI() {
     badge.innerText = '🏔️ Hochalpiner Berggipfel';
     badge.style.color = '#ffd166';
     if (tab2Icon) tab2Icon.innerText = '🏔️';
-    if (tab2Label) tab2Label.innerText = 'Berg & Alpin-Engine';
+    if (tab2Label) tab2Label.innerText = 'Wetter Details';
   } else {
     badge.innerText = '🏙️ Stadt / Flachland';
     badge.style.color = '#64d2ff';
     if (tab2Icon) tab2Icon.innerText = '🏙️';
-    if (tab2Label) tab2Label.innerText = 'Stadtklima & Umwelt';
+    if (tab2Label) tab2Label.innerText = 'Wetter Details';
   }
 
   updateFavStarUI();
