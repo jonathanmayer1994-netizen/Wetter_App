@@ -117,6 +117,72 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
   padding-bottom: 0;
 }
 
+/* Keep 10-day forecast card title always 100% readable (never ellipsis-clipped) */
+.daily-card .card-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.daily-card .card-title > span:last-child {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Prevent right-edge clipping inside expanded 10-day accordion KPI cards */
+.inline-accordion-inner {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .inline-accordion-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    column-gap: 18px;
+  }
+}
+
+.inline-stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.isg-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.isg-text,
+.isg-info,
+.isg-lbl,
+.isg-val {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.inline-footer-actions {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.inline-modal-launch-btn {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .topline-progress-bar,
   .topline-progress-bar .tpb-fill {
