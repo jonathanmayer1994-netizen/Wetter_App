@@ -134,17 +134,62 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
 }
 
 /* Prevent right-edge clipping inside expanded 10-day accordion KPI cards */
+.daily-inline-accordion {
+  box-sizing: border-box;
+  width: 100%;
+  overflow: visible;
+  container-type: inline-size;
+  container-name: daily-accordion;
+}
+
 .inline-accordion-inner {
   box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  padding: 2px;
+  overflow: visible;
 }
 
 @media (min-width: 900px) {
   .inline-accordion-inner {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
     column-gap: 18px;
+  }
+}
+
+/* Stack cleanly when accordion column is narrow (e.g. iPad 1032px, compact desktop 1100px) */
+@container daily-accordion (max-width: 720px) {
+  .inline-accordion-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .inline-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .inline-sun-badge {
+    white-space: nowrap;
+  }
+
+  .inline-day-chart-card {
+    width: 100%;
+    max-height: none;
+    box-sizing: border-box;
+  }
+
+  .inline-stats-grid {
+    width: 100%;
+  }
+
+  .inline-footer-actions {
+    width: 100%;
   }
 }
 
@@ -157,10 +202,11 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
 }
 
 .isg-card {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  margin: 0;
   box-sizing: border-box;
-  overflow: hidden;
 }
 
 .isg-text,
@@ -172,12 +218,14 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
 }
 
 .inline-footer-actions {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
 }
 
 .inline-modal-launch-btn {
+  width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   white-space: normal;
