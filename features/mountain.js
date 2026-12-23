@@ -37,16 +37,14 @@ export function renderAdaptiveTab2() {
     if (mPanel) mPanel.style.display = 'flex';
     if (cPanel) cPanel.style.display = 'none';
     if (desktopTab) {
-      const icon = desktopTab.querySelector('.tab-icon');
       const label = desktopTab.querySelector('.tab-label');
-      if (icon) icon.innerText = '🏔️';
       if (label) label.innerText = 'Wetter Details';
+      desktopTab.setAttribute('aria-label', 'Wetter Details (Bergklima)');
     }
     if (mobileTab) {
-      const icon = mobileTab.querySelector('.mbn-icon');
       const label = mobileTab.querySelector('.mbn-label');
-      if (icon) icon.innerText = '🏔️';
       if (label) label.innerText = 'Wetter Details';
+      mobileTab.setAttribute('aria-label', 'Wetter Details (Bergklima)');
     }
     renderMountainPanel();
     renderAltitudeHoursScroller();
@@ -55,16 +53,14 @@ export function renderAdaptiveTab2() {
     if (mPanel) mPanel.style.display = 'none';
     if (cPanel) cPanel.style.display = 'flex';
     if (desktopTab) {
-      const icon = desktopTab.querySelector('.tab-icon');
       const label = desktopTab.querySelector('.tab-label');
-      if (icon) icon.innerText = '🏙️';
       if (label) label.innerText = 'Wetter Details';
+      desktopTab.setAttribute('aria-label', 'Wetter Details (Stadtklima)');
     }
     if (mobileTab) {
-      const icon = mobileTab.querySelector('.mbn-icon');
       const label = mobileTab.querySelector('.mbn-label');
-      if (icon) icon.innerText = '🏙️';
       if (label) label.innerText = 'Wetter Details';
+      mobileTab.setAttribute('aria-label', 'Wetter Details (Stadtklima)');
     }
     renderCityPanel();
   }

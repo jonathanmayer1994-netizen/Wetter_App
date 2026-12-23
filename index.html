@@ -105,12 +105,27 @@
   <!-- Main Responsive Layout Wrapper (Dynamic for iPhone, iPad & Desktop) -->
   <div class="app-layout">
 
-    <!-- PULL-DOWN-TO-REFRESH INDICATOR (In-Flow above App Header, seamless on live sky) -->
+    <!-- PULL-DOWN-TO-REFRESH INDICATOR (Liquid Glass Weather Pill) -->
     <div id="pull-to-refresh" class="ptr-indicator" aria-hidden="true">
       <div class="ptr-inner">
-        <span class="ptr-arrow" id="ptr-arrow">↓</span>
-        <span class="ptr-spinner" id="ptr-spinner"></span>
-        <span class="ptr-text" id="ptr-text">Nach unten ziehen zum Aktualisieren</span>
+        <span class="ptr-icon-wrap" aria-hidden="true">
+          <svg class="ptr-arrow" id="ptr-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14"/>
+            <path d="m18 13-6 6-6-6"/>
+          </svg>
+          <svg class="ptr-spinner" id="ptr-spinner" width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <g class="ptr-sun-rays">
+              <circle cx="15.5" cy="8.5" r="3" fill="#fbbf24"/>
+              <path d="M15.5 2.5v1.4M15.5 13.1v1.4M9.5 8.5h1.4M20.1 8.5h1.4M11.3 4.3l1 1M18.7 11.7l1 1M19.7 4.3l-1 1" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <path class="ptr-cloud" d="M7.2 18.5h8.2a3.3 3.3 0 0 0 .3-6.58A4.6 4.6 0 0 0 6.8 11a3.8 3.8 0 0 0 .4 7.5Z" fill="#e0f2fe" fill-opacity="0.92" stroke="rgba(125,211,252,0.55)" stroke-width="0.9"/>
+            <circle class="ptr-orbit-dot" cx="12" cy="12" r="10.2" stroke="rgba(125,211,252,0.45)" stroke-width="1.2" stroke-dasharray="14 50" stroke-linecap="round"/>
+          </svg>
+          <svg class="ptr-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+        </span>
+        <span class="ptr-text" id="ptr-text">Ziehen für Wetterdaten</span>
       </div>
     </div>
 
@@ -169,28 +184,43 @@
         </div>
       </header>
 
-      <!-- Main Navigation Tabs (Desktop Top / Mobile Bottom) -->
+      <!-- Main Navigation Tabs (Desktop Top / Tablet) — Unified Liquid Glass Icons -->
       <nav class="main-tab-bar" id="main-tab-bar" aria-label="Hauptnavigation" role="tablist">
         <button type="button" class="tab-btn active" data-tab="tab-overview">
-          <span class="tab-icon">🌤️</span>
+          <span class="tab-icon" aria-hidden="true">
+            <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v1.6M5.3 5.3l1.1 1.1M18.7 5.3l-1.1 1.1M19.5 11.5h1.5"/><path d="M15.8 11.2A3.8 3.8 0 0 0 9.4 8.5"/><path d="M7.2 18.6h9.1a3.4 3.4 0 0 0 .35-6.78A4.8 4.8 0 0 0 7.1 10.9a3.9 3.9 0 0 0 .1 7.7Z"/></svg>
+            <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2.4v1.7M5.2 5.2l1.2 1.2M18.8 5.2l-1.2 1.2M19.4 11.4h1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12.6" cy="10.2" r="3.4" fill="currentColor" opacity="0.55"/><path d="M7 18.9h9.5a3.5 3.5 0 0 0 .35-6.98A4.9 4.9 0 0 0 7 11a4 4 0 0 0 0 7.9Z" fill="currentColor"/></svg>
+          </span>
           <span class="tab-label">Übersicht</span>
         </button>
         <button type="button" class="tab-btn" id="tab-btn-mountain" data-tab="tab-mountain" style="position:relative;">
-          <span class="tab-icon" id="tab-2-icon">🏔️</span>
+          <span class="tab-icon" id="tab-2-icon" aria-hidden="true">
+            <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/><path d="M12 13.6 L15.8 8.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.5" fill="currentColor"/><path d="M7.6 18.8 L16.4 18.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.5"/><path d="M12 4.9v1.4M6.8 7.4l1 1M17.2 7.4l-1 1M5.0 12.6h1.3M17.7 12.6h1.3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity="0.45"/></svg>
+            <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4 Z" fill="currentColor" opacity="0.22"/><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 13.6 L16.0 8.5" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.9" fill="currentColor"/><path d="M7.4 19.0 L16.6 19.0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" opacity="0.72"/></svg>
+          </span>
           <span class="tab-label" id="tab-2-label">Wetter Details</span>
           <span class="nav-warning-dot" id="tab-dot-mountain"></span>
         </button>
         <button type="button" class="tab-btn" id="tab-btn-sports" data-tab="tab-sports" style="position:relative;">
-          <span class="tab-icon">🚴</span>
+          <span class="tab-icon" aria-hidden="true">
+            <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24"><path d="M2.5 14.5 L7.2 6.8 a1 1 0 0 1 1.7 0 L12.0 11.8 L14.8 8.3 a0.9 0.9 0 0 1 1.45 0.05 L21.5 14.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/><circle cx="13.2" cy="11.6" r="1.55" fill="currentColor"/><path d="M9.6 15.2 L12.2 14.4 L14.8 15.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.1 14.4 L10.9 17.6 L8.3 20.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.1 17.4 L14.0 18.2 L15.4 20.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24"><path d="M2.2 15.2 L7.2 6.4 a1.05 1.05 0 0 1 1.75 0 L12.1 11.5 L14.9 8.0 a0.95 0.95 0 0 1 1.5 0.05 L21.8 15.2 Z" fill="currentColor" opacity="0.28"/><circle cx="13.2" cy="11.3" r="1.8" fill="currentColor"/><path d="M9.4 15.2 L12.2 14.2 L15.2 15.3" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.1 14.2 L10.8 17.6 L8.1 20.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.0 17.3 L14.1 18.2 L15.5 20.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
           <span class="tab-label">Sport</span>
           <span class="nav-warning-dot" id="tab-dot-sports"></span>
         </button>
         <button type="button" class="tab-btn" data-tab="tab-map">
-          <span class="tab-icon">🗺️</span>
+          <span class="tab-icon" aria-hidden="true">
+            <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6.2 9 4 15 6.4 21 4.2 21 17.8 15 20 9 17.6 3 19.8"/><line x1="9" y1="4" x2="9" y2="17.6"/><line x1="15" y1="6.4" x2="15" y2="20"/></svg>
+            <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24" fill="none"><polygon points="3 6.2 9 4 9 17.6 3 19.8" fill="currentColor" opacity="0.88"/><polygon points="9 4 15 6.4 15 20 9 17.6" fill="currentColor" opacity="0.45"/><polygon points="15 6.4 21 4.2 21 17.8 15 20" fill="currentColor" opacity="0.88"/><polygon points="3 6.2 9 4 15 6.4 21 4.2 21 17.8 15 20 9 17.6 3 19.8" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </span>
           <span class="tab-label">Karte</span>
         </button>
         <button type="button" class="tab-btn" data-tab="tab-settings">
-          <span class="tab-icon">⚙️</span>
+          <span class="tab-icon" aria-hidden="true">
+            <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2" fill="rgb(13,20,34)"/><circle cx="15.5" cy="12" r="2" fill="rgb(13,20,34)"/><circle cx="10.5" cy="17.5" r="2" fill="rgb(13,20,34)"/></svg>
+            <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2.2" fill="currentColor"/><circle cx="15.5" cy="12" r="2.2" fill="currentColor"/><circle cx="10.5" cy="17.5" r="2.2" fill="currentColor"/></svg>
+          </span>
           <span class="tab-label">Einstellungen</span>
         </button>
       </nav>
@@ -4434,29 +4464,44 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- NATIVE MOBILE BOTTOM TAB BAR (iOS / TOUCH SCREENS) -->
+  <!-- NATIVE MOBILE BOTTOM TAB BAR (Unified Liquid Glass Icons) -->
   <!-- =================================================================== -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" role="tablist">
     <button class="mbn-btn active" data-tab="tab-overview" type="button">
-      <span class="mbn-icon">🌤️</span>
+      <span class="mbn-icon" aria-hidden="true">
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v1.6M5.3 5.3l1.1 1.1M18.7 5.3l-1.1 1.1M19.5 11.5h1.5"/><path d="M15.8 11.2A3.8 3.8 0 0 0 9.4 8.5"/><path d="M7.2 18.6h9.1a3.4 3.4 0 0 0 .35-6.78A4.8 4.8 0 0 0 7.1 10.9a3.9 3.9 0 0 0 .1 7.7Z"/></svg>
+        <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M12 2.4v1.7M5.2 5.2l1.2 1.2M18.8 5.2l-1.2 1.2M19.4 11.4h1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12.6" cy="10.2" r="3.4" fill="currentColor" opacity="0.55"/><path d="M7 18.9h9.5a3.5 3.5 0 0 0 .35-6.98A4.9 4.9 0 0 0 7 11a4 4 0 0 0 0 7.9Z" fill="currentColor"/></svg>
+      </span>
       <span class="mbn-label">Übersicht</span>
     </button>
     <button class="mbn-btn" data-tab="tab-mountain" type="button" style="position:relative;">
-      <span class="mbn-icon">🏔️</span>
+      <span class="mbn-icon" aria-hidden="true">
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/><path d="M12 13.6 L15.8 8.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.5" fill="currentColor"/><path d="M7.6 18.8 L16.4 18.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.5"/><path d="M12 4.9v1.4M6.8 7.4l1 1M17.2 7.4l-1 1M5.0 12.6h1.3M17.7 12.6h1.3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity="0.45"/></svg>
+        <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4 Z" fill="currentColor" opacity="0.22"/><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 13.6 L16.0 8.5" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.9" fill="currentColor"/><path d="M7.4 19.0 L16.6 19.0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" opacity="0.72"/></svg>
+      </span>
       <span class="mbn-label">Wetter Details</span>
       <span class="nav-warning-dot" id="mbn-dot-mountain"></span>
     </button>
     <button class="mbn-btn" data-tab="tab-sports" type="button" style="position:relative;">
-      <span class="mbn-icon">🚴</span>
+      <span class="mbn-icon" aria-hidden="true">
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24"><path d="M2.5 14.5 L7.2 6.8 a1 1 0 0 1 1.7 0 L12.0 11.8 L14.8 8.3 a0.9 0.9 0 0 1 1.45 0.05 L21.5 14.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/><circle cx="13.2" cy="11.6" r="1.55" fill="currentColor"/><path d="M9.6 15.2 L12.2 14.4 L14.8 15.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.1 14.4 L10.9 17.6 L8.3 20.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.1 17.4 L14.0 18.2 L15.4 20.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24"><path d="M2.2 15.2 L7.2 6.4 a1.05 1.05 0 0 1 1.75 0 L12.1 11.5 L14.9 8.0 a0.95 0.95 0 0 1 1.5 0.05 L21.8 15.2 Z" fill="currentColor" opacity="0.28"/><circle cx="13.2" cy="11.3" r="1.8" fill="currentColor"/><path d="M9.4 15.2 L12.2 14.2 L15.2 15.3" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.1 14.2 L10.8 17.6 L8.1 20.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.0 17.3 L14.1 18.2 L15.5 20.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
       <span class="mbn-label">Sport</span>
       <span class="nav-warning-dot" id="mbn-dot-sports"></span>
     </button>
     <button class="mbn-btn" data-tab="tab-map" type="button">
-      <span class="mbn-icon">🗺️</span>
+      <span class="mbn-icon" aria-hidden="true">
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6.2 9 4 15 6.4 21 4.2 21 17.8 15 20 9 17.6 3 19.8"/><line x1="9" y1="4" x2="9" y2="17.6"/><line x1="15" y1="6.4" x2="15" y2="20"/></svg>
+        <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24" fill="none"><polygon points="3 6.2 9 4 9 17.6 3 19.8" fill="currentColor" opacity="0.88"/><polygon points="9 4 15 6.4 15 20 9 17.6" fill="currentColor" opacity="0.45"/><polygon points="15 6.4 21 4.2 21 17.8 15 20" fill="currentColor" opacity="0.88"/><polygon points="3 6.2 9 4 15 6.4 21 4.2 21 17.8 15 20 9 17.6 3 19.8" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </span>
       <span class="mbn-label">Karte</span>
     </button>
     <button class="mbn-btn" data-tab="tab-settings" type="button">
-      <span class="mbn-icon">⚙️</span>
+      <span class="mbn-icon" aria-hidden="true">
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2" fill="rgb(12,19,36)"/><circle cx="15.5" cy="12" r="2" fill="rgb(12,19,36)"/><circle cx="10.5" cy="17.5" r="2" fill="rgb(12,19,36)"/></svg>
+        <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2.2" fill="currentColor"/><circle cx="15.5" cy="12" r="2.2" fill="currentColor"/><circle cx="10.5" cy="17.5" r="2.2" fill="currentColor"/></svg>
+      </span>
       <span class="mbn-label">Einstellungen</span>
     </button>
   </nav>

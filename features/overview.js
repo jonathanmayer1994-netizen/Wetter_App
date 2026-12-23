@@ -303,18 +303,15 @@ export function updateLocationHeaderUI() {
   }
 
   const badge = document.getElementById('location-type-badge');
-  const tab2Icon = document.getElementById('tab-2-icon');
   const tab2Label = document.getElementById('tab-2-label');
 
   if (loc.isMountain) {
     badge.innerText = '🏔️ Hochalpiner Berggipfel';
     badge.style.color = '#ffd166';
-    if (tab2Icon) tab2Icon.innerText = '🏔️';
     if (tab2Label) tab2Label.innerText = 'Wetter Details';
   } else {
     badge.innerText = '🏙️ Stadt / Flachland';
     badge.style.color = '#64d2ff';
-    if (tab2Icon) tab2Icon.innerText = '🏙️';
     if (tab2Label) tab2Label.innerText = 'Wetter Details';
   }
 
@@ -2872,21 +2869,39 @@ export function renderEnsembleMeteogram(metric = activeMeteogramMetric) {
           ? (Math.max(...validAtIdx) - Math.min(...validAtIdx)).toFixed(1)
           : '—';
 
-        const fmtVal = v => v !== null ? `${v} ${unit}` : '<span style="color:#94a3b8;">Horizont ende</span>';
+        const fmtVal = v => v !== null ? `${v} ${unit}` : '<span style="color:#94a3b8;">Horizontende</span>';
         const topY = activeYs.length ? Math.min(...activeYs) : (padT + 20);
-
         tooltip.innerHTML = `
           <div style="font-weight:700; color:var(--ios-cyan); margin-bottom:4px;">⏱️ ${dayStr} • ${timeStr} Uhr</div>
-          <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#38bdf8;">🇪🇺 ECMWF IFS:</span> <strong>${fmtVal(ecmwfData[idx])}</strong></div>
-          <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#f59e0b;">🇺🇸 GFS Seamless:</span> <strong>${fmtVal(gfsData[idx])}</strong></div>
-          <div style="display:flex; justify-content:space-between; gap:12px;"><span style="color:#10b981;">🇩🇪 ${regLabel}:</span> <strong>${fmtVal(iconData[idx])}</strong></div>
+          <div class="meteogram-tooltip-row"><span class="meteogram-tooltip-lbl" style="color:#38bdf8;">🇪🇺 ECMWF IFS:</span> <strong class="meteogram-tooltip-val">${fmtVal(ecmwfData[idx])}</strong></div>
+          <div class="meteogram-tooltip-row"><span class="meteogram-tooltip-lbl" style="color:#f59e0b;">🇺🇸 GFS Seamless:</span> <strong class="meteogram-tooltip-val">${fmtVal(gfsData[idx])}</strong></div>
+          <div class="meteogram-tooltip-row"><span class="meteogram-tooltip-lbl" style="color:#10b981;">🇩🇪 ${regLabel}:</span> <strong class="meteogram-tooltip-val">${fmtVal(iconData[idx])}</strong></div>
           <div style="border-top:1px solid rgba(255,255,255,0.15); margin-top:4px; padding-top:4px; color:#cbd5e1; font-size:10px;">
             Streubreite: <strong>${delta === '—' ? '1 Modell' : `Δ ${delta} ${unit}`}</strong>
           </div>
         `;
-        tooltip.style.left = `${(cx / W) * 100}%`;
-        tooltip.style.top = `${topY - 10}px`;
         tooltip.style.display = 'block';
+        const chartW = rect.width;
+        const chartH = rect.height || 240;
+        const tipW = tooltip.offsetWidth || 200;
+        const tipH = tooltip.offsetHeight || 100;
+        const anchorX = (cx / W) * chartW;
+        const anchorY = (topY / H) * chartH;
+
+        // Horizontal: immer vollständig innerhalb des Diagrammrahmens halten
+        const clampedLeft = Math.max(8, Math.min(chartW - tipW - 8, anchorX - tipW / 2));
+
+        // Vertikal: bevorzugt über dem Punkt, bei zu wenig Platz automatisch nach unten klappen
+        const botY = activeYs.length ? Math.max(...activeYs) : topY;
+        const anchorBotY = (botY / H) * chartH;
+        let clampedTop = anchorY - tipH - 12;
+        if (clampedTop < 8) {
+          clampedTop = Math.min(chartH - tipH - 8, anchorBotY + 14);
+        }
+        clampedTop = Math.max(8, Math.min(chartH - tipH - 8, clampedTop));
+
+        tooltip.style.left = `${Math.round(clampedLeft)}px`;
+        tooltip.style.top = `${Math.round(clampedTop)}px`;
       }
     };
 

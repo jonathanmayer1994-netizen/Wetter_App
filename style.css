@@ -1127,29 +1127,59 @@ body[data-bg-theme="obsidian"] {
 .tab-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
+  gap: 7px;
+  padding: 8px 15px;
   border-radius: var(--radius-pill);
   background: transparent;
   border: 1px solid transparent;
-  color: var(--text-secondary);
+  color: rgba(255, 255, 255, 0.65);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: var(--transition-smooth);
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tab-btn .tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: inherit;
+  margin-right: 0;
+}
+
+.nav-svg {
+  display: block;
+}
+
+.nav-svg-active {
+  display: none;
+}
+
+.tab-btn.active .nav-svg-inactive,
+.mbn-btn.active .nav-svg-inactive {
+  display: none;
+}
+
+.tab-btn.active .nav-svg-active,
+.mbn-btn.active .nav-svg-active {
+  display: block;
 }
 
 .tab-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .tab-btn.active {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.35);
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  background: rgba(125, 211, 252, 0.14);
+  border-color: rgba(125, 211, 252, 0.30);
+  color: #7dd3fc;
+  font-weight: 650;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 /* Tab panes switching with CSS Containment & content-visibility (Task 9a) */
@@ -10242,13 +10272,13 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   gap: 14px;
 }
 
-/* PULL-DOWN-TO-REFRESH COMPONENT (IN-FLOW APPLE LIQUID GLASS PILL) */
+/* PULL-DOWN-TO-REFRESH COMPONENT (APPLE LIQUID GLASS WEATHER PILL) */
 .ptr-indicator {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
   left: 50%;
   width: auto;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 24px);
   margin: 0;
   padding: 0;
   z-index: 9998;
@@ -10269,41 +10299,75 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   padding-bottom: 0;
 }
 
+.ptr-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(17, 30, 50, 0.95) 0%, rgba(10, 19, 34, 0.97) 100%);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+}
+
+.ptr-icon-wrap {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ptr-arrow {
+  width: 16px;
+  height: 16px;
+  color: #7dd3fc;
+  display: block;
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s ease;
+}
+
 .ptr-indicator.ptr-ready .ptr-arrow {
   color: #38bdf8;
 }
 
-.ptr-indicator.ptr-success .ptr-text {
-  color: #30d158;
-}
-
-.ptr-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-
-.ptr-arrow {
-  font-size: 16px;
-  color: var(--ios-blue, #0a84ff);
-  font-weight: 900;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  display: inline-block;
-}
-
 .ptr-spinner {
+  display: none;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.ptr-sun-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ptrSunSpin 4.5s linear infinite;
+}
+
+.ptr-cloud {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ptrCloudDrift 2.2s ease-in-out infinite;
+}
+
+.ptr-orbit-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ptrSpin 1.15s linear infinite;
+}
+
+.ptr-check {
   display: none;
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  border-top-color: var(--ios-blue, #0a84ff);
-  border-radius: 50%;
-  animation: ptrSpin 0.6s linear infinite;
+  flex-shrink: 0;
+  color: #30d158;
 }
 
 @keyframes ptrSpin {
@@ -10312,24 +10376,63 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 }
 
+@keyframes ptrSunSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ptrCloudDrift {
+  0%,
+  100% {
+    transform: translateX(-0.6px);
+  }
+  50% {
+    transform: translateX(0.7px);
+  }
+}
+
 .ptr-indicator.is-refreshing .ptr-arrow {
   display: none;
 }
 
 .ptr-indicator.is-refreshing .ptr-spinner {
-  display: inline-block;
+  display: block;
 }
 
+.ptr-indicator.ptr-success .ptr-arrow,
 .ptr-indicator.ptr-success .ptr-spinner {
   display: none;
 }
 
+.ptr-indicator.ptr-success .ptr-check {
+  display: block;
+}
+
+.ptr-indicator.ptr-success .ptr-text {
+  color: #6ee7a0;
+}
+
+.ptr-indicator.ptr-success .ptr-inner {
+  border-color: rgba(48, 209, 88, 0.34);
+}
+
 .ptr-text {
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffffff;
-  font-family: var(--font-mono);
-  letter-spacing: 0.2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgba(248, 250, 252, 0.96);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptr-sun-rays,
+  .ptr-cloud,
+  .ptr-orbit-dot {
+    animation: none;
+  }
 }
 
 .favorite-card {
@@ -12969,31 +13072,55 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: rgba(8, 12, 20, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .ensemble-meteogram-svg {
   width: 100%;
   height: 100%;
   display: block;
+  border-radius: 12px;
 }
 
 .meteogram-tooltip {
   position: absolute;
+  top: 0;
+  left: 0;
   pointer-events: none;
-  background: rgba(15, 23, 42, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 8px 12px;
+  background: rgba(11, 20, 36, 0.94);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  border-radius: 10px;
+  padding: 8px 11px;
   font-size: 11px;
+  line-height: 1.38;
   color: #ffffff;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-  z-index: 10;
-  transform: translate(-50%, -100%);
-  margin-top: -10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: 20;
+  width: max-content;
+  max-width: min(280px, calc(100% - 16px));
+  white-space: normal;
+  box-sizing: border-box;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+
+.meteogram-tooltip-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.meteogram-tooltip-lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+}
+
+.meteogram-tooltip-val {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .meteogram-legend {
@@ -17589,62 +17716,76 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
     justify-content: center;
     gap: 3px;
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
     color: rgba(255, 255, 255, 0.62);
     cursor: pointer;
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     height: 100%;
-    border-radius: 24px;
-    padding: 4px 0;
+    box-sizing: border-box;
+    border-radius: 26px;
+    padding: 4px 3px;
     touch-action: manipulation;
     position: relative;
     transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  .mbn-btn[data-tab="tab-mountain"],
+  .mbn-btn[data-tab="tab-settings"] {
+    flex: 1.28 1 0;
+  }
+
   .mbn-btn .mbn-icon {
-    font-size: 21px;
-    line-height: 1;
-    opacity: 0.85;
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s, filter 0.22s;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.62);
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease, filter 0.22s ease;
   }
 
   .mbn-btn .mbn-label {
-    font-size: 10px;
-    font-weight: 600;
+    font-size: 9.5px;
+    font-weight: 500;
+    line-height: 1.15;
     letter-spacing: -0.2px;
-    color: rgba(255, 255, 255, 0.65);
-    transition: color 0.2s, font-weight 0.2s, text-shadow 0.2s;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: rgba(255, 255, 255, 0.62);
+    transition: color 0.2s ease, font-weight 0.2s ease;
   }
 
   .mbn-btn:hover {
-    color: #ffffff;
+    color: rgba(255, 255, 255, 0.92);
     background: rgba(255, 255, 255, 0.05);
   }
 
   .mbn-btn:active {
-    transform: scale(0.92);
+    transform: scale(0.93);
   }
 
-  /* Active Capsule inside Liquid Glass Dock */
+  /* Active Capsule inside Liquid Glass Dock — matches BestWeather-iOS NativeTabShell */
   .mbn-btn.active {
-    color: #ffffff;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #7dd3fc;
+    background: rgba(125, 211, 252, 0.14);
+    border: 1px solid rgba(125, 211, 252, 0.28);
     box-shadow:
-      inset 0 0 12px rgba(0, 229, 255, 0.12),
-      0 2px 8px rgba(0, 0, 0, 0.22);
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 2px 10px rgba(0, 0, 0, 0.24);
   }
 
   .mbn-btn.active .mbn-icon {
-    opacity: 1;
-    transform: scale(1.15) translateY(-1px);
-    filter: drop-shadow(0 2px 10px rgba(0, 229, 255, 0.65));
+    color: #7dd3fc;
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 8px rgba(125, 211, 252, 0.38));
   }
 
   .mbn-btn.active .mbn-label {
-    color: #ffffff;
-    font-weight: 800;
-    text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+    color: #7dd3fc;
+    font-weight: 600;
   }
 
   .spotlight-trigger-pill {
@@ -18110,20 +18251,20 @@ body.reduce-liquid-glass .footer-source-trigger {
 .nav-warning-dot {
   display: none;
   position: absolute;
-  top: 4px;
-  right: 14px;
-  width: 8px;
-  height: 8px;
+  top: 6px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--ios-red);
-  box-shadow: 0 0 8px rgba(255, 69, 58, 0.85);
+  box-shadow: 0 0 6px rgba(255, 69, 58, 0.75);
   animation: pulseDot 2s infinite ease-in-out;
   pointer-events: none;
 }
 
 .mbn-btn .nav-warning-dot {
-  top: 4px;
-  right: calc(50% - 16px);
+  top: 6px;
+  right: calc(50% - 15px);
 }
 
 .nav-warning-dot.dot-orange {

@@ -50,13 +50,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     return pane.id === 'tab-overview' || pane.id === 'tab-mountain';
   }
 
-  function getContextLabel(pane) {
-    if (pane?.id === 'tab-mountain') {
-      return window.state?.currentLocation?.isMountain ? 'Bergklima' : 'Stadtklima';
-    }
-    return 'Dashboard';
-  }
-
   function getScrollY() {
     return Math.max(
       0,
@@ -176,16 +169,14 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     const nextPhase = pullDist >= THRESHOLD ? 'ready' : 'pull';
     if (nextPhase !== lastPullPhase) {
       lastPullPhase = nextPhase;
-      const pane = activePaneEl || getActiveTabPane();
-      const contextLabel = getContextLabel(pane);
       if (nextPhase === 'ready') {
         indicator.classList.add('ptr-ready');
         if (arrow) arrow.style.transform = 'rotate(180deg)';
-        if (text) text.innerText = `Loslassen zum Aktualisieren (${contextLabel})`;
+        if (text) text.innerText = 'Loslassen für Update';
       } else {
         indicator.classList.remove('ptr-ready');
         if (arrow) arrow.style.transform = 'rotate(0deg)';
-        if (text) text.innerText = `Nach unten ziehen (${contextLabel})...`;
+        if (text) text.innerText = 'Ziehen für Wetterdaten';
       }
     }
     return pullDist;
@@ -213,12 +204,11 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     isRefreshing = true;
     lastPullPhase = 'refreshing';
     document.body.classList.remove('is-scrolling');
-    const contextLabel = getContextLabel(activePaneEl || getActiveTabPane());
     indicator.style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
     indicator.classList.add('ptr-active', 'is-refreshing');
     indicator.style.transform = 'translate3d(-50%, 6px, 0)';
     indicator.style.opacity = '1';
-    if (text) text.innerText = `Aktualisiere ${contextLabel}...`;
+    if (text) text.innerText = 'Lade Wetterdaten…';
 
     if (navigator.vibrate) {
       try { navigator.vibrate(12); } catch (_) {}
@@ -242,7 +232,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
 
       const updateRes = await Promise.race([updatePromise, new Promise(resolve => setTimeout(() => resolve(null), 1200))]);
       if (updateRes && updateRes.updated) {
-        if (text) text.innerText = '🔄 Neue Version gefunden — aktualisiere App...';
+        if (text) text.innerText = 'Neue Version – lade neu…';
         return;
       }
 
@@ -251,19 +241,19 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
 
       const timeStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        if (text) text.innerText = '⚠️ Offline — Cache aktiv';
+        if (text) text.innerText = 'Offline · Cache aktiv';
       } else if (weatherResult && weatherResult.isRateLimit) {
-        if (text) text.innerText = '⏳ API-Cooldown · Cache aktiv';
+        if (text) text.innerText = 'Kurz pausiert · Cache aktiv';
       } else if (weatherResult && weatherResult.timedOut) {
-        if (text) text.innerText = '⚠️ Zeitüberschreitung — Cache aktiv';
+        if (text) text.innerText = 'Zeitlimit · Cache aktiv';
       } else if (weatherResult && weatherResult.ok === false && !weatherResult.aborted) {
-        if (text) text.innerText = '⚠️ Verbindung gestört — Cache aktiv';
+        if (text) text.innerText = 'Verbindungsfehler · Cache';
       } else {
-        if (text) text.innerText = `✓ Aktualisiert · ${timeStr}`;
+        if (text) text.innerText = `Aktuell · ${timeStr}`;
         indicator.classList.add('ptr-success');
       }
     } catch (_) {
-      if (text) text.innerText = '⚠️ Aktualisierung fehlgeschlagen';
+      if (text) text.innerText = 'Fehler beim Laden';
     } finally {
       setTimeout(collapseIndicator, 650);
     }
