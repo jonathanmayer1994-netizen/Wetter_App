@@ -162,8 +162,10 @@ export function updateFavStarUI() {
   const btn = document.getElementById('fav-toggle-btn');
   if (!btn || !state.currentLocation) return;
   const isFav = state.favorites.some(f => isSameFavorite(f, state.currentLocation));
-  btn.innerText = isFav ? '★' : '☆';
   btn.classList.toggle('favorited', isFav);
+  btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+  btn.title = isFav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen';
+  btn.setAttribute('aria-label', btn.title);
 }
 
 export function renderOverviewFavoritesStrip() {
@@ -180,7 +182,7 @@ export function renderOverviewFavoritesStrip() {
   gpsPill.type = 'button';
   gpsPill.className = `ofs-pill ofs-gps-pill ${isCurrentGps ? 'is-active' : ''}`;
   gpsPill.title = 'Aktuellen GPS-Standort laden';
-  gpsPill.innerHTML = `<span class="ofs-icon">📍</span><span>Standort</span>`;
+  gpsPill.innerHTML = `<span class="ofs-dot" aria-hidden="true"></span><span>Standort</span>`;
   gpsPill.addEventListener('click', () => {
     if (window.triggerExactGps) window.triggerExactGps({ isStartup: false });
   });
@@ -191,10 +193,9 @@ export function renderOverviewFavoritesStrip() {
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = `ofs-pill ${isActive ? 'is-active' : ''}`;
-    const icon = fav.isMountain ? '🏔️' : '🏙️';
     const plzStr = fav.postcode ? ` · ${escapeHtml(fav.postcode)}` : '';
     const eleStr = Number.isFinite(Number(fav.elevation)) ? ` · ${Math.round(Number(fav.elevation)).toLocaleString('de-DE')}m` : '';
-    pill.innerHTML = `<span class="ofs-icon">${icon}</span><span>${escapeHtml(fav.name)}${plzStr}</span><span class="ofs-ele">${eleStr}</span>`;
+    pill.innerHTML = `<span>${escapeHtml(fav.name)}${plzStr}</span><span class="ofs-ele">${eleStr}</span>`;
     pill.addEventListener('click', () => {
       if (onSelectLocationCallback) onSelectLocationCallback(fav);
       else if (window.selectExactLocation) window.selectExactLocation(fav);
@@ -216,7 +217,8 @@ export function renderOverviewFavoritesStrip() {
   managePill.type = 'button';
   managePill.className = 'ofs-pill ofs-manage-pill';
   managePill.title = 'Favoriten verwalten (Einstellungen)';
-  managePill.innerHTML = `<span>⚙️</span>`;
+  managePill.setAttribute('aria-label', 'Favoriten verwalten');
+  managePill.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="9" cy="6.5" r="2" fill="rgb(13,22,38)"/><circle cx="15.5" cy="12" r="2" fill="rgb(13,22,38)"/><circle cx="10.5" cy="17.5" r="2" fill="rgb(13,22,38)"/></svg>`;
   managePill.addEventListener('click', () => {
     if (window.openSettingsSection) window.openSettingsSection('settings-sec-favorites');
     else if (onSwitchTabCallback) onSwitchTabCallback('tab-settings');

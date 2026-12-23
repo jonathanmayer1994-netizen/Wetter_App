@@ -1830,7 +1830,7 @@ body[data-bg-theme="obsidian"] {
    ========================================================================== */
 .daily-table-header {
   display: grid;
-  grid-template-columns: 92px minmax(140px, 1fr) 98px var(--daily-col-sun, 265px) 80px 22px;
+  grid-template-columns: 92px minmax(110px, 1fr) var(--daily-col-precip, 132px) var(--daily-col-sun, 265px) 80px 22px;
   align-items: center;
   gap: 8px;
   padding: 8px 12px 10px 12px;
@@ -1939,7 +1939,7 @@ body[data-bg-theme="obsidian"] {
 
 .daily-interactive-row {
   display: grid;
-  grid-template-columns: 92px minmax(140px, 1fr) 98px var(--daily-col-sun, 265px) 80px 22px;
+  grid-template-columns: 92px minmax(110px, 1fr) var(--daily-col-precip, 132px) var(--daily-col-sun, 265px) 80px 22px;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -2055,7 +2055,7 @@ body[data-bg-theme="obsidian"] {
 .daily-precip-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 4px 10px;
   border-radius: 12px;
   background: rgba(100, 210, 255, 0.12);
@@ -2063,6 +2063,10 @@ body[data-bg-theme="obsidian"] {
   color: var(--ios-cyan);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
 }
 
 .daily-precip-chip.heavy-rain {
@@ -11266,13 +11270,13 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
    ========================================================================== */
 @media (max-width: 1024px) {
   .daily-table-header {
-    grid-template-columns: 82px minmax(170px, 1fr) 85px var(--daily-col-sun, 260px) 75px 20px;
+    grid-template-columns: 82px minmax(110px, 1fr) var(--daily-col-precip, 124px) var(--daily-col-sun, 260px) 75px 20px;
     gap: 6px;
     padding: 8px 10px 10px 10px;
   }
 
   .daily-interactive-row {
-    grid-template-columns: 82px minmax(170px, 1fr) 85px var(--daily-col-sun, 260px) 75px 20px;
+    grid-template-columns: 82px minmax(110px, 1fr) var(--daily-col-precip, 124px) var(--daily-col-sun, 260px) 75px 20px;
     gap: 6px;
     padding: 10px 10px;
   }
@@ -16957,6 +16961,10 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   box-sizing: border-box;
 }
 
+.sdb-buttons .sports-route-preset:last-child {
+  grid-column: 1 / -1;
+}
+
 .sdb-buttons .sports-route-preset {
   min-width: 0;
   width: 100%;
@@ -18759,14 +18767,14 @@ body.glass-eco .beacon-wave {
     }
 
     .overview-col-right .daily-table-header {
-      grid-template-columns: 88px minmax(140px, 1fr) 92px 110px 75px 18px;
+      grid-template-columns: 88px minmax(110px, 1fr) var(--daily-col-precip, 132px) 110px 75px 18px;
       gap: 6px;
       font-size: 10px;
       padding: 8px 8px 10px 8px;
     }
 
     .overview-col-right .daily-interactive-row {
-      grid-template-columns: 88px minmax(140px, 1fr) 92px 110px 75px 18px;
+      grid-template-columns: 88px minmax(110px, 1fr) var(--daily-col-precip, 132px) 110px 75px 18px;
       gap: 6px;
       padding: 9px 8px;
     }

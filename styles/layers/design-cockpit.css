@@ -1,0 +1,235 @@
+/**
+ * BEST WEATHER — Konzept 1: Glacier Cockpit (Preview Layer)
+ * Strictly scoped to html[data-design="cockpit"] so default production UI is 100% untouched.
+ * Toggle live via ?design=cockpit or ?design=default.
+ */
+
+html[data-design="cockpit"] {
+  --gc-bg: #081220;
+  --gc-surface: rgba(15, 29, 49, 0.84);
+  --gc-surface-strong: rgba(12, 23, 41, 0.94);
+  --gc-border: rgba(125, 211, 252, 0.16);
+  --gc-border-soft: rgba(255, 255, 255, 0.11);
+  --gc-accent: #7dd3fc;
+  --gc-accent-soft: rgba(125, 211, 252, 0.14);
+  --gc-accent-ring: rgba(125, 211, 252, 0.34);
+  --gc-ok: #6ee7a0;
+  --gc-warm: #fde68a;
+  --gc-radius: 18px;
+  --gc-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+html[data-design="cockpit"] body {
+  background: radial-gradient(circle at 18% 0%, rgba(56, 189, 248, 0.14), transparent 44%), #081220;
+}
+
+/* Global Cockpit card treatment (keeps every existing layout & handler intact) */
+html[data-design="cockpit"] .glass-card {
+  background: var(--gc-surface);
+  border: 1px solid var(--gc-border-soft);
+  border-radius: var(--gc-radius);
+  box-shadow: var(--gc-shadow);
+}
+
+html[data-design="cockpit"] .card-title {
+  letter-spacing: 0.05em;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+/* 1. ÜBERSICHT — Full-Width Hero C with Glacier Cockpit framing */
+html[data-design="cockpit"] .hero-card.hero-v2-c {
+  border-color: var(--gc-border);
+}
+
+/* 2. WETTER DETAILS — Live Circular SVG Instrument Gauges */
+.gc-gauges-card {
+  display: none;
+}
+
+html[data-design="cockpit"] .gc-gauges-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+  border-radius: var(--gc-radius);
+  background: var(--gc-surface);
+  border: 1px solid var(--gc-border);
+  box-shadow: var(--gc-shadow);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.gc-gauges-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.58);
+  padding: 0 4px;
+}
+
+.gc-gauges-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gc-gauge-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.gc-gauge-svg {
+  width: 76px;
+  height: 76px;
+  display: block;
+}
+
+.gc-gauge-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* 3. SPORT — Clean Cockpit Presets & Elevated Map Frame */
+html[data-design="cockpit"] .sports-map-card,
+html[data-design="cockpit"] .sports-control-card,
+html[data-design="cockpit"] .sports-profile-card {
+  border-color: var(--gc-border);
+}
+
+html[data-design="cockpit"] .sdb-buttons .sports-route-preset {
+  border-radius: 12px;
+  background: rgba(125, 211, 252, 0.06);
+  border-color: rgba(125, 211, 252, 0.18);
+  color: rgba(241, 245, 249, 0.90);
+}
+
+html[data-design="cockpit"] .sdb-buttons .sports-route-preset.active {
+  background: rgba(125, 211, 252, 0.18);
+  border-color: #7dd3fc;
+  color: #7dd3fc;
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.22);
+}
+
+/* 4. EINSTELLUNGEN — Glacier Icon-Tile Rows */
+html[data-design="cockpit"] .settings-row,
+html[data-design="cockpit"] .sr-item {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 11px 13px;
+}
+
+html[data-design="cockpit"] .settings-jump-pill {
+  background: rgba(15, 29, 49, 0.80);
+  border-color: var(--gc-border);
+}
+
+html[data-design="cockpit"] .settings-jump-pill.active,
+html[data-design="cockpit"] .settings-jump-pill:hover {
+  background: var(--gc-accent-soft);
+  border-color: #7dd3fc;
+  color: #7dd3fc;
+}
+
+/* Subtle floating preview switcher pill (only shown when preview mode is active) */
+.gc-preview-pill {
+  position: fixed;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  right: 14px;
+  z-index: 99990;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(8, 18, 32, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+  cursor: pointer;
+}
+
+/* I2 Duotone Glass inline vector icons — optical SF-Symbol alignment */
+.bw-i2-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.18em;
+  line-height: 1;
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+}
+
+.bw-i2-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bw-i2-dot {
+  width: 0.72em;
+  height: 0.72em;
+}
+
+.card-icon .bw-i2-ic,
+.bento-icon .bw-i2-ic,
+.hc-icon .bw-i2-ic,
+.srp-icon .bw-i2-ic,
+.emb-icon .bw-i2-ic {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.bw-i2-ic svg {
+  overflow: visible;
+}
+
+/* Keep 10-day precip pill strictly single-line and never clipped with I2 inline icons */
+html[data-design="cockpit"] .daily-precip-cell {
+  min-width: 0;
+  overflow: visible;
+}
+
+html[data-design="cockpit"] .daily-precip-chip,
+html[data-design="cockpit"] .daily-precip-dry {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  flex-shrink: 0;
+  gap: 4px;
+  overflow: visible;
+}
+
+html[data-design="cockpit"] .daily-precip-chip .bw-i2-ic,
+html[data-design="cockpit"] .daily-precip-dry .bw-i2-ic {
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+}
+
+@media (min-width: 900px) {
+  .gc-preview-pill {
+    bottom: 16px;
+    right: 16px;
+  }
+}

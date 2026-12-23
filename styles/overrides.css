@@ -273,3 +273,364 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   H3 · GLACIER PILL GROUP HEADER (Unified with Liquid Glass Tab Bar)
+   ========================================================================== */
+.global-navbar .header-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 38px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(15, 26, 46, 0.72);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.32);
+  flex-shrink: 0;
+}
+
+.global-navbar .header-action-group .nav-icon-btn {
+  width: 36px;
+  height: 32px;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.84);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.global-navbar .header-action-group .nav-icon-btn:hover {
+  background: rgba(125, 211, 252, 0.12);
+  color: #7dd3fc;
+  transform: none;
+  box-shadow: none;
+}
+
+.global-navbar .header-action-group .notif-bell-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.global-navbar .header-action-group .notif-unread-dot {
+  top: 5px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  background: #7dd3fc;
+  border: none;
+  box-shadow: 0 0 7px rgba(125, 211, 252, 0.9);
+}
+
+.global-navbar .header-action-group .hag-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+/* Hide divider when notification bell is hidden */
+.global-navbar .header-action-group #notif-settings-btn[style*="display:none"] + .hag-sep,
+.global-navbar .header-action-group #notif-settings-btn[style*="display: none"] + .hag-sep {
+  display: none;
+}
+
+.fav-star-svg {
+  display: block;
+}
+
+.fav-star-filled {
+  display: none;
+}
+
+.fav-btn.favorited {
+  color: #7dd3fc;
+  text-shadow: none;
+}
+
+.fav-btn.favorited .fav-star-outline {
+  display: none;
+}
+
+.fav-btn.favorited .fav-star-filled {
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(125, 211, 252, 0.55));
+}
+
+/* H3 Search Bar (Glacier Glass) */
+.search-input-box {
+  background: linear-gradient(180deg, rgba(14, 26, 46, 0.78), rgba(8, 15, 28, 0.86));
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.28);
+  padding: 0 5px 0 14px;
+}
+
+.search-input-box:focus-within {
+  border-color: rgba(125, 211, 252, 0.58);
+  box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.search-input-box .search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7dd3fc;
+  opacity: 0.88;
+  margin-right: 0;
+  flex-shrink: 0;
+}
+
+.search-inline-gps-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  background: rgba(125, 211, 252, 0.20);
+  border: 1px solid rgba(125, 211, 252, 0.44);
+  color: #7dd3fc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.search-inline-gps-btn:hover {
+  background: rgba(125, 211, 252, 0.32);
+  border-color: #7dd3fc;
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.4);
+}
+
+/* H3 Favorites Chip Strip (hero card stays completely separate below) */
+.overview-favorites-strip .ofs-pill {
+  height: 30px;
+  padding: 0 11px;
+  background: rgba(15, 26, 46, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(241, 245, 249, 0.82);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.overview-favorites-strip .ofs-pill.is-active {
+  background: rgba(125, 211, 252, 0.15);
+  border-color: rgba(125, 211, 252, 0.40);
+  color: #7dd3fc;
+  box-shadow: 0 2px 10px rgba(125, 211, 252, 0.14);
+}
+
+.overview-favorites-strip .ofs-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.overview-favorites-strip .ofs-manage-pill {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ==========================================================================
+   HERO CARD VARIANTE C · K1 Classic + 3er-Linienband
+   ========================================================================== */
+.hero-card.hero-v2-c {
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(125, 211, 252, 0.11), transparent 52%),
+    linear-gradient(180deg, rgba(19, 35, 59, 0.90) 0%, rgba(11, 21, 37, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 12px 28px rgba(0, 0, 0, 0.36);
+  padding: 18px 18px 14px;
+  gap: 10px;
+}
+
+.hero-v2-c .hero-location-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hero-v2-c .hero-city-name {
+  font-size: clamp(18px, 4.6vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.hero-v2-c .elevation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(125, 211, 252, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.34);
+  color: #7dd3fc;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hero-inline-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.hero-station-svg {
+  color: #7dd3fc;
+}
+
+.hero-v2-c .hero-temp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.hero-v2-c .hero-temp-cluster {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.hero-v2-c .hero-main-temp {
+  font-size: clamp(54px, 14vw, 66px);
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.hero-v2-c .hero-condition-text {
+  font-size: clamp(15px, 4vw, 17px);
+  font-weight: 600;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.hero-v2-c .hero-weather-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.hero-metric-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 9px 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hero-metric-strip:has(.hero-metric-snow[style*="display:none"]),
+.hero-metric-strip:has(.hero-metric-snow[style*="display: none"]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hero-metric-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  min-width: 0;
+}
+
+.hero-metric-cell:last-child,
+.hero-metric-strip:has(.hero-metric-snow[style*="display:none"]) .hero-metric-cell:nth-child(2),
+.hero-metric-strip:has(.hero-metric-snow[style*="display: none"]) .hero-metric-cell:nth-child(2) {
+  border-right: none;
+}
+
+.hmc-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.52);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hmc-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hmc-slash {
+  color: rgba(255, 255, 255, 0.42);
+  font-weight: 400;
+}
+
+.hmc-ice {
+  color: #7dd3fc;
+}
+
+.hero-v2-c .hero-snowline-row {
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+}
+
+.hero-v2-c .hero-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: none;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.hero-v2-c .hero-source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hero-v2-c .hero-source-badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-v2-c .hero-update-time {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.58);
+  white-space: nowrap;
+  flex-shrink: 0;
+}

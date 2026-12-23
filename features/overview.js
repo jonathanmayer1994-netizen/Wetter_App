@@ -279,10 +279,50 @@ export function updateHeaderOfflineIndicator() {
   if (brandText) brandText.classList.add('has-offline');
 }
 
+const HERO_ICON_CITY_SVG = `<svg class="hero-inline-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V8l6-2v14M10 20V4l6 2v14M16 20v-9l4 1.5V20M2 20h20"/></svg>`;
+const HERO_ICON_MTN_SVG = `<svg class="hero-inline-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l6.5-11 4.2 6.2 2.8-4.1L21 19H3z"/></svg>`;
+const HERO_ICON_STATION_SVG = `<svg class="hero-inline-svg hero-station-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"/></svg>`;
+
+function buildHeroWeatherSvg(wmoCode, isDay, isPrecip, precipType) {
+  const cloudPath = `<path d="M6.5 14.8h10.4a3.5 3.5 0 0 0 .35-6.98A4.8 4.8 0 0 0 7.1 8.7a3.6 3.6 0 0 0-.6 6.1Z" fill="rgba(224,242,254,0.92)"/>`;
+  if (wmoCode >= 95) {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}<path d="M12.5 13.5l-2.4 4.2h2.2l-1.1 4 3.8-5.1h-2.3l1.3-3.1Z" fill="#7dd3fc"/></svg>`;
+  }
+  if (isPrecip && precipType === 'Schnee') {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}<circle cx="8.5" cy="18.2" r="1.2" fill="#bae6fd"/><circle cx="12.5" cy="20" r="1.2" fill="#7dd3fc"/><circle cx="16" cy="18.2" r="1.2" fill="#bae6fd"/></svg>`;
+  }
+  if (isPrecip && precipType === 'Schneeregen') {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}<path d="M9.5 17.5l-1 3" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/><circle cx="14.5" cy="19" r="1.3" fill="#bae6fd"/></svg>`;
+  }
+  if (isPrecip) {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}<path d="M9 17.5l-1 3M13 17.5l-1 3M17 17.5l-1 3" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  }
+  if (wmoCode === 45 || wmoCode === 48) {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}<path d="M5 17.8h14M7 20.5h10" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/></svg>`;
+  }
+  if (wmoCode === 3) {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${cloudPath}</svg>`;
+  }
+  if (wmoCode === 1 || wmoCode === 2) {
+    const accent = isDay
+      ? `<circle cx="16.2" cy="7.8" r="3.2" fill="#fde68a"/><path d="M16.2 2.8v1.2M16.2 11.6v1.2M21.2 7.8h-1.2M19.7 4.3l-.9.9" stroke="#fde68a" stroke-width="1.5" stroke-linecap="round"/>`
+      : `<path d="M17.8 9.2a3.6 3.6 0 0 1-4.8-4.8 4 4 0 1 0 4.8 4.8Z" fill="#bae6fd"/>`;
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">${accent}<path d="M5.8 17.2h10.2a3.3 3.3 0 0 0 .32-6.58A4.6 4.6 0 0 0 6.5 11.4a3.4 3.4 0 0 0-.7 5.8Z" fill="rgba(224,242,254,0.92)"/></svg>`;
+  }
+  if (!isDay) {
+    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.5 14.5A6.8 6.8 0 0 1 9.5 5.5a7.2 7.2 0 1 0 9 9Z" fill="#bae6fd"/><circle cx="16.8" cy="6.5" r="1" fill="#e0f2fe" opacity="0.8"/></svg>`;
+  }
+  return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="#fde68a"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="#fde68a" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+}
+
 export function updateLocationHeaderUI() {
   const loc = state.currentLocation;
   document.getElementById('hero-location-name').innerText = loc.name;
-  document.getElementById('hero-elevation-pill').innerText = `${loc.isMountain ? '🏔️' : '🏙️'} ${loc.elevation.toLocaleString('de-DE')} m`;
+  const elevPill = document.getElementById('hero-elevation-pill');
+  if (elevPill) {
+    const iconSvg = loc.isMountain ? HERO_ICON_MTN_SVG : HERO_ICON_CITY_SVG;
+    elevPill.innerHTML = `${iconSvg}<span>${loc.elevation.toLocaleString('de-DE')} m</span>`;
+  }
   updateHeaderOfflineIndicator();
   const heroTimeEl = document.getElementById('hero-update-time');
   if (heroTimeEl) {
@@ -455,19 +495,19 @@ export function renderOverviewTab() {
   // Datenquelle transparent setzen (DWD-Station mit Bias-Korrektur oder regionaler Modell-Konsens)
   const src = document.getElementById('hero-source-badge');
   if (src) {
+    let srcLabel = 'ICON-EU / ECMWF';
     if (m && m.biasCorrection && m.biasCorrection.stationApplied) {
       const stName = m.biasCorrection.stationName || 'Bodenstation';
       const net = m.biasCorrection.stationNetwork || 'Station';
-      src.innerText = `📡 ${stName} (${net})`;
+      srcLabel = `${stName} (${net})`;
     } else if (w._providerFallback) {
-      src.innerText = `🌐 ${w._providerFallback.replace(' (Fallback)', '')} • Live`;
+      srcLabel = `${w._providerFallback.replace(' (Fallback)', '')} · Live`;
     } else if (state.multiModel && state.multiModel.activeRegionalModel) {
-      src.innerText = `📡 ${state.multiModel.activeRegionalModel} / ECMWF`;
+      srcLabel = `${state.multiModel.activeRegionalModel} / ECMWF`;
     } else if (m && m.regionalModelName) {
-      src.innerText = `📡 ${m.regionalModelName} / ECMWF`;
-    } else {
-      src.innerText = '📡 ICON-EU / ECMWF';
+      srcLabel = `${m.regionalModelName} / ECMWF`;
     }
+    src.innerHTML = `${HERO_ICON_STATION_SVG}<span>${escapeHtml(srcLabel)}</span>`;
   }
   // Präzise Bestimmung von Niederschlagstyp (Schnee/Schneeregen/Regen) und Schneefallgrenze / 0°C-Niveau
   const curPrecip = shiftedSnap
@@ -489,9 +529,10 @@ export function renderOverviewTab() {
     (w.hourly && w.hourly.freezing_level_height ? w.hourly.freezing_level_height[curHourIdx] : null);
 
   let conditionLabel = code.label;
+  let precipType = null;
 
   if (isPrecip) {
-    let precipType = (m && m.microWeather && m.microWeather.precipType && m.microWeather.precipType !== 'Trocken')
+    precipType = (m && m.microWeather && m.microWeather.precipType && m.microWeather.precipType !== 'Trocken')
       ? m.microWeather.precipType
       : null;
 
@@ -565,47 +606,51 @@ export function renderOverviewTab() {
 
     const elevPill = document.getElementById('hero-elevation-pill');
     if (elevPill) {
-      let pillText = `🏔️ ${state.currentLocation.elevation.toLocaleString('de-DE')} m`;
+      let pillLabel = `${state.currentLocation.elevation.toLocaleString('de-DE')} m`;
       if (m.microWeather.foehn && m.microWeather.foehn.active) {
-        pillText += ` · 💨 ${m.microWeather.foehn.type}`;
+        pillLabel += ` · ${m.microWeather.foehn.type}`;
       } else if (m.microWeather.foehnDiagnostic && m.microWeather.foehnDiagnostic.alertLevel >= 1) {
-        pillText += ` · 💨 ${m.microWeather.foehnDiagnostic.alertLevel === 2 ? 'Föhnsturm' : 'Föhnbereitschaft'}`;
+        pillLabel += ` · ${m.microWeather.foehnDiagnostic.alertLevel === 2 ? 'Föhnsturm' : 'Föhnbereitschaft'}`;
       } else if (m.microWeather.valleyWind && m.microWeather.valleyWind.active) {
-        const vIcon = m.microWeather.valleyWind.type === 'Anabatic' ? '☀️' : '🌙';
-        pillText += ` · ${vIcon} ${m.microWeather.valleyWind.type}`;
+        pillLabel += ` · ${m.microWeather.valleyWind.type}`;
       }
-      elevPill.innerText = pillText;
+      elevPill.innerHTML = `${HERO_ICON_MTN_SVG}<span>${escapeHtml(pillLabel)}</span>`;
     }
   }
 
   document.getElementById('hero-condition-text').innerText = conditionLabel;
 
-  // Schneefallgrenze, Nullgradgrenze & Neuschnee darstellen
+  const heroWeatherIconEl = document.getElementById('hero-weather-icon');
+  if (heroWeatherIconEl) {
+    heroWeatherIconEl.innerHTML = buildHeroWeatherSvg(cur.weather_code, isDay, isPrecip, precipType);
+  }
+
+  // Schneefallgrenze, Nullgradgrenze & Neuschnee darstellen (Variante C · 3. Spalte im Linienband)
   const snowlineEl = document.getElementById('hero-snowline-row');
+  const snowlineCell = document.getElementById('hero-snowline-cell');
+  const snowlineLbl = document.getElementById('hero-snowline-lbl');
   if (snowlineEl) {
     const isMountain = !!state.currentLocation.isMountain;
     const snowPhysics = m && m.microWeather && m.microWeather.snow;
     if (snowPhysics && snowPhysics.isSnow && snowPhysics.freshSnowCm24h > 0) {
+      if (snowlineCell) snowlineCell.style.display = 'flex';
+      if (snowlineLbl) snowlineLbl.textContent = 'Neuschnee';
       snowlineEl.style.display = 'flex';
-      const snowText = `❄️ +${snowPhysics.freshSnowCm24h} cm Neuschnee (24h) • ${snowPhysics.qualityLabel.split('•')[0].trim()}`;
-      snowlineEl.innerHTML = `<span class="hero-snowline-mountain">${snowText}</span>`;
+      snowlineEl.innerHTML = `<span class="hmc-val hmc-ice">+${snowPhysics.freshSnowCm24h} cm</span>`;
     } else if (isPrecip && snowLevel && (isMountain || snowLevel < 3500)) {
       const sfgVal = Math.round(snowLevel).toLocaleString('de-DE');
+      if (snowlineCell) snowlineCell.style.display = 'flex';
+      if (snowlineLbl) snowlineLbl.textContent = 'Schneefall';
       snowlineEl.style.display = 'flex';
-      if (isMountain) {
-        snowlineEl.innerHTML = `<span class="hero-snowline-mountain">❄️ Schneefallgrenze: ~${sfgVal} m</span>`;
-      } else {
-        snowlineEl.innerHTML = `<span class="hero-snowline-city">❄️ Schneefallgrenze: ~${sfgVal} m</span>`;
-      }
+      snowlineEl.innerHTML = `<span class="hmc-val hmc-ice">~${sfgVal} m</span>`;
     } else if (!isPrecip && isMountain && freezingLevel) {
       const flVal = Math.round(freezingLevel).toLocaleString('de-DE');
+      if (snowlineCell) snowlineCell.style.display = 'flex';
+      if (snowlineLbl) snowlineLbl.textContent = 'Nullgrad';
       snowlineEl.style.display = 'flex';
-      if (m && m.atmosphere && m.atmosphere.inversionActive && m.atmosphere.inversionTopMeters) {
-        snowlineEl.innerHTML = `<span class="hero-snowline-mountain freezing">🌫️ Inversion bis ~${m.atmosphere.inversionTopMeters.toLocaleString('de-DE')} m • 🧊 0°C: ~${flVal} m</span>`;
-      } else {
-        snowlineEl.innerHTML = `<span class="hero-snowline-mountain freezing">🧊 Nullgradgrenze: ~${flVal} m</span>`;
-      }
+      snowlineEl.innerHTML = `<span class="hmc-val hmc-ice">~${flVal} m</span>`;
     } else {
+      if (snowlineCell) snowlineCell.style.display = 'none';
       snowlineEl.style.display = 'none';
       snowlineEl.innerHTML = '';
     }
@@ -1423,7 +1468,7 @@ export function renderDayOverviewSVG({
 
   const hasPrecip = Array.isArray(hourlyPrecip) && hourlyPrecip.some(p => p > 0.05);
   const W = isDesktop ? 680 : 380;
-  const H = hasPrecip ? (isDesktop ? 175 : 205) : (isDesktop ? 150 : 175);
+  const H = hasPrecip ? (isDesktop ? 188 : 215) : (isDesktop ? 150 : 175);
   const padLeft = isDesktop ? 26 : 22;
   const padRight = isDesktop ? 26 : 22;
   const chartW = W - padLeft - padRight; // Desktop: 628px, Mobile: 336px
@@ -1507,12 +1552,12 @@ export function renderDayOverviewSVG({
 
   // 3. Niederschlagsteil (Bedingt: NUR Balken pur, keine unleserlichen Zahlen-Überlappungen!)
   let precipSectionHtml = '';
-  const pBaseY = isDesktop ? 146 : 178;
+  const pBaseY = isDesktop ? 163 : 189;
   if (hasPrecip) {
     const maxPrecipVal = Math.max(2, ...hourlyPrecip);
-    const pMaxH = isDesktop ? 20 : 24;
-    const pLineY = isDesktop ? 120 : 142;
-    const pHeaderY = isDesktop ? 130 : 152;
+    const pMaxH = isDesktop ? 22 : 24;
+    const pLineY = isDesktop ? 122 : 144;
+    const pHeaderY = isDesktop ? 134 : 157;
 
     let pBars = '';
     let snowBarsCount = 0;
@@ -1551,7 +1596,7 @@ export function renderDayOverviewSVG({
     `;
   }
 
-  const timeAxisY = hasPrecip ? (isDesktop ? 168 : 198) : (isDesktop ? 144 : 162);
+  const timeAxisY = hasPrecip ? (isDesktop ? 181 : 207) : (isDesktop ? 144 : 162);
   const sunriseAnchor = xSunrise < padLeft + 30 ? 'start' : 'middle';
   const sunsetAnchor = xSunset > W - padRight - 30 ? 'end' : 'middle';
 
@@ -2487,6 +2532,7 @@ export function syncDailyColumnWidths() {
   if (!rows.length) return;
 
   let maxSun = 0;
+  let maxPrecip = 0;
   rows.forEach(row => {
     // Only measure visible elements (uncollapsed)
     if (row.offsetParent !== null) {
@@ -2495,11 +2541,22 @@ export function syncDailyColumnWidths() {
         const w = sunCell.scrollWidth;
         if (w > maxSun) maxSun = w;
       }
+      const precipCell = row.querySelector('.daily-precip-cell');
+      if (precipCell) {
+        const pw = precipCell.scrollWidth;
+        if (pw > maxPrecip) maxPrecip = pw;
+      }
     }
   });
 
   const finalSunW = Math.max(265, Math.ceil(maxSun) + 6);
   card.style.setProperty('--daily-col-sun', `${finalSunW}px`);
+
+  // Grow precip column leftward into unused condition space so chips never clip
+  if (maxPrecip > 0) {
+    const finalPrecipW = Math.max(108, Math.ceil(maxPrecip) + 6);
+    card.style.setProperty('--daily-col-precip', `${finalPrecipW}px`);
+  }
 }
 
 // =============================================================================

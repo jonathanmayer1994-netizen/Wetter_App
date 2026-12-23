@@ -11,3 +11,4 @@
 @import "./layers/layout-duo.css" layer(layout);
 @import "./layers/layout-ipad-mac.css" layer(layout);
 @import "./overrides.css" layer(overrides);
+@import "./layers/design-cockpit.css" layer(overrides);

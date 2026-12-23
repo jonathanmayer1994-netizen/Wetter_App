@@ -1302,8 +1302,13 @@ export function updateNavigationWarningBadges() {
     }
   });
 
-  const hasSportsWarning = state.sports.hazards && (state.sports.hazards.level === 'yellow' || state.sports.hazards.level === 'red');
+  const hasCustomSportsRoute = Boolean(state.sports.parsedGPX && !state.sports.activeTour);
+  const sportsHazardLevel = state.sports.hazards?.level;
+  const hasSportsWarning = hasCustomSportsRoute && (sportsHazardLevel === 'yellow' || sportsHazardLevel === 'red');
   [sportsDotMobile, sportsDotDesktop].forEach(dot => {
-    if (dot) dot.style.display = hasSportsWarning ? 'block' : 'none';
+    if (dot) {
+      dot.style.display = hasSportsWarning ? 'block' : 'none';
+      dot.classList.toggle('dot-orange', sportsHazardLevel === 'yellow');
+    }
   });
 }

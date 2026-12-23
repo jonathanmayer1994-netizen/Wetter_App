@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" class="weather-clear-day">
+<html lang="de" class="weather-clear-day" data-design="cockpit">
 
 <head>
   <meta charset="UTF-8">
@@ -148,19 +148,23 @@
           </div>
         </div>
 
-        <!-- Main Search & Location Input Bar -->
+        <!-- Main Search & Location Input Bar (H3 · Glacier Pill Group) -->
         <div class="search-container">
           <div class="search-input-wrapper" id="search-input-wrapper">
             <div class="search-input-box">
-              <span class="search-icon" aria-hidden="true">🔍</span>
+              <span class="search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="6.8"/>
+                  <path d="M20 20l-4.1-4.1"/>
+                </svg>
+              </span>
               <input type="text" id="location-search-input" placeholder="Ort oder Berg suchen" aria-label="Ort oder Berg suchen" autocomplete="off"
                 spellcheck="false">
               <!-- Integrierter 1-Klick GPS-Standort Button direkt in der Suche -->
               <button id="quick-gps-btn" class="search-inline-gps-btn" type="button"
                 title="Mein genauer GPS-Standort (1-Klick)" aria-label="Aktuellen GPS-Standort ermitteln">
-                <svg class="sig-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="3 11 22 2 13 21 11 13 3 11" fill="currentColor" />
+                <svg class="sig-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M21 3L3 10.6l7.5 2.9L13.4 21 21 3z" fill="currentColor" />
                 </svg>
               </button>
               <button type="button" id="clear-search-btn" class="clear-btn" style="display:none;" title="Suche löschen"
@@ -174,12 +178,25 @@
           <div class="header-action-group">
             <button type="button" id="notif-settings-btn" class="nav-icon-btn notif-btn" style="display:none;"
               title="Mitteilungszentrale & Push-Benachrichtigungen" aria-label="Mitteilungszentrale öffnen">
-              <span class="notif-bell-icon">🔔</span>
+              <span class="notif-bell-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                </svg>
+              </span>
               <span class="notif-unread-dot" id="notif-unread-dot" style="display:none;"
                 aria-label="Ungelesene Mitteilungen"></span>
             </button>
+            <span class="hag-sep" aria-hidden="true"></span>
             <button type="button" id="fav-toggle-btn" class="nav-icon-btn fav-btn"
-              title="Zu Favoriten hinzufügen">☆</button>
+              title="Zu Favoriten hinzufügen" aria-label="Zu Favoriten hinzufügen" aria-pressed="false">
+              <svg class="fav-star-svg fav-star-outline" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3.4l2.62 5.31 5.86.85-4.24 4.13 1 5.83L12 16.77l-5.24 2.75 1-5.83-4.24-4.13 5.86-.85L12 3.4z"/>
+              </svg>
+              <svg class="fav-star-svg fav-star-filled" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 3.4l2.62 5.31 5.86.85-4.24 4.13 1 5.83L12 16.77l-5.24 2.75 1-5.83-4.24-4.13 5.86-.85L12 3.4z"/>
+              </svg>
+            </button>
           </div>
         </div>
       </header>
@@ -254,32 +271,38 @@
               <!-- Dynamisch befüllt durch features/favorites.js -->
             </div>
 
-            <!-- Hero Section: Current Weather -->
-            <section class="hero-card glass-card">
+            <!-- Hero Section: Current Weather (Variante C · K1 Classic + 3er-Linienband) -->
+            <section class="hero-card glass-card hero-v2-c">
               <div class="hero-location-row">
                 <h1 class="hero-city-name" id="hero-location-name">Standort wird geladen…</h1>
-                <span class="elevation-pill" id="hero-elevation-pill">📍 …</span>
+                <span class="elevation-pill" id="hero-elevation-pill">…</span>
               </div>
 
               <div class="hero-temp-row">
-                <div class="hero-main-temp">
-                  <span id="hero-current-temp"></span>
-                  <span class="hero-deg">°</span>
-                </div>
-                <div class="hero-condition-col">
-                  <div class="hero-condition-text" id="hero-condition-text">—</div>
-                  <div class="hero-snowline-row" id="hero-snowline-row" style="display:none;"></div>
-                  <div class="hero-high-low">
-                    <span>H: <strong id="hero-temp-max">--°</strong></span>
-                    <span>T: <strong id="hero-temp-min">--°</strong></span>
-                    <span class="apparent-tag">Gefühlt <strong id="hero-temp-apparent">--°</strong></span>
+                <div class="hero-temp-cluster">
+                  <div class="hero-main-temp">
+                    <span id="hero-current-temp"></span>
+                    <span class="hero-deg">°</span>
                   </div>
+                  <div class="hero-condition-text" id="hero-condition-text">—</div>
                 </div>
+                <div class="hero-weather-icon" id="hero-weather-icon" aria-hidden="true"></div>
               </div>
 
-
-
-
+              <div class="hero-metric-strip" id="hero-metric-strip">
+                <div class="hero-metric-cell">
+                  <span class="hmc-lbl">H / T</span>
+                  <span class="hmc-val"><strong id="hero-temp-max">--°</strong><span class="hmc-slash"> / </span><strong id="hero-temp-min">--°</strong></span>
+                </div>
+                <div class="hero-metric-cell">
+                  <span class="hmc-lbl">Gefühlt</span>
+                  <span class="hmc-val"><strong id="hero-temp-apparent">--°</strong></span>
+                </div>
+                <div class="hero-metric-cell hero-metric-snow" id="hero-snowline-cell" style="display:none;">
+                  <span class="hmc-lbl" id="hero-snowline-lbl">Schneefall</span>
+                  <div class="hero-snowline-row" id="hero-snowline-row" style="display:none;"></div>
+                </div>
+              </div>
 
               <div class="hero-footer-bar">
                 <span class="hero-source-badge" id="hero-source-badge" title="Aktive Datenquelle"></span>
@@ -1207,15 +1230,15 @@
                     <span class="srp-icon">🏔️</span>
                     <span class="srp-title">Hausberg ballern</span>
                   </button>
-                  <button type="button" class="sports-route-preset" data-tour="allgaeu-radtour"
-                    title="Rad-Demo: Allgäu Runde scheppern (123,8 km)">
-                    <span class="srp-icon">🚴</span>
-                    <span class="srp-title">Allgäu Runde scheppern</span>
-                  </button>
                   <button type="button" class="sports-route-preset" data-tour="skitour-ponten"
                     title="Skitour-Demo: Ponten (2.029 m)">
                     <span class="srp-icon">⛷️</span>
                     <span class="srp-title">Skitour: Ponten</span>
+                  </button>
+                  <button type="button" class="sports-route-preset" data-tour="allgaeu-radtour"
+                    title="Rad-Demo: Allgäu Runde scheppern (123,8 km)">
+                    <span class="srp-icon">🚴</span>
+                    <span class="srp-title">Allgäu Runde scheppern</span>
                   </button>
                 </div>
               </div>

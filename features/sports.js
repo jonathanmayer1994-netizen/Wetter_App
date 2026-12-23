@@ -450,7 +450,7 @@ export function setAthleteSubSport(subSport, applyDefaultPace = true) {
   recomputeSportsTimeline();
 }
 
-export function setAthleteCategory(cat) {
+export function setAthleteCategory(cat, { skipRecompute = false } = {}) {
   state.sports.category = cat;
   state.sports.sportType = cat === 'bike' ? 'road_bike' : (cat === 'skitour' ? 'ski_touring' : 'hiking');
 
@@ -474,10 +474,12 @@ export function setAthleteCategory(cat) {
 
   syncSubSportUI();
   updateSportPaceBadges();
-  recomputeSportsTimeline();
+  if (!skipRecompute) {
+    recomputeSportsTimeline();
+  }
 
   // Wenn Skitour aktiviert wird & noch keine frischen Multi-Wegpunkt-Daten (Tal+Gipfel+72h) geladen wurden: Live nachladen
-  if (cat === 'skitour' && state.sports.parsedGPX) {
+  if (!skipRecompute && cat === 'skitour' && state.sports.parsedGPX) {
     const cacheAge = Date.now() - (state.sports.lastLiveFetchMs || 0);
     if (!state.sports.cachedPeakForecast || cacheAge > 5 * 60 * 1000) {
       refreshLiveSkitourForecast(false);
@@ -1277,13 +1279,13 @@ export async function loadSportsPresetTour(tourId) {
   state.sports.activeTour = tourId;
   state.sports.gpxName = sample.name;
 
-  // Auto-Switch Athleten-Kategorie: Radtour -> Rad (bike), Skitour -> Skitour (skitour), Bergtour -> Berge (mountain)
+  // Auto-Switch Athleten-Kategorie ohne Zwischen-Recompute auf der alten Route (verhindert kurzes Flackern)
   if (tourId === 'allgaeu-radtour') {
-    setAthleteCategory('bike');
+    setAthleteCategory('bike', { skipRecompute: true });
   } else if (tourId.startsWith('skitour')) {
-    setAthleteCategory('skitour');
+    setAthleteCategory('skitour', { skipRecompute: true });
   } else {
-    setAthleteCategory('mountain');
+    setAthleteCategory('mountain', { skipRecompute: true });
   }
 
   // Eigene GPX Datei-Banner ausblenden

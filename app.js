@@ -31,6 +31,7 @@ import { IS_IOS_TARGET } from './core/platformFeatures.js';
 import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initPostureBridge } from './core/layout/postureBridge.js';
 import { initNativeNavSync, pushNativeNavState } from './core/layout/nativeNavSync.js';
+import { initCockpitPreview } from './core/layout/cockpitPreview.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
 import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
@@ -1006,6 +1007,7 @@ function startApp() {
   TelemetryEngine.init();
   initPostureBridge();
   initNativeNavSync();
+  initCockpitPreview();
   setupConnectionErrorOverlay();
   initScrollOptimizer();
   state.canvasEngine = new BackgroundCanvasEngine('weather-canvas');
