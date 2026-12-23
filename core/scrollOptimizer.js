@@ -95,10 +95,10 @@ export function initScrollOptimizer() {
 
     const guardH = statusGuard ? statusGuard.getBoundingClientRect().height : 0;
     const topEdgeThreshold = Math.max(guardH + 6, 16);
-    const inOverlayOrMap = Boolean(t.closest('.spotlight-card, .bento-sheet-card, .gpx-modal-card, .webcam-modal-card, .modal-card, .bento-modal-card, .modal-overlay, .search-dropdown, .leaflet-control'));
+    const inOverlayOrMap = Boolean(t.closest('.spotlight-card, .bento-sheet-card, .gpx-modal-card, .modal-card, .bento-modal-card, .modal-overlay, .search-dropdown, .leaflet-control'));
     const inHeaderControl = Boolean(t.closest('.desktop-header-dock button, .desktop-header-dock input, .global-navbar button, .global-navbar input'));
     const isTopEdgeTap = typeof e.clientY === 'number' && e.clientY >= 0 && e.clientY <= topEdgeThreshold && !inHeaderControl && !inOverlayOrMap;
-    const isInteractive = Boolean(t.closest('button, a, input, select, textarea, label, [role="button"], .search-dropdown, .modal-card, .bento-modal-card, .spotlight-card, .bento-sheet-card, .gpx-modal-card, .webcam-modal-card, .leaflet-control'));
+    const isInteractive = Boolean(t.closest('button, a, input, select, textarea, label, [role="button"], .search-dropdown, .modal-card, .bento-modal-card, .spotlight-card, .bento-sheet-card, .gpx-modal-card, .leaflet-control'));
     const isBrandTap = Boolean(t.closest('.nav-brand')) && !isInteractive && !inOverlayOrMap;
 
     if (isTopEdgeTap) {

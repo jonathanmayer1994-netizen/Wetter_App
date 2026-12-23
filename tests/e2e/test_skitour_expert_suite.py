@@ -126,13 +126,13 @@ def run_skitour_suite():
         agency_tag = page.inner_text("#skitour-agency-tag")
         assert any(k in agency_tag for k in ("LWD", "SLF", "Albina", "avalanche.report")), f"Agency tag must dynamically reflect route region, got: {agency_tag}"
         assert "1.513" in agency_tag and "2.875" in agency_tag, f"Agency tag must display exact GPX elevation range (1.513-2.875m), got: {agency_tag}"
-        assert "Live" in agency_tag, f"Agency tag must display Live timestamp, got: {agency_tag}"
+        assert "Bericht gültig bis" in agency_tag, f"Agency tag must display the bulletin validity, got: {agency_tag}"
         assert page.is_visible("#skitour-live-refresh-btn"), "Live refresh button must be visible"
         print(f"✓ Dynamic Route Agency & Live Tag verified: '{agency_tag}'")
 
         # Check Auto-Diagnosed Primary Sector (no static placeholder)
         auto_sec_name = page.inner_text("#skitour-sector-name")
-        assert auto_sec_name != "Nord- & Nordosthänge" and ("Kritisch" in auto_sec_name or "Günstiger" in auto_sec_name), f"Primary sector diagnosis must auto-update for GPX route, got: {auto_sec_name}"
+        assert auto_sec_name != "Nord- & Nordosthänge" and "Im Bericht" in auto_sec_name, f"Primary sector diagnosis must auto-update for GPX route, got: {auto_sec_name}"
         print(f"✓ Auto-Diagnosed Route Sector verified: '{auto_sec_name}'")
 
         # Check Data Provenance Badges (Echt vs Prognose vs Schätzwert)
@@ -198,7 +198,7 @@ def run_skitour_suite():
         table_eaws_count = page.locator("#sports-waypoints-list .swt-desktop-cells .swt-eaws-badge").count()
         assert table_eaws_count >= 3, f"Expected >=3 waypoint table EAWS badges, got {table_eaws_count}"
         first_tbl_text = page.locator("#sports-waypoints-list .swt-desktop-cells .swt-eaws-badge").first.inner_text()
-        assert ("Offizieller Lawinenlagebericht" in first_tbl_text or "Prognose" in first_tbl_text) and "/5" in first_tbl_text, f"Table EAWS badge must distinguish Official vs Prognose and contain X/5, got: {first_tbl_text}"
+        assert "Amtlicher Lawinenbericht" in first_tbl_text and "/5" in first_tbl_text, f"Table EAWS badge must distinguish Official vs Prognose and contain X/5, got: {first_tbl_text}"
         print(f"✓ Waypoints table renders {table_eaws_count} EAWS badges (sample: '{first_tbl_text}')")
 
         # Verify category scoping: switching to mountain removes skitour EAWS waypoint pills, switching back restores them

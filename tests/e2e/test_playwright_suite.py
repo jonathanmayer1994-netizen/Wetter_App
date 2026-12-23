@@ -162,7 +162,7 @@ def run_tests():
         
         # Initially in Munich (City)
         tab2_label = page.inner_text("#tab-2-label")
-        report("Tab 2 shows city/urban label for Munich", "Stadt" in tab2_label)
+        report("Tab 2 shows its fixed label for Munich", "Wetter Details" in tab2_label)
         
         # Search and load mountain (Matterhorn)
         page.fill("#location-search-input", "Matterhorn")
@@ -175,7 +175,8 @@ def run_tests():
         report("Loaded Matterhorn location via search", "Matterhorn" in loc_name)
         
         tab2_label_mtn = page.inner_text("#tab-2-label")
-        report("Tab 2 dynamically switched to Alpine/Berg mode for Matterhorn", "Berg" in tab2_label_mtn)
+        report("Tab 2 keeps its fixed label for Matterhorn", "Wetter Details" in tab2_label_mtn)
+        report("Tab 2 content switched to mountain mode for Matterhorn", page.evaluate("() => window.state.currentLocation.isMountain === true"))
 
         # Test Mountain Mode and altitude tier cards rendering
         page.click(".tab-btn[data-tab='tab-mountain']")
@@ -390,7 +391,7 @@ def run_tests():
         report("Sources dashboard visible on networks tab", sources_card)
         
         nav_chips = page.query_selector_all(".sources-nav-btn")
-        report("Quick jump category chips present", len(nav_chips) >= 7)
+        report("Quick jump category chips present", len(nav_chips) >= 6)
         
         page._pw_ctx.close()
 
@@ -541,7 +542,7 @@ def run_tests():
         play_btn = page.query_selector("#radar-play-btn")
         report("MeteoSwiss play button is present and visible", play_btn is not None and page.is_visible("#radar-play-btn"))
         solar_pill = page.query_selector("#mscb-solar-pill")
-        report("Astro sun/moon indicator pill present on radar callout badge", solar_pill is not None and len(page.inner_text("#mscb-solar-pill")) > 0)
+        report("Astro sun/moon indicator pill present on radar callout badge", solar_pill is not None and len(page.inner_html("#mscb-solar-pill")) > 0)
         speed_btn = page.query_selector("#radar-speed-btn")
         report("Radar speed button is present and visible", speed_btn is not None and page.is_visible("#radar-speed-btn"))
         if speed_btn:
@@ -616,7 +617,7 @@ def run_tests():
 
         def close_active_modals():
             page.evaluate("""() => {
-                ['day-detail-modal', 'gpx-modal-overlay', 'webcam-modal-overlay', 'spotlight-modal-overlay', 'notif-modal-overlay'].forEach(id => {
+                ['day-detail-modal', 'gpx-modal-overlay', 'spotlight-modal-overlay', 'notif-modal-overlay'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });

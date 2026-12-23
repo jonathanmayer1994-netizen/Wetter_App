@@ -3,7 +3,7 @@ End-to-End Expert Verification Suite for Interactive Map & 48h Radar (v2.0).
 Validates:
 - Single-pass tab activation, zero JS/page errors across Desktop (1280x900) & Mobile (360x780 / 393x852)
 - SW Split Cache & OSM / Terrarium tile interception rules
-- RainViewer O(1) Pointer-Matrix & Zero-GC TypedArray buffer pool
+- DWD radar O(1) Pointer-Matrix & Zero-GC TypedArray buffer pool
 - O(1) Bilinear Wind Vector Grid (36x28 Float32Array)
 - DEM-corrected Thermal Overlay + Marching-Squares Contours (Temp & Pressure)
 - Dynamic reference elevation (fixing hardcoded 520m bias) & noise-free sampleAtLatLon
@@ -24,6 +24,7 @@ def run_expert_map_suite():
     os.chdir(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
     Handler = http.server.SimpleHTTPRequestHandler
     Handler.log_message = lambda *args: None
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # sonst brechen parallele Modul-Ladevorgänge ab
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     port = httpd.server_address[1]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -43,8 +44,8 @@ def run_expert_map_suite():
     # 1. Static check on sw.js split cache & static assets
     with open('sw.js', 'r', encoding='utf-8') as f:
         sw_src = f.read()
-    check("SW split static/radar tile caches configured",
-          'STATIC_TILE_CACHE_NAME' in sw_src and 'RADAR_TILE_CACHE_NAME' in sw_src and 'tile.openstreetmap.org' in sw_src and 'elevation-tiles-prod.s3.amazonaws.com' in sw_src)
+    check("SW split static/elevation tile caches configured",
+          'STATIC_TILE_CACHE_NAME' in sw_src and 'TERRARIUM_TILE_CACHE_NAME' in sw_src and 'tiles.openfreemap.org' in sw_src and 'elevation-tiles-prod.s3.amazonaws.com' in sw_src)
     for mod in ['mapMercator.js', 'mapStores.js', 'mapCanvas.js', 'mapCanvas.worker.js', 'mapHud.js', 'mapTimeline.js']:
         check(f"SW precaches features/map/{mod}", f"./features/map/{mod}" in sw_src)
 
@@ -90,14 +91,14 @@ def run_expert_map_suite():
         check("Single-pass switchTab('tab-map') avoids 4x redundant renders (<= 2)", render_count <= 2, f"count={render_count}")
         page.wait_for_timeout(400)
 
-        # Verify RainViewer MAX_CACHE & Pointer-Matrix helpers
+        # Verify DWD radar store cache & Pointer-Matrix helpers
         rv_info = page.evaluate("""() => ({
-          maxCache: window.RainViewerRadarStore.MAX_CACHE,
-          hasMatrixFn: typeof window.RainViewerRadarStore.buildViewportTileMatrix === 'function',
-          hasFastSampler: typeof window.RainViewerRadarStore.sampleAtNormXYWithMatrix === 'function'
+          maxCache: window.DwdRadarStore.MAX_CACHE,
+          hasMatrixFn: typeof window.DwdRadarStore.buildViewportTileMatrix === 'function',
+          hasFastSampler: typeof window.DwdRadarStore.sampleAtNormXYWithMatrix === 'function'
         })""")
-        check("RainViewerRadarStore MAX_CACHE >= 160 & O(1) Pointer-Matrix ready",
-              rv_info['maxCache'] >= 160 and rv_info['hasMatrixFn'] and rv_info['hasFastSampler'], str(rv_info))
+        check("DwdRadarStore caches the full 25-frame loop & O(1) Pointer-Matrix ready",
+              rv_info['maxCache'] >= 25 and rv_info['hasMatrixFn'] and rv_info['hasFastSampler'], str(rv_info))
 
         # Verify 36x28 O(1) Wind Vector Grid
         page.evaluate("() => window.setMapOverlay('wind')")
@@ -213,7 +214,7 @@ def run_expert_map_suite():
         page.evaluate("() => window.setMapOverlay('lightning')")
         page.wait_for_timeout(250)
         thunder_vis = page.is_visible("#thunderstorm-alert-box")
-        dist_txt = page.inner_text("#tab-dist-val") if thunder_vis else ""
+        dist_txt = page.inner_text("#tab-when-val") if thunder_vis else ""
         check("Thunderstorm Alert HUD visible and populated in lightning mode",
               thunder_vis and len(dist_txt.strip()) > 0, f"vis={thunder_vis}, dist='{dist_txt}'")
 

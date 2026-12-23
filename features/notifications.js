@@ -2,8 +2,8 @@
  * BEST WEATHER — Notifications & Cloudflare Zero-Knowledge Push-Relay Controller
  * - Web-PWA: Connects directly to Cloudflare Workers + D1 + KV Push-Relay using live
  *   VAPID keys (`GET /v1/config`), RFC 8291 encrypted Web Push, and GDPR Art. 17 deletion.
- * - Native iOS App: Uses UNUserNotificationCenter local alerts & daily briefings
- *   (remote APNs activates automatically once Apple Developer Account & .p8 key are set).
+ * - Native iOS App: Local notifications only. Alert rules run when weather is loaded while
+ *   the app is open; the daily briefing is a repeating reminder without weather values.
  * - Notification Feed Modal: Persists and displays 24h notification history via IndexedDB.
  */
 
@@ -12,6 +12,9 @@ import { AlpineStorage } from '../storage.js';
 import { escapeHtml } from '../core/domUtils.js';
 import { dispatcher, ACTIONS } from '../core/dispatcher.js';
 import { ModalManager } from '../core/modalManager.js';
+import { evaluateAlertRules, getLocalTimeInfo } from '../core/push/alertEngine.js';
+import { WARNING_LEVELS, warningsForSpan } from '../core/officialWarnings.js';
+import { getOfficialWarnings } from './warnings.js';
 import {
   isNativeIosApp,
   getNativePushPermissionState,
@@ -473,7 +476,7 @@ export async function selfHealPushSubscription() {
 }
 
 // =============================================================================
-// NATIVE iOS LOCAL NOTIFICATIONS (NO APPLE DEV ACCOUNT NEEDED)
+// NATIVE iOS LOCAL NOTIFICATIONS
 // =============================================================================
 
 async function syncNativeLocalNotifications() {
@@ -485,68 +488,80 @@ async function syncNativeLocalNotifications() {
   const { hour, minute } = parseBriefingTimeParts(currentConfig.briefingTime || '07:00');
   const effLoc = getEffectivePushLocation();
   const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
-  const curTemp = state.weatherData?.current?.temperature_2m;
-  const tempSuffix = Number.isFinite(Number(curTemp)) ? ` (${Math.round(Number(curTemp))}°C)` : '';
   return scheduleNativeDailyBriefing({
     enabled: Boolean(currentConfig.enabled && currentConfig.briefingAlert),
     hour,
     minute,
-    title: `📊 Morgenbericht — ${locName}`,
-    body: `Aktuelle Tagesprognose${tempSuffix}, Schneefallgrenze & Warnlage in Best Weather prüfen.`
+    // Wiederholt sich täglich mit festem Text, deshalb ohne Wetterwerte.
+    title: `📊 Tageswetter für ${locName}`,
+    body: 'Tippe hier, um die aktuelle Vorhersage zu laden.'
   });
 }
 
-async function evaluateNativeLocalAlerts(weatherData) {
+const NATIVE_ALERT_STATE_KEY = 'bw_native_alert_state';
+const NATIVE_ALERT_MAX_KM = 5;
+
+/**
+ * Prüft die Warnregeln mit den gerade geladenen Daten. Liefert nichts, wenn die Daten zu einem
+ * anderen Ort gehören: Sonst stünde das Wetter eines Suchorts unter dem Namen des Mitteilungsorts.
+ */
+export function buildNativeLocalAlerts(weatherData, loadedLoc, targetLoc, config, alertState, nowMs = Date.now()) {
+  if (!weatherData?.hourly || !loadedLoc || !targetLoc) return [];
+  const km = haversineDistanceKm(Number(loadedLoc.lat), Number(loadedLoc.lon), Number(targetLoc.lat), Number(targetLoc.lon));
+  if (!(km <= NATIVE_ALERT_MAX_KM)) return [];
+  const timeInfo = getLocalTimeInfo(weatherData.timezone, config.quietStart, config.quietEnd, new Date(nowMs));
+  return evaluateAlertRules(
+    { rules: { ...config, briefingAlert: false, pollenAlert: false }, location: { name: targetLoc.name } },
+    weatherData, alertState, timeInfo, nowMs
+  );
+}
+
+/**
+ * Amtliche Warnungen ab Stufe Orange, jede nur einmal. Rot und Violett kommen auch in der Nachtruhe.
+ * Nicht vollständig geprüfte Ergebnisse können alte Warnungen enthalten und lösen nichts aus.
+ */
+export function buildOfficialWarningAlerts(result, locName, alertState, isQuietHours, nowMs = Date.now()) {
+  if (result?.status !== 'ok') return [];
+  const sent = Object.fromEntries(Object.entries(alertState.official || {}).filter(([, expires]) => expires > nowMs));
+  const alerts = [];
+  for (const w of warningsForSpan(result.warnings, nowMs, nowMs + 24 * 3600000)) {
+    const key = `${w.agency}|${w.event}|${w.level}`;
+    if (w.level < 2 || sent[key] || (isQuietHours && w.level < 3)) continue;
+    sent[key] = w.expiresMs ?? nowMs + 24 * 3600000;
+    alerts.push({
+      type: 'official',
+      title: `⚠️ Amtliche Warnung: ${w.event}`,
+      body: `${locName}: Stufe ${WARNING_LEVELS[w.level].name}, herausgegeben von ${w.agency}. Tippe für Details.`,
+      tag: `official-${key}`,
+      data: { tab: 'tab-overview' }
+    });
+  }
+  alertState.official = sent;
+  return alerts;
+}
+
+async function evaluateNativeLocalAlerts(weatherData, loadedLoc) {
   if (!isNativeIosApp() || !currentConfig.enabled || !weatherData?.hourly) return;
-  const perm = await getNativePushPermissionState();
-  if (perm !== 'granted') return;
+  if (await getNativePushPermissionState() !== 'granted') return;
 
-  const times = Array.isArray(weatherData.hourly.time) ? weatherData.hourly.time : [];
-  const temps = Array.isArray(weatherData.hourly.temperature_2m) ? weatherData.hourly.temperature_2m : [];
-  const gusts = Array.isArray(weatherData.hourly.wind_gusts_10m) ? weatherData.hourly.wind_gusts_10m : [];
-  const codes = Array.isArray(weatherData.hourly.weather_code) ? weatherData.hourly.weather_code : [];
-  const nowMs = Date.now();
-  const effLoc = getEffectivePushLocation();
-  const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
-
-  let dedupeMap = AlpineStorage.safeGetItem('bw_native_alert_dedupe', {});
-  if (!dedupeMap || typeof dedupeMap !== 'object') dedupeMap = {};
-  const canFire = (key) => !dedupeMap[key] || (nowMs - Number(dedupeMap[key])) > 6 * 3600 * 1000;
-  const markFired = (key) => { dedupeMap[key] = nowMs; AlpineStorage.safeSetItem('bw_native_alert_dedupe', dedupeMap); };
-
-  let minTemp = Infinity;
-  let maxGust = 0;
-  let hasThunder = false;
-  for (let i = 0; i < times.length; i++) {
-    const tMs = new Date(times[i]).getTime();
-    if (!Number.isFinite(tMs) || tMs < nowMs || tMs > nowMs + 12 * 3600 * 1000) continue;
-    const t = Number(temps[i]);
-    const g = Number(gusts[i]);
-    const c = Number(codes[i]);
-    if (Number.isFinite(t) && t < minTemp) minTemp = t;
-    if (Number.isFinite(g) && g > maxGust) maxGust = g;
-    if (Number.isFinite(c) && c >= 95) hasThunder = true;
+  const stored = AlpineStorage.safeGetItem(NATIVE_ALERT_STATE_KEY, {});
+  const alertState = stored && typeof stored === 'object' ? { ...stored } : {};
+  const target = getEffectivePushLocation();
+  const alerts = buildNativeLocalAlerts(weatherData, loadedLoc, target, currentConfig, alertState);
+  if (currentConfig.severeAlert) {
+    const official = await getOfficialWarnings(target.lat, target.lon).catch(() => null);
+    const { isQuietHours } = getLocalTimeInfo(weatherData.timezone, currentConfig.quietStart, currentConfig.quietEnd, new Date());
+    alerts.unshift(...buildOfficialWarningAlerts(official, target.name || 'Dein Standort', alertState, isQuietHours));
   }
+  AlpineStorage.safeSetItem(NATIVE_ALERT_STATE_KEY, alertState);
 
-  const candidates = [];
-  if (currentConfig.severeAlert && hasThunder && canFire(`severe:${locName}`)) {
-    candidates.push({ key: `severe:${locName}`, type: 'severe', tag: 'best-weather-severe', title: `⚡ Unwetterwarnung — ${locName}`, body: 'In den nächsten 12 Stunden besteht akute Gewittergefahr.' });
-  }
-  const windLimit = Number(currentConfig.windThreshold) || 60;
-  if (currentConfig.windAlert && maxGust >= windLimit && canFire(`wind:${locName}`)) {
-    candidates.push({ key: `wind:${locName}`, type: 'wind', tag: 'best-weather-wind', title: `💨 Sturm- & Böenwarnung — ${locName}`, body: `Erwartete Windböen bis ${Math.round(maxGust)} km/h (Schwelle > ${windLimit} km/h).` });
-  }
-  if (currentConfig.frostAlert && minTemp <= 0 && canFire(`frost:${locName}`)) {
-    candidates.push({ key: `frost:${locName}`, type: 'frost', tag: 'best-weather-frost', title: `❄️ Frost- & Glättewarnung — ${locName}`, body: `Temperaturen sinken in den nächsten Stunden auf ${minTemp.toFixed(1)}°C.` });
-  }
-
-  for (const item of candidates) {
-    markFired(item.key);
+  for (const item of alerts) {
     const id = `bw-native-${item.type}-${Date.now()}`;
-    await saveNotification({ id, title: item.title, body: item.body, tag: item.tag, type: item.type, data: { tab: 'tab-overview', timestamp: Date.now() } }).catch(() => {});
-    await sendNativeLocalNotification({ id, title: item.title, body: item.body, tab: 'tab-overview' }).catch(() => {});
+    const tab = item.data?.tab || 'tab-overview';
+    await saveNotification({ id, title: item.title, body: item.body, tag: item.tag, type: item.type, data: { tab, timestamp: Date.now() } }).catch(() => {});
+    await sendNativeLocalNotification({ id, title: item.title, body: item.body, tab }).catch(() => {});
   }
-  if (candidates.length > 0) renderNotificationFeed().catch(() => {});
+  if (alerts.length > 0) renderNotificationFeed().catch(() => {});
 }
 
 export async function sendLocalTestPush() {
@@ -713,7 +728,7 @@ function renderBackendBanner() {
   if (isNativeIosApp()) {
     banner.style.display = 'block';
     banner.className = 'notif-backend-banner is-info';
-    banner.innerHTML = '<strong>📱 Lokale iOS-Mitteilungen aktiv</strong><br>Hintergrund-Push über Apple APNs &amp; Cloudflare Relay wird freigeschaltet, sobald dein Apple Developer Account hinterlegt ist.';
+    banner.innerHTML = 'Die App prüft Warnungen, wenn sie geöffnet ist und das Wetter lädt. Bei geschlossener App kommt nur die tägliche Erinnerung. Für amtliche Warnungen nutze bitte eine amtliche Warn-App.';
     return;
   }
 
@@ -736,7 +751,7 @@ function renderBackendBanner() {
       : '';
     banner.style.display = 'block';
     banner.className = 'notif-backend-banner is-connected';
-    banner.innerHTML = `<strong>🟢 Push-Relay verbunden (${escapeHtml(envLabel)})</strong>${tsLabel ? ` · Letzter Sync: ${escapeHtml(tsLabel)} Uhr` : ''}<br>Echtzeit-Check alle 10 Min. mit verschlüsseltem RFC-8291-Push &amp; ~1,1 km Rundung.`;
+    banner.innerHTML = `<strong>🟢 Push-Relay verbunden (${escapeHtml(envLabel)})</strong>${tsLabel ? ` · Letzter Sync: ${escapeHtml(tsLabel)} Uhr` : ''}<br>Prüfung alle 10 Min. mit verschlüsseltem RFC-8291-Push &amp; ~1,1 km Rundung.`;
     return;
   }
 
@@ -751,20 +766,34 @@ function renderBackendBanner() {
   }
 }
 
+function applyNativeNotificationUi() {
+  if (!isNativeIosApp()) return;
+  document.querySelectorAll('#settings-sec-notifications [data-web-push-only]').forEach((el) => { el.hidden = true; });
+  const setText = (selector, text) => {
+    const el = document.querySelector(`#settings-sec-notifications ${selector}`);
+    if (el) el.textContent = text;
+  };
+  setText('.settings-notif-title', 'MITTEILUNGEN');
+  setText('.notif-master-title', 'Mitteilungen erlauben');
+  setText('#notif-rule-item-briefing .notif-rule-title', 'Tägliche Erinnerung');
+  setText('#notif-rule-item-briefing .notif-rule-desc', 'Erinnert dich zur gewählten Zeit an die aktuelle Vorhersage.');
+  setText('#notif-rule-item-nowcast-rain .notif-rule-title', 'Regen in Kürze');
+  setText('#notif-section-location .notif-card-title', 'Ort für Mitteilungen');
+  setText('#notif-legend-active', '06:00–22:00 Uhr: Alle Warnungen');
+}
+
 function updateLocationUI() {
   const gpsBtn = document.getElementById('notif-loc-mode-gps');
   const fixedBtn = document.getElementById('notif-loc-mode-fixed');
   const fixCurrentBtn = document.getElementById('notif-use-current-as-fixed-btn');
   const locNameEl = document.getElementById('notif-push-loc-name');
   const locMetaEl = document.getElementById('notif-push-loc-meta');
-  const shortcutAcc = document.getElementById('notif-shortcut-accordion');
   const shortcutUrlEl = document.getElementById('notif-shortcut-url');
 
   const isFixed = currentConfig.locationMode === 'fixed';
   if (gpsBtn) { gpsBtn.classList.toggle('is-selected', !isFixed); gpsBtn.setAttribute('aria-checked', String(!isFixed)); }
   if (fixedBtn) { fixedBtn.classList.toggle('is-selected', isFixed); fixedBtn.setAttribute('aria-checked', String(isFixed)); }
   if (fixCurrentBtn) fixCurrentBtn.style.display = isFixed ? 'inline-flex' : 'none';
-  if (shortcutAcc) shortcutAcc.style.display = isNativeIosApp() ? 'none' : '';
   if (shortcutUrlEl) shortcutUrlEl.textContent = `${getConfiguredRelayUrl()}/v1/devices/me/location`;
 
   const eff = getEffectivePushLocation();
@@ -777,8 +806,8 @@ function updateLocationUI() {
   }
   if (locMetaEl) {
     locMetaEl.textContent = isFixed
-      ? 'Alarme & Morgenbericht nutzen fest diesen gespeicherten Ort (~1,1 km gerundet).'
-      : 'Gesuchte Urlaubs- oder Bergorte überschreiben deinen Push-Standort im GPS-Modus nicht.';
+      ? 'Mitteilungen gelten fest für diesen gespeicherten Ort.'
+      : 'Gesuchte Orte ändern den Ort für Mitteilungen nicht.';
   }
 }
 
@@ -799,7 +828,7 @@ function updateUIElements() {
       badge.textContent = 'Inaktiv';
       badge.className = 'notif-status-badge badge-inactive';
     } else if (isNativeIosApp()) {
-      badge.textContent = _nativePushPermState === 'granted' ? 'Lokal aktiv' : 'Berechtigung fehlt';
+      badge.textContent = _nativePushPermState === 'granted' ? 'Aktiv' : 'Berechtigung fehlt';
       badge.className = `notif-status-badge ${_nativePushPermState === 'granted' ? 'badge-active' : 'badge-inactive'}`;
     } else if (relayMeta.connected && isPushRelayEnabled()) {
       badge.textContent = relayMeta.env === 'production' ? 'Aktiv · Live' : 'Aktiv · Staging';
@@ -834,16 +863,6 @@ function updateUIElements() {
     } else {
       uuidLabel.textContent = 'nicht verbunden';
     }
-  }
-
-  const serverTestBtn = document.getElementById('notif-test-btn');
-  const briefingTestBtn = document.getElementById('notif-test-briefing-btn');
-  if (isNativeIosApp()) {
-    if (serverTestBtn) serverTestBtn.style.display = 'none';
-    if (briefingTestBtn) briefingTestBtn.style.display = 'none';
-  } else {
-    if (serverTestBtn) serverTestBtn.style.display = '';
-    if (briefingTestBtn) briefingTestBtn.style.display = '';
   }
 
   updateLocationUI();
@@ -969,6 +988,7 @@ export function initNotifications() {
   initNativeLegalLinks();
   loadNotificationState();
   populateNotificationFormFromState();
+  applyNativeNotificationUi();
   updateUIElements();
   savedFormSnapshot = getFormSnapshot();
   updateUnsavedIndicator();
@@ -995,7 +1015,7 @@ export function initNotifications() {
     }
     dispatcher.on(ACTIONS.WEATHER_UPDATED, (payload) => {
       if (payload?.weatherData) {
-        evaluateNativeLocalAlerts(payload.weatherData).catch(() => {});
+        evaluateNativeLocalAlerts(payload.weatherData, payload.location || state.currentLocation).catch(() => {});
         syncNativeLocalNotifications().catch(() => {});
       }
     });

@@ -20,13 +20,18 @@ test('nativeBridge.js and Swift NativeBridge/WebViewContainer security contract'
     'getPushPermission',
     'requestPushPermission',
     'sendLocalNotification',
-    'scheduleDailyBriefing'
+    'scheduleDailyBriefing',
+    'fetchWarningFeed'
   ]) {
     assert.ok(swiftBridge.includes(`case "${action}":`), `NativeBridge.swift missing action ${action}`);
   }
   assert.ok(jsBridge.includes('sanitizeExternalUrl'), 'nativeBridge.js must sanitize external URLs');
   assert.ok(swiftBridge.includes('func cleanup()'), 'NativeBridge.swift must implement cleanup()');
   assert.ok(swiftBridge.includes('jsonStringLiteral'), 'NativeBridge.swift must JSON-encode URL literals');
+
+  // Notruf-Links (tel:140, 1414, 112, 118) müssen in beiden WebView-Delegates geöffnet werden
+  assert.equal(swiftWebView.split('Self.openExternal(url, from: webView)').length - 1, 2, 'both navigation delegates must hand allowed links to iOS');
+  assert.ok(swiftBridge.includes('AppStoreConfig.isAllowedExternalURL(url)'), 'openExternalUrl must use the shared allow list');
 
   // WebView hardening invariants
   assert.ok(swiftWebView.includes('WeakScriptMessageHandler'), 'WebViewContainer.swift must use WeakScriptMessageHandler');

@@ -2,7 +2,8 @@
  * BEST WEATHER — Interactive Map & 48h Radar Orchestrator (v2.0)
  * Modulare Architektur über:
  * - features/map/mapMercator.js (Reine Web-Mercator-Mathematik & Marching Squares)
- * - features/map/mapStores.js   (RainViewer Pointer-Matrix, AWS Terrarium DEM, Globales 5x5 NWP-Grid)
+ * - features/map/dwdRadarStore.js (DWD-Radarkomposit mit 2-h-Nowcast)
+ * - features/map/mapStores.js   ( AWS Terrarium DEM, Globales 5x5 NWP-Grid)
  * - features/map/mapCanvas.js   (Zero-GC Pool, O(1) Wind-Grid, Worker-Bridge, Dem-Thermal & Isolinien)
  * - features/map/mapHud.js      (Tap-to-Inspect, Fadenkreuz-Pin, Attribution, Gewitter-HUD)
  * - features/map/mapTimeline.js (Zeitproportionales Playback, fester NWP UTC-Anker, 120-FPS Scrubbing)
@@ -10,13 +11,12 @@
 
 import { state } from '../core/state.js';
 import { BASE_LAYERS, REGIONAL_STATIONS } from '../core/constants.js';
+import { createReliefLayer, createVectorLayer } from './map/baseMap.js';
 import { MicroEngine } from '../microEngine.js';
 import { initMapSolarTransition, updateMapSolarTransition, isMapCurrentlyDark } from './mapSolar.js';
 import { escapeHtml } from '../httpClient.js';
-import { AlpineStorage } from '../storage.js';
 
 import {
-  RainViewerRadarStore,
   ViewportDemStore,
   ViewportForecastGridStore,
   PollenGridStore,
@@ -45,10 +45,13 @@ import {
   clearInspectedMapPoint,
   promoteInspectedPointToPrimary,
   updateThunderstormAlertBox,
+  isModelThunderstorm,
   syncSportsRouteOverlay
 } from './map/mapHud.js';
+import { DwdRadarStore } from './map/dwdRadarStore.js';
 
 import {
+  getRadarFrameKind,
   setTimelineHelpers,
   interpolateStationsForMinute,
   realignRadarTimelineTimestamps,
@@ -88,11 +91,13 @@ setTimelineHelpers({
   getLocationWeatherForFrame
 });
 
-setMapStoresRenderHook((allowedOverlays) => {
+setMapStoresRenderHook((allowedOverlays, radarPath) => {
   if (!state.map || state.activeTab !== 'tab-map') return;
   const ov = state.map.activeOverlay || 'precip';
   if (Array.isArray(allowedOverlays) && !allowedOverlays.includes(ov)) return;
   const spec = getActiveInterpolatedRadarSpec();
+  // Vorausgeladene Radarbilder zeichnen die Karte nur neu, wenn sie gerade sichtbar sind
+  if (radarPath && spec && ![spec.frame, spec.frameA, spec.frameB].some((f) => f?.rvPath === radarPath)) return;
   if (spec) {
     WeatherCanvasEngine.render(spec.frame, ov, {
       rvFrameA: spec.frameA,
@@ -107,6 +112,12 @@ setMapStoresRenderHook((allowedOverlays) => {
 
 let _globalMapDocListenersBound = false;
 let _mobileFullscreenUiBound = false;
+
+// Ab dieser Größe steht die Legende dauerhaft neben der Karte. Darunter liegt sie
+// über der Karte, ist anfangs zu und schließt beim nächsten Tippen.
+function hasRoomForLegend() {
+  return window.matchMedia('(min-width: 769px) and (min-height: 600px)').matches;
+}
 
 function closeMapLegend() {
   if (state.map && state.map.legendVisible) {
@@ -223,7 +234,7 @@ export function initLeafletMap() {
   // Tap-to-Inspect (0ms Inspektion mit verschiebbarem Pin, KEIN ungewollter globaler Standortwechsel!)
   let mapClickTimer = null;
   state.map.instance.on('click', (e) => {
-    if (state.map?.legendVisible) {
+    if (state.map?.legendVisible && !hasRoomForLegend()) {
       closeMapLegend();
       return;
     }
@@ -379,6 +390,7 @@ export function initLeafletMap() {
   const legendToggleBtn = document.getElementById('map-legend-toggle-btn');
   const legendCloseBtn = document.getElementById('map-legend-close-btn');
   const legendCard = document.getElementById('map-legend-card');
+  state.map.legendVisible = hasRoomForLegend();
   if (legendToggleBtn) {
     legendToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -499,7 +511,7 @@ export function initLeafletMap() {
     }, { passive: true });
 
     document.addEventListener('click', (e) => {
-      if (!state.map?.legendVisible) return;
+      if (!state.map?.legendVisible || hasRoomForLegend()) return;
       const t = e.target;
       if (t && (t.closest('#map-legend-card') || t.closest('#map-legend-toggle-btn'))) return;
       closeMapLegend();
@@ -660,95 +672,28 @@ export function setMapBaseLayer(baseKey) {
   const mapElem = document.getElementById('interactive-map');
   if (mapElem) mapElem.classList.toggle('osm-dark-tiles', !!(conf.isDark || resolvedKey === 'osm-dark'));
 
-  const isRetina = (typeof window !== 'undefined' && window.devicePixelRatio >= 1.5);
-  // Paket 1 Optimierung: keepBuffer auf 3 / 2 reduzieren + updateWhenZooming: false (~65% weniger parallele Kacheln)
-  const options = {
-    ...conf.options,
-    crossOrigin: 'anonymous',
-    keepBuffer: 3,
-    updateWhenZooming: false,
-    updateWhenIdle: true
-  };
+  const maxZoom = conf.maxZoom || 20;
+  const onError = (err) => console.warn('[Karte] Basiskarte nicht verfügbar:', err.message);
 
-  const tileUrl = conf.url;
-  if (tileUrl.includes('{r}')) options.r = isRetina ? '@2x' : '';
-
-  const attachCachedTileFallback = (layer, tplUrl, fallbackTpl = null, rSuffix = '') => {
-    layer.on('tileerror', function (err) {
-      if (!err.tile) return;
-      const loadDirectFallback = () => {
-        if (fallbackTpl && !err.tile._fallbackTried) {
-          err.tile._fallbackTried = true;
-          const coords = err.coords;
-          err.tile.src = fallbackTpl
-            .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-            .replace('{s}', 'a').replace('{r}', '');
-        }
-      };
-      if (!err.tile._idbTried && typeof caches === 'undefined' && err.coords) {
-        err.tile._idbTried = true;
-        const coords = err.coords;
-        const candidateUrl = tplUrl
-          .replace('{z}', coords.z).replace('{x}', coords.x).replace('{y}', coords.y)
-          .replace('{s}', 'a').replace('{r}', rSuffix);
-        AlpineStorage.getMapTile(candidateUrl).then((record) => {
-          if (record && record.data) {
-            const blob = new Blob([record.data], { type: record.contentType || 'image/png' });
-            const objUrl = URL.createObjectURL(blob);
-            const cleanup = () => { try { URL.revokeObjectURL(objUrl); } catch (_) {} };
-            err.tile.addEventListener('load', cleanup, { once: true });
-            err.tile.addEventListener('error', cleanup, { once: true });
-            err.tile.src = objUrl;
-          } else {
-            loadDirectFallback();
-          }
-        }).catch(loadDirectFallback);
-        return;
-      }
-      loadDirectFallback();
-    });
-  };
-
-  const baseLayer = L.tileLayer(tileUrl, options);
-  attachCachedTileFallback(baseLayer, tileUrl, conf.fallbackUrl || null, options.r || '');
+  const baseLayer = conf.vector
+    ? createVectorLayer(conf.vector, { labels: false, pane: 'tilePane', maxZoom, onError })
+    : L.tileLayer(conf.url, { ...conf.options, maxZoom, crossOrigin: 'anonymous', keepBuffer: 3, updateWhenZooming: false, updateWhenIdle: true });
   baseLayer.addTo(state.map.instance);
   state.map.baseTileLayer = baseLayer;
 
-  if (conf.hillshadeUrl) {
-    const hsPane = state.map.instance.getPane('hillshadePane') ? 'hillshadePane' : 'tilePane';
-    const hsLayer = L.tileLayer(conf.hillshadeUrl, {
-      pane: hsPane, maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
-      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-hillshade-tile'
-    });
-    attachCachedTileFallback(hsLayer, conf.hillshadeUrl);
-    hsLayer.addTo(state.map.instance);
-    state.map.hillshadeTileLayer = hsLayer;
+  if (conf.relief) {
+    state.map.hillshadeTileLayer = createReliefLayer({ pane: 'hillshadePane', mode: conf.relief, opacity: conf.isDark ? 0.8 : 0.55, maxZoom, className: 'ms-hillshade-tile' });
+    state.map.hillshadeTileLayer.addTo(state.map.instance);
   }
 
-  if (conf.topReliefUrl) {
-    const trPane = state.map.instance.getPane('topReliefPane') ? 'topReliefPane' : 'overlayPane';
-    const topReliefLayer = L.tileLayer(conf.topReliefUrl, {
-      pane: trPane, opacity: resolvedKey === 'osm-dark' ? 0.44 : 0.36,
-      maxNativeZoom: 16, maxZoom: conf.options.maxZoom || 20,
-      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-top-relief-tile'
-    });
-    attachCachedTileFallback(topReliefLayer, conf.topReliefUrl);
-    state.map.topReliefLayer = topReliefLayer;
+  if (conf.topRelief) {
+    state.map.topReliefLayer = createReliefLayer({ pane: 'topReliefPane', mode: 'multiply', opacity: 0.44, maxZoom, className: 'ms-top-relief-tile' });
     syncTopReliefVisibility();
   }
 
-  if (conf.labelsUrl) {
-    const lblPane = state.map.instance.getPane('labelsOverlayPane') ? 'labelsOverlayPane' : 'overlayPane';
-    const labelsOptions = {
-      pane: lblPane, zIndex: 455, opacity: 0.98, subdomains: ['a', 'b', 'c', 'd'],
-      maxNativeZoom: resolvedKey === 'osm-dark' ? 19 : 18, maxZoom: conf.options.maxZoom || 20,
-      crossOrigin: 'anonymous', keepBuffer: 2, updateWhenZooming: false, className: 'ms-labels-tile'
-    };
-    if (conf.labelsUrl.includes('{r}')) labelsOptions.r = isRetina ? '@2x' : '';
-    const labelsLayer = L.tileLayer(conf.labelsUrl, labelsOptions);
-    attachCachedTileFallback(labelsLayer, conf.labelsUrl, conf.labelsFallbackUrl || null, labelsOptions.r || '');
-    labelsLayer.addTo(state.map.instance);
-    state.map.satelliteLabelsLayer = labelsLayer;
+  if (conf.labels) {
+    state.map.satelliteLabelsLayer = createVectorLayer(conf.labels, { labels: true, pane: 'labelsOverlayPane', maxZoom, className: 'ms-labels-tile' });
+    state.map.satelliteLabelsLayer.addTo(state.map.instance);
   }
 
   if (state.map.activeOverlay === 'wind') {
@@ -815,6 +760,20 @@ export async function updateWeatherOverlay() {
   }
 }
 
+/** Markiert Orte, an denen das Wettermodell ein Gewitter erwartet. Das sind keine gemessenen Blitze. */
+function addThunderstormRiskMarkers(stations, relStr) {
+  stations.filter(isModelThunderstorm).forEach(st => {
+    const m = L.marker([st.lat, st.lon], {
+      icon: L.divIcon({
+        className: 'custom-lightning-icon',
+        html: '<div class="lightning-marker" style="background:#ef4444; box-shadow:0 0 16px #ff3b30;">⚡</div>',
+        iconAnchor: [12, 12]
+      })
+    }).addTo(state.map.weatherLayerGroup);
+    m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;">⚠️ <strong style="color:#b91c1c;">${escapeHtml(st.name)} (${escapeHtml(relStr)})</strong><br>Gewitterrisiko laut Modell · CAPE: <b>${Math.round(st.cape || 0)} J/kg</b> · Regen: <b>${Number(st.precip) || 0} mm/h</b></div>`, { direction: 'top', offset: [0, -10] });
+  });
+}
+
 export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = {}) {
   if (!state.map.instance || !state.map.weatherLayerGroup) return;
 
@@ -878,17 +837,19 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
     state.map._lastStationMarkerAt = performance.now();
   };
 
-  if (overlay === 'precip' || overlay === 'rainviewer-radar') {
+  if (overlay === 'precip') {
     if (frame && (frame.type === 'past' || isLiveNow)) {
       if (state.map.futureRadarLayerGroup) state.map.futureRadarLayerGroup.clearLayers();
       cleanupRadarTiles();
       if (modeChip) {
-        if (isLiveNow) {
-          modeChip.innerText = '🔴 Messung · Live';
-          modeChip.style.background = 'rgba(239, 68, 68, 0.25)'; modeChip.style.borderColor = '#ef4444';
+        const measured = getRadarFrameKind(frame) === 'measured';
+        const chip = (text, bg, border) => { modeChip.innerText = text; modeChip.style.background = bg; modeChip.style.borderColor = border; };
+        if (isLiveNow && measured) {
+          chip('🔴 Radarmessung', 'rgba(239, 68, 68, 0.25)', '#ef4444');
+        } else if (isLiveNow) {
+          chip('🔮 Modell · Jetzt', 'rgba(168, 85, 247, 0.25)', '#c084fc');
         } else {
-          modeChip.innerText = dispMin !== undefined && dispMin < 0 ? `⏪ Messung -${Math.abs(dispMin)}m` : '⏪ Historie';
-          modeChip.style.background = 'rgba(56, 189, 248, 0.2)'; modeChip.style.borderColor = '#38bdf8';
+          chip(`⏪ ${measured ? 'Radarmessung' : 'Modell'} ${dispMin !== undefined ? `-${Math.abs(dispMin)}m` : ''}`.trim(), 'rgba(56, 189, 248, 0.2)', '#38bdf8');
         }
       }
       if (timeDisplay) timeDisplay.innerText = fullDateTimeText;
@@ -898,16 +859,16 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
       renderFutureRadarCells(frame);
       WeatherCanvasEngine.render(frame, 'precip', canvasOpts);
       if (modeChip) {
-        if (dispMin !== undefined && dispMin <= 90 && dispMin > 0) {
-          modeChip.innerText = `⚡ Nowcast (+${dispMin}m)`;
+        if (getRadarFrameKind(frame) === 'nowcast') {
+          modeChip.innerText = `📡 DWD-Nowcast (+${dispMin}m)`;
           modeChip.style.background = 'rgba(245, 158, 11, 0.25)'; modeChip.style.borderColor = '#f59e0b';
         } else if (dispMin !== undefined && dispMin <= 180) {
           const hStr = dispMin % 60 === 0 ? `+${dispMin / 60}h` : `+${Math.floor(dispMin / 60)}h ${dispMin % 60}m`;
-          modeChip.innerText = `🔮 Detail (${hStr})`;
+          modeChip.innerText = `🔮 Modell (${hStr})`;
           modeChip.style.background = 'rgba(168, 85, 247, 0.25)'; modeChip.style.borderColor = '#c084fc';
         } else {
           const h = dispMin !== undefined ? Math.round(dispMin / 60) : (frame.hoursFromNow || 0);
-          modeChip.innerText = `🔮 Prognose (+${h}h)`;
+          modeChip.innerText = `🔮 Modell (+${h}h)`;
           modeChip.style.background = 'rgba(168, 85, 247, 0.25)'; modeChip.style.borderColor = '#c084fc';
         }
       }
@@ -916,21 +877,7 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
 
     if (!shouldThrottleDomMarkers('precip')) {
       state.map.weatherLayerGroup.clearLayers();
-      if (state.map.showLightningOverlay) {
-        const storm = MicroEngine.computeLightningActivity(state.currentLocation.lat, state.currentLocation.lon, state.weatherData);
-        if (storm && Array.isArray(storm.strikes)) {
-          storm.strikes.slice(0, 10).forEach(s => {
-            const color = s.ageMinutes < 10 ? '#ff3b30' : '#ffd166';
-            L.marker([s.lat, s.lon], {
-              icon: L.divIcon({
-                className: 'custom-lightning-icon',
-                html: `<div class="lightning-marker" style="background:${color}; box-shadow:0 0 12px ${color};">⚡</div>`,
-                iconAnchor: [12, 12]
-              })
-            }).addTo(state.map.weatherLayerGroup);
-          });
-        }
-      }
+      if (state.map.showLightningOverlay) addThunderstormRiskMarkers(stations, relStr);
       markDomMarkersFresh('precip');
     }
   } else if (overlay === 'wind') {
@@ -983,46 +930,12 @@ export function renderActiveWeatherOverlayForFrame(frame, overlay, renderOpts = 
   } else if (overlay === 'lightning') {
     cleanupRadarTiles();
     WeatherCanvasEngine.render(frame, 'lightning', canvasOpts);
-    if (modeChip) { modeChip.innerText = isLiveNow ? '⚡ Live-Blitze' : '⚡ Konvektion'; modeChip.style.background = 'rgba(239, 68, 68, 0.25)'; modeChip.style.borderColor = '#ef4444'; }
+    if (modeChip) { modeChip.innerText = '⚡ Gewitterrisiko (Modell)'; modeChip.style.background = 'rgba(239, 68, 68, 0.25)'; modeChip.style.borderColor = '#ef4444'; }
     if (timeDisplay) timeDisplay.innerText = fullDateTimeText;
 
     if (!shouldThrottleDomMarkers('lightning')) {
       state.map.weatherLayerGroup.clearLayers();
-      if (!frame || isLiveNow || frame.type === 'past') {
-        const storm = MicroEngine.computeLightningActivity(state.currentLocation.lat, state.currentLocation.lon, state.weatherData);
-        L.circle([state.currentLocation.lat, state.currentLocation.lon], {
-          radius: 14000, color: '#ff453a', fillColor: '#ff453a', fillOpacity: 0.08, weight: 1.5, dashArray: '4, 4'
-        }).addTo(state.map.weatherLayerGroup);
-        storm.strikes.forEach(s => {
-          let color = '#64d2ff';
-          if (s.ageMinutes < 5) color = '#ff3b30';
-          else if (s.ageMinutes < 15) color = '#ff9500';
-          else if (s.ageMinutes < 30) color = '#ffd166';
-          const m = L.marker([s.lat, s.lon], {
-            icon: L.divIcon({
-              className: 'custom-lightning-icon',
-              html: `<div class="lightning-marker" style="background:${color}; box-shadow:0 0 14px ${color};">⚡</div>`,
-              iconAnchor: [12, 12]
-            })
-          }).addTo(state.map.weatherLayerGroup);
-          m.bindPopup(`<div style="font-family:sans-serif; color:#0f172a; padding:4px;"><strong style="color:${color}; font-size:13px;">⚡ Blitzentladung</strong><br><b>Typ:</b> ${escapeHtml(s.type)}<br><b>Stromstärke:</b> ${escapeHtml(s.intensityKa)} kA<br><b>Alter:</b> vor ${escapeHtml(s.ageMinutes)} Min.<br><b>Distanz:</b> ${escapeHtml(s.distKm)} km</div>`);
-        });
-      } else {
-        stations.forEach(st => {
-          const cape = st.cape || 0;
-          const isThunderstorm = (st.weatherCode >= 95 && st.weatherCode <= 99) || (cape >= 500 && st.precip >= 0.8) || (st.precip >= 3.0 && st.temperature >= 15);
-          if (isThunderstorm) {
-            const m = L.marker([st.lat, st.lon], {
-              icon: L.divIcon({
-                className: 'custom-lightning-icon',
-                html: `<div class="lightning-marker" style="background:#ef4444; box-shadow:0 0 16px #ff3b30;">⚡</div>`,
-                iconAnchor: [12, 12]
-              })
-            }).addTo(state.map.weatherLayerGroup);
-            m.bindTooltip(`<div style="color:#0f172a; padding:2px; line-height:1.45;">⚠️ <strong style="color:#b91c1c;">${escapeHtml(st.name)} (${escapeHtml(relStr)})</strong><br>Gewitterrisiko · CAPE: <b>${cape} J/kg</b> · Regen: <b>${st.precip} mm/h</b></div>`, { direction: 'top', offset: [0, -10] });
-          }
-        });
-      }
+      addThunderstormRiskMarkers(stations, relStr);
       markDomMarkersFresh('lightning');
     }
   } else if (overlay === 'clouds') {
@@ -1211,14 +1124,13 @@ export {
   toggleRadarPlay,
   stepRadar,
   WeatherCanvasEngine,
-  RainViewerRadarStore,
   ViewportDemStore,
   ViewportForecastGridStore
 };
 
 if (typeof window !== 'undefined') {
   window.WeatherCanvasEngine = WeatherCanvasEngine;
-  window.RainViewerRadarStore = RainViewerRadarStore;
+  window.DwdRadarStore = DwdRadarStore;
   window.ViewportDemStore = ViewportDemStore;
   window.ViewportForecastGridStore = ViewportForecastGridStore;
   window.showUnifiedRadarFrame = showUnifiedRadarFrame;

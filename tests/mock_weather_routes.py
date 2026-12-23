@@ -270,6 +270,28 @@ def install_weather_mocks(target):
                 }),
             )
             return
+        if "api.brightsky.dev/alerts" in url:
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"alerts": [], "location": {"name": "Testgemeinde", "state": "Bayern"}}))
+            return
+        if "regions.avalanches.org/micro-regions/" in url:
+            # Ein Rechteck je Region reicht: geprüft wird die Zuordnung Ort -> Region -> Bericht.
+            boxes = {
+                "AT-07": ("AT-07-14", 10.9, 47.0, 11.3, 47.3),
+                "DE-BY": ("DE-BY-10", 9.8, 47.25, 10.7, 47.8),
+            }
+            key = url.split("/micro-regions/")[1].split("_micro-regions")[0]
+            features = []
+            if key in boxes:
+                rid, w, s, e, n = boxes[key]
+                features.append({
+                    "type": "Feature",
+                    "properties": {"id": rid},
+                    "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]},
+                })
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"type": "FeatureCollection", "features": features}))
+            return
         if "aws.slf.ch/api/bulletin/caaml" in url:
             route.fulfill(
                 status=200,
@@ -289,7 +311,7 @@ def install_weather_mocks(target):
                 }),
             )
             return
-        if "static.avalanche.report/bulletins" in url or "static.lawinen-warnung.eu" in url or "avalanche.report/bulletins" in url:
+        if "static.avalanche.report/bulletins" in url or ".lawinen-warnung.eu/bulletins" in url or "bollettini.aineva.it/albina_files" in url:
             route.fulfill(
                 status=200,
                 content_type="application/json",

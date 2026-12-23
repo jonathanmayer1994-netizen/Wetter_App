@@ -203,7 +203,9 @@ export function updateMapSolarTransition(targetTimeMs) {
     mapEl.style.setProperty('--solar-dark-contrast', darkC.toFixed(3));
 
     // Standard / Topo / Satellite: At noon 1.0 (natural), at night dim to 0.60 with 1.15 contrast
-    const stdB = 1.0 - (0.40 * (1.0 - solar.lightFactor) * zoomAmbientWeight);
+    // Das Satellitenbild ist von Natur aus dunkel und wird deshalb aufgehellt
+    const baseB = state.map.activeBase === 'satellite' ? 1.7 : 1.0;
+    const stdB = baseB * (1.0 - (0.40 * (1.0 - solar.lightFactor) * zoomAmbientWeight));
     const stdC = 1.0 + (0.15 * (1.0 - solar.lightFactor) * zoomAmbientWeight);
     mapEl.style.setProperty('--solar-tile-brightness', stdB.toFixed(3));
     mapEl.style.setProperty('--solar-tile-contrast', stdC.toFixed(3));

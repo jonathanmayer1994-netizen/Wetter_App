@@ -15,7 +15,7 @@ import { getLocalDateKey } from './httpClient.js';
 
 // Domain Feature Modules (Task 1a)
 import { setupLocationTypeToggle, updateLocationHeaderUI, updateHeaderOfflineIndicator, updateAlpineSkyIllumination, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
-import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupWebcamModal, renderAdaptiveTab2 } from './features/mountain.js';
+import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupDialogEscapeHandler, renderAdaptiveTab2 } from './features/mountain.js';
 import { initLeafletMap, stopRadarAnimation, stopWindCanvas, resumeWindCanvasIfActive, updateMapLocation, updatePointWeatherCard, updateWeatherOverlay, enterMobileMapFullscreen, exitMobileMapFullscreen, ensureFreshMapRadar } from './features/map.js';
 import { setupGPXInspector, setupSportsTab, initSportsTour } from './features/sports.js';
 import { setupSearch, setupSpotlightAndQuickGps, updateNavigationWarningBadges, selectExactLocation, initSearchHandlers, triggerExactGps } from './features/search.js';
@@ -593,8 +593,6 @@ export async function loadLocation(loc, options = {}) {
         stationData: microResult.stationData,
         multiModel: state.multiModel,
         modelHistory: microResult.modelHistory,
-        radarData: microResult.radarData,
-        webcams: MicroEngine.getMountainWebcams(validLoc.name, validLoc.lat, validLoc.lon, { strictAlpineOnly: true }),
         biasCorrection: microResult.biasCorrection
       });
       state.actualVerification = verificationResult;
@@ -1236,7 +1234,7 @@ function startApp() {
   setupHourlyGranularityToggle();
   setupMeteogramControls();
   setupGPXInspector();
-  setupWebcamModal();
+  setupDialogEscapeHandler();
   const deferSecondaryInit = () => {
     try { setupSportsTab(); } catch (e) { console.warn('Sports Tab Setup skipped:', e); }
     try { initLeafletMap(); } catch (e) { console.warn('Leaflet Map Init skipped (offline):', e); }
@@ -1343,7 +1341,6 @@ function startApp() {
           chip.textContent = txt;
           metrics.appendChild(chip);
         };
-        addChip(`🗺️ ${sum.tileCount} Kartenkacheln`);
         if (sum.hasTour) addChip('🚴 GPX-Tour gesichert');
         addChip(`💾 ${formatBytes(sum.storageUsedBytes)} belegt`);
         offlinePackDetails.appendChild(metrics);
@@ -1381,7 +1378,6 @@ function startApp() {
       const origText = offlinePackBtn.innerText;
       try {
         const res = await downloadOfflineTourPack({
-          includeTiles: true,
           onProgress: (p) => {
             if (offlinePackStatus && p?.label) offlinePackStatus.innerText = p.label;
           }
@@ -1389,7 +1385,7 @@ function startApp() {
         offlinePackBtn.innerText = '✓ Gesichert!';
         await refreshOfflinePackSummary();
         if (offlinePackStatus) {
-          offlinePackStatus.innerText = `✓ ${res.locationsCached} Orte & ${res.tilesCached} Kartenkacheln offline bereit`;
+          offlinePackStatus.innerText = `✓ ${res.locationsCached} ${res.locationsCached === 1 ? 'Ort' : 'Orte'} offline bereit`;
         }
         setTimeout(() => { offlinePackBtn.innerText = origText; }, 2200);
       } catch (err) {

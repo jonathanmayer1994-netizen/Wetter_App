@@ -18,32 +18,6 @@ let onLoadLocationCallback = null;
 let onRenderOverviewCallback = null;
 let onRenderAdaptiveTab2Callback = null;
 
-export async function resolvePostcodeForLocation(lat, lon) {
-  const numLat = Number(lat);
-  const numLon = Number(lon);
-  if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) return '';
-  try {
-    const data = await resilientFetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${numLat.toFixed(3)}&longitude=${numLon.toFixed(3)}&localityLanguage=de`,
-      {
-        cacheKey: `plz_v2_${numLat.toFixed(3)}_${numLon.toFixed(3)}`,
-        ttlMs: 30 * 24 * 60 * 60 * 1000,
-        persist: true
-      }
-    );
-    if (!data || !data.postcode) return '';
-    if (String(data.lookupSource || '').toLowerCase().includes('ip')) return '';
-    if (Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) {
-      if (Math.abs(data.latitude - numLat) > 0.5 || Math.abs(data.longitude - numLon) > 0.5) {
-        return '';
-      }
-    }
-    return String(data.postcode).trim();
-  } catch (_) {
-    return '';
-  }
-}
-
 function isSameLocation(a, b) {
   if (!a || !b) return false;
   const aLat = Number(a.lat ?? a.latitude);
@@ -814,18 +788,6 @@ export function setupSearch(options = {}) {
               </div>
             `;
 
-            if (!isMtn && !initialPostcode) {
-              const slot = row.querySelector('[data-postcode-slot]');
-              resolvePostcodeForLocation(item.latitude, item.longitude).then((plz) => {
-                if (!plz || !row.isConnected) return;
-                locPayload.postcode = plz;
-                if (slot) {
-                  slot.textContent = plz;
-                  slot.style.display = '';
-                }
-              });
-            }
-
             const starBtn = row.querySelector('.search-item-star-btn');
             if (starBtn) {
               starBtn.addEventListener('click', (ev) => {
@@ -1204,18 +1166,6 @@ export function setupSpotlightAndQuickGps() {
               </div>
             `;
 
-            if (!isMtn && !initialPostcode) {
-              const slot = row.querySelector('[data-postcode-slot]');
-              resolvePostcodeForLocation(item.latitude, item.longitude).then((plz) => {
-                if (!plz || !row.isConnected) return;
-                locPayload.postcode = plz;
-                if (slot) {
-                  slot.textContent = plz;
-                  slot.style.display = '';
-                }
-              });
-            }
-
             const starBtn = row.querySelector('.spotlight-fav-star-btn');
             if (starBtn) {
               starBtn.addEventListener('click', (ev) => {
@@ -1294,7 +1244,7 @@ export function updateNavigationWarningBadges() {
           })
         : null));
 
-  const hasMountainWarning = Boolean(loc?.isMountain && av && av.dangerLevel >= 3);
+  const hasMountainWarning = Boolean(loc?.isMountain && av && av.isOfficialBulletin && av.dangerLevel >= 3);
   [mtnDotMobile, mtnDotDesktop].forEach(dot => {
     if (dot) {
       dot.style.display = hasMountainWarning ? 'block' : 'none';

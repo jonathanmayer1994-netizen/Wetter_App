@@ -222,8 +222,8 @@ html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #t
   background: #0f172a;
 }
 
-html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .map-view-card,
-html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .fullscreen-map-wrapper {
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #tab-map .map-view-card,
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #tab-map .fullscreen-map-wrapper {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -239,6 +239,22 @@ html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .f
 
 html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .map-view-card > .card-header {
   display: none;
+}
+
+/* Nur rund 400 px Höhe: Zoom per Geste, Schnelltasten im 2×2-Block, Legende links daneben */
+html[data-device-profile="phone-landscape"] #tab-map .ms-zoom-pill {
+  display: none;
+}
+
+html[data-device-profile="phone-landscape"] #tab-map .ms-right-fab-stack {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 8px;
+  right: max(14px, env(safe-area-inset-right, 0px));
+}
+
+html[data-device-profile="phone-landscape"] #tab-map .map-legend-card {
+  right: calc(max(14px, env(safe-area-inset-right, 0px)) + 108px);
 }
 
 html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #interactive-map {

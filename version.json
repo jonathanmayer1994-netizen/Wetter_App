@@ -1,5 +1,5 @@
 {
-  "version": "2.68.3",
-  "build": "20261213-1550",
-  "notes": "Full-App Audit & Sanierung (P0-P5): Security, Physics, Offline-Resilienz, Performance & Repo Hygiene."
+  "version": "2.69.0",
+  "build": "20261223-1945",
+  "notes": "Neues App-Icon, amtliche Wetterwarnungen, Tour-Ampel, amtliche Lawinenberichte, neue Karten und Quellenangaben."
 }

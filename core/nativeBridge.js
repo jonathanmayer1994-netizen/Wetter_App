@@ -147,6 +147,18 @@ export async function cancelNativeLocalNotifications() {
   return await window.BestWeatherNative.cancelLocalNotifications();
 }
 
+/** MeteoAlarm feeds send no CORS header, so only the iOS app can load them. */
+export function hasNativeWarningFeed() {
+  return isNativeIosApp() && typeof window.BestWeatherNative.fetchWarningFeed === 'function';
+}
+
+export async function fetchNativeWarningFeed(country) {
+  if (!hasNativeWarningFeed()) throw new Error('Native Warnungen nicht verfügbar');
+  const res = await window.BestWeatherNative.fetchWarningFeed(country);
+  if (!res || typeof res.body !== 'string') throw new Error(res?.error?.message || 'Warnungen konnten nicht geladen werden');
+  return res.body;
+}
+
 export function consumePendingNotificationTab() {
   if (!isNativeIosApp() || typeof window.BestWeatherNative.consumePendingNotificationTab !== 'function') {
     return null;

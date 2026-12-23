@@ -153,12 +153,9 @@ def run_suite():
             survived_count = page.evaluate("() => window.state.favorites.length")
             assert_test("5 favorites with classic mountain presets are NOT wiped by isOldSeed", survived_count == 5)
 
-            # 6. GitLab Sync Payload enforces P0 Privacy (no favorites leak)
-            print("\n--- SUITE: Privacy-First GitLab Sync Payload ---")
-            payload = page.evaluate("() => window.buildDeviceSyncPayload ? window.buildDeviceSyncPayload() : null")
-            assert_test("buildDeviceSyncPayload returns payload", payload is not None)
-            assert_test("Payload omits favorites array for privacy (P0)", "favorites" not in payload)
-            assert_test("Payload declares schemaVersion === 2", payload.get("schemaVersion") == 2)
+            # 6. Der frühere GitLab-Sync ist entfernt: Favoriten dürfen das Gerät nicht verlassen
+            print("\n--- SUITE: No Favorites Upload ---")
+            assert_test("Legacy GitLab sync payload builder is gone", page.evaluate("() => typeof window.buildDeviceSyncPayload === 'undefined'"))
 
             browser.close()
 

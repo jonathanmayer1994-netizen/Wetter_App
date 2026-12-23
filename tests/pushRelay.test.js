@@ -293,7 +293,7 @@ test('runScheduled evaluates alerts, commits cooldowns on send, and deletes afte
     }
   });
   assert.equal(res1.sentCount, 1);
-  assert.match(sent[0].title, /Sturm- & Böenwarnung/);
+  assert.match(sent[0].title, /Sturmböen laut Vorhersage/);
 
   // Re-run 10 min later: cooldown must prevent duplicate wind alert!
   const res2 = await runScheduled(env, nowSec + 600, {

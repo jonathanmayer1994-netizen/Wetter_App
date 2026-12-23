@@ -122,6 +122,22 @@ export function getSolarPosition(dateOrTimestampMs, lat, lon) {
 }
 
 /**
+ * UV index for a clear sky from the sun's elevation (Madronich 2007, 330 DU ozone as in the mid-latitudes), +8 % per
+ * 1000 m, reduced by cloud cover. Only used when a provider delivers no UV value of its own.
+ */
+export function estimateUvIndex(dateOrTimestampMs, lat, lon, elevationM = 0, cloudPct = 0) {
+  const { altitude } = getSolarPosition(dateOrTimestampMs, lat, lon);
+  if (!(altitude > 0)) return 0;
+  const clear = 11.1 * Math.pow(Math.sin(altitude * Math.PI / 180), 2.42) * (1 + 0.08 * Math.max(0, elevationM) / 1000);
+  return Math.round(clear * uvCloudFactor(cloudPct) * 10) / 10;
+}
+
+/** Cloud reduction of UV (Kasten & Czeplak form). */
+export function uvCloudFactor(cloudPct) {
+  return 1 - 0.75 * Math.pow(Math.max(0, Math.min(100, cloudPct)) / 100, 3.4);
+}
+
+/**
  * Generates the geographic coordinates of the Solar Terminator polygon
  * enclosing the nocturnal hemisphere of the Earth.
  *

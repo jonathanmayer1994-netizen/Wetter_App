@@ -95,7 +95,7 @@ html[data-design="cockpit"] .gc-gauges-card {
 }
 
 .gc-gauge-lbl {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;

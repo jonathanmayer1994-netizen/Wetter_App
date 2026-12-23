@@ -14,6 +14,7 @@ def run_overview_expert_suite():
         def log_message(self, *args):
             pass
 
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # sonst brechen parallele Modul-Ladevorgänge ab
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler)
     port = httpd.server_address[1]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -178,7 +179,7 @@ def run_overview_expert_suite():
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({
                     "hourly": {"time": hourly_times[:24], "uv_index": [0.5]*24, "uv_index_clear_sky": [1.0]*24, "pm10": [8]*24, "pm2_5": [5]*24, "ozone": [70]*24}
                 }))
-            elif "api.rainviewer.com" in url or "brightsky.dev" in url or "dataset.api.hub.geosphere.at" in url or "lawis.at" in url or "avalanche.report" in url:
+            elif "brightsky.dev" in url or "dataset.api.hub.geosphere.at" in url or "lawis.at" in url or "avalanche.report" in url:
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({}))
             else:
                 route.continue_()
@@ -301,7 +302,7 @@ def run_overview_expert_suite():
         report("Weighted consensus Day 8 is not frozen at Day 1 temperature",
                res["day8Temp"] is not None and res["day1Temp"] is not None and res["day8Temp"] != res["day1Temp"],
                f"day1={res['day1Temp']}, day8={res['day8Temp']}")
-        report("Bento UV 0 updates #uv-index-desc to 'Keine UV (Nacht)'", res["uvDesc"] == "Keine UV (Nacht)", res["uvDesc"])
+        report("Bento UV 0 updates #uv-index-desc to 'Keine UV-Belastung'", res["uvDesc"] == "Keine UV-Belastung", res["uvDesc"])
         report("Bento wind shows compass + degrees 'SW (225°)'", res["windDirTxt"] == "SW (225°)", res["windDirTxt"])
         report("Bento dewpoint & condensation spread dynamic", "°C" in res["dewSub"] and "Spread" in res["condHint"], f"{res['dewSub']} / {res['condHint']}")
         report("Bento pressure trend computes 'Stark fallend (-3.6 hPa/3h)'", "Stark fallend" in res["pressTrend"] and "-3.6" in res["pressTrend"], res["pressTrend"])

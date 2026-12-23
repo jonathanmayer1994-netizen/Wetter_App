@@ -84,7 +84,7 @@ def run_scrubber_tests():
         
         time_label = page.locator("#rfh-time-label").inner_text()
         rel_badge = page.locator("#rfh-rel-badge").inner_text()
-        weather_icon = page.locator("#rfh-weather-icon").inner_text()
+        weather_icon = page.locator("#rfh-weather-icon").inner_html()  # SVG-Icon, kein Text
         weather_temp = page.locator("#rfh-weather-temp").inner_text()
         weather_precip = page.locator("#rfh-weather-precip").inner_text()
         weather_wind = page.locator("#rfh-weather-wind").inner_text()

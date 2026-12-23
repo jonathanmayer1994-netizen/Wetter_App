@@ -12,11 +12,21 @@ import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { MicroEngine } from '../../microEngine.js';
 import { updateMapSolarTransition } from '../mapSolar.js';
 import { resilientFetch } from '../../httpClient.js';
+import { DwdRadarStore } from './dwdRadarStore.js';
 import {
-  RainViewerRadarStore,
+  buildRadarUrl,
+  closestRadarFrame,
+  isInRadarCoverage,
+  parseRadarResponse,
+  RADAR_NOWCAST_MIN
+} from '../../core/dwdRadar.js';
+import {
   ViewportDemStore,
   ViewportForecastGridStore
 } from './mapStores.js';
+
+/** Älter darf eine Radarmessung für "Jetzt" nicht sein (Veröffentlichung dauert einige Minuten). */
+const LIVE_RADAR_MAX_AGE_MS = 20 * 60 * 1000;
 
 let _helpers = {
   getSynthesizedBaselineStations: () => [],
@@ -264,7 +274,7 @@ export async function loadUnifiedRadarEngine(force = false) {
             minuteOffset: m,
             hoursFromNow: m / 60,
             timestampMs: initNow + m * 60000,
-            label: m === 0 ? '🔴 Live-Scan (Jetzt)' : (m < 0 ? `Vor ${Math.abs(m)} Min.` : `+${m}m`),
+            label: m === 0 ? 'Jetzt' : (m < 0 ? `Vor ${Math.abs(m)} Min.` : `+${m}m`),
             isLive: m === 0,
             stations: baselineSt
           });
@@ -285,12 +295,13 @@ export async function loadUnifiedRadarEngine(force = false) {
         realignRadarTimelineTimestamps(Date.now());
       }
 
-      const rvPromise = resilientFetch('https://api.rainviewer.com/public/weather-maps.json', {
-        ttlMs: 5 * 60 * 1000,
-        persist: true,
+      const radarPromise = resilientFetch(buildRadarUrl(), {
+        ttlMs: 4 * 60 * 1000,
+        timeoutMs: 15000,
+        persist: false,
         forceRefresh: !!force
       }).catch(e => {
-        console.warn('RainViewer API nicht erreichbar:', e);
+        console.warn('DWD-Radar nicht erreichbar:', e);
         return null;
       });
 
@@ -298,35 +309,24 @@ export async function loadUnifiedRadarEngine(force = false) {
         ? MicroEngine.fetch48hRadarForecast(REGIONAL_STATIONS, state.weatherData, !!force)
         : MicroEngine.fetch24hRadarForecast(REGIONAL_STATIONS, state.weatherData);
 
-      const [rvData, forecastFrames] = await Promise.all([rvPromise, forecastPromise]);
+      const [radarJson, forecastFrames] = await Promise.all([radarPromise, forecastPromise]);
       if (state.map._radarLoadGeneration !== loadGen) return;
 
       const unifiedFrames = [];
       const nowMs = Date.now();
-      const pastList = (rvData && rvData.radar && rvData.radar.past) || [];
-      const nowcastList = (rvData && rvData.radar && rvData.radar.nowcast) || [];
-      if (rvData && rvData.host) state.map.radarHost = rvData.host;
+      const radarFrames = parseRadarResponse(radarJson);
+      DwdRadarStore.setFrames(radarFrames);
+      const measuredFrames = radarFrames.filter(f => !f.isNowcast);
+      const nowcastFrames = radarFrames.filter(f => f.isNowcast);
 
       const baseLiveStations = (forecastFrames && forecastFrames[0] && forecastFrames[0].stations && forecastFrames[0].stations.length > 0)
         ? forecastFrames[0].stations
         : _helpers.getSynthesizedBaselineStations();
 
-      const findClosestRvTile = (targetMs, list) => {
-        if (!list || !list.length) return null;
-        let closest = null;
-        let minDiff = Infinity;
-        for (let i = 0; i < list.length; i++) {
-          const diff = Math.abs(list[i].time * 1000 - targetMs);
-          if (diff < minDiff) { minDiff = diff; closest = list[i]; }
-        }
-        return minDiff <= 20 * 60 * 1000 ? closest : null;
-      };
-
       // 1. Vergangenheit (-60..-15m in 15m Schritten)
       [-60, -45, -30, -15].forEach(m => {
         const fTimeMs = nowMs + m * 60000;
-        const rvTile = findClosestRvTile(fTimeMs, pastList);
-        const tilePath = rvTile ? rvTile.path : (pastList.length ? pastList[0].path : '');
+        const tilePath = closestRadarFrame(measuredFrames, fTimeMs)?.path || '';
         unifiedFrames.push({
           type: 'past',
           time: Math.floor(fTimeMs / 1000),
@@ -342,28 +342,27 @@ export async function loadUnifiedRadarEngine(force = false) {
       });
 
       // 2. Live-Scan (0m)
-      const liveTile = nowcastList.length > 0 ? nowcastList[0] : (pastList.length > 0 ? pastList[pastList.length - 1] : null);
-      const livePath = liveTile ? liveTile.path : '';
-      state.map.liveRadarPath = livePath;
+      const liveFrame = closestRadarFrame(measuredFrames, nowMs, LIVE_RADAR_MAX_AGE_MS);
+      const livePath = liveFrame ? liveFrame.path : '';
       const liveIdx = unifiedFrames.length;
       unifiedFrames.push({
         type: 'past',
-        time: liveTile ? liveTile.time : Math.floor(nowMs / 1000),
+        time: Math.floor((liveFrame ? liveFrame.timeMs : nowMs) / 1000),
         minuteOffset: 0,
         hoursFromNow: 0,
         path: livePath,
         rvPath: livePath,
         timestampMs: nowMs,
-        label: '🔴 Live-Scan (Jetzt)',
+        label: 'Jetzt',
         isLive: true,
+        measuredAtMs: liveFrame ? liveFrame.timeMs : null,
         stations: baseLiveStations
       });
 
       // 3. Nowcast (+5m..+90m in 5m Schritten)
       for (let m = 5; m <= 90; m += 5) {
         const fTimeMs = nowMs + m * 60000;
-        const rvTile = findClosestRvTile(fTimeMs, nowcastList);
-        const tilePath = rvTile ? rvTile.path : livePath;
+        const tilePath = closestRadarFrame(nowcastFrames, fTimeMs)?.path || '';
         const timeStr = new Date(fTimeMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         const stationsInterp = interpolateStationsForMinute(forecastFrames, m, baseLiveStations);
         const maxPrecip = stationsInterp.length ? Math.max(0, ...stationsInterp.map(s => s.precip || 0)) : 0;
@@ -374,7 +373,7 @@ export async function loadUnifiedRadarEngine(force = false) {
           hoursFromNow: m / 60,
           timestampMs: fTimeMs,
           timeStr,
-          label: `+${m}m Nowcast (5m)`,
+          label: `+${m}m`,
           is5MinNowcast: true,
           hasPrecipitation: maxPrecip > 0.05,
           maxPrecipMm: maxPrecip,
@@ -392,6 +391,7 @@ export async function loadUnifiedRadarEngine(force = false) {
         const stationsInterp = interpolateStationsForMinute(forecastFrames, m, baseLiveStations);
         const maxPrecip = stationsInterp.length ? Math.max(0, ...stationsInterp.map(s => s.precip || 0)) : 0;
         const hStr = m % 60 === 0 ? `+${m / 60}h` : `+${Math.floor(m / 60)}h ${m % 60}m`;
+        const tilePath = m <= RADAR_NOWCAST_MIN ? (closestRadarFrame(nowcastFrames, fTimeMs)?.path || '') : '';
 
         unifiedFrames.push({
           type: 'future',
@@ -403,8 +403,8 @@ export async function loadUnifiedRadarEngine(force = false) {
           is15MinForecast: true,
           hasPrecipitation: maxPrecip > 0.05,
           maxPrecipMm: maxPrecip,
-          path: '',
-          rvPath: '',
+          path: tilePath,
+          rvPath: tilePath,
           cells: [],
           stations: stationsInterp
         });
@@ -465,7 +465,7 @@ export async function loadUnifiedRadarEngine(force = false) {
       showUnifiedRadarFrame(targetIdx);
 
       // Ein einziger koordinierter 3-Ring-Preload (kein doppelter Tile-Burst!)
-      startPredictive3RingPreload(unifiedFrames, state.map.radarHost);
+      startPredictive3RingPreload(unifiedFrames);
       if (state.map.instance) {
         ViewportDemStore.scheduleFetchForMap(state.map.instance);
         ViewportForecastGridStore.scheduleFetchForMap(state.map.instance);
@@ -481,23 +481,11 @@ export async function loadUnifiedRadarEngine(force = false) {
   return _radarLoadInFlight;
 }
 
-export function preloadRadarFrames(frames, host) {
-  if (!frames || !host || !state.map.instance) return;
-  const mapZoom = state.map.instance.getZoom() || 8;
-  const rvZoom = Math.min(7, Math.max(4, Math.floor(mapZoom)));
-  const b = state.map.instance.getBounds();
-  const seen = new Set();
-
-  frames.forEach(f => {
-    const p = f.rvPath || f.path;
-    if ((f.type === 'past' || f.is5MinNowcast) && p && !seen.has(p)) {
-      seen.add(p);
-      RainViewerRadarStore.requestVisibleTiles(p, host, rvZoom, b.getSouth(), b.getNorth(), b.getWest(), b.getEast());
-    }
-  });
+export function preloadRadarFrames(frames) {
+  (frames || []).forEach(f => { if (f.rvPath) DwdRadarStore.request(f.rvPath); });
 }
 
-export function startPredictive3RingPreload(frames, host) {
+export function startPredictive3RingPreload(frames) {
   if (!frames || frames.length === 0) return;
   const liveIdx = state.map && state.map.liveRadarIndex !== undefined ? state.map.liveRadarIndex : 4;
 
@@ -508,9 +496,8 @@ export function startPredictive3RingPreload(frames, host) {
     for (let i = r1Start; i <= r1End; i++) {
       if (frames[i]) getFrameWeatherSummary(frames[i]);
     }
-    if (host && state.map && state.map.instance) {
-      preloadRadarFrames(frames.slice(0, liveIdx + 12), host);
-    }
+    // Live-Bild zuerst, dann der Nowcast, dann die Vergangenheit
+    preloadRadarFrames([...frames.slice(liveIdx), ...frames.slice(0, liveIdx)]);
   }, 10);
 
   const runIdle = (typeof window !== 'undefined' && window.requestIdleCallback)
@@ -659,6 +646,17 @@ export function getActiveInterpolatedRadarSpec() {
   return getInterpolatedRadarSpec(floatIdx);
 }
 
+/**
+ * Woher die Niederschlagsdaten in der Kartenmitte stammen: Radarmessung, DWD-Nowcast oder Wettermodell.
+ * Außerhalb der DWD-Radarabdeckung zeigt die Karte immer das Modell.
+ */
+export function getRadarFrameKind(frame) {
+  const c = state.map?.instance?.getCenter?.() || state.currentLocation;
+  const lng = c?.lng ?? c?.lon;
+  if (!frame?.rvPath || !isInRadarCoverage(c?.lat, lng)) return 'model';
+  return (frame.isLive || frame.type === 'past') ? 'measured' : 'nowcast';
+}
+
 export function updateMapTimelineUI(frame, idx, total, renderOpts = {}) {
   const frames = state.map && state.map.unifiedRadarFrames ? state.map.unifiedRadarFrames : [];
   const count = total || frames.length || 1;
@@ -681,10 +679,11 @@ export function updateMapTimelineUI(frame, idx, total, renderOpts = {}) {
   const watermark = document.getElementById('ms-radar-watermark');
   if (watermark) watermark.innerText = `${dd}.${mm}.${yy} | ${hh}:${min}`;
 
-  const isMeasured = !!(frame && (frame.isLive || frame.type === 'past' || (frame.minuteOffset !== undefined && frame.minuteOffset <= 0.4)));
+  const kind = getRadarFrameKind(frame);
+  const isMeasured = kind === 'measured';
   const cKind = document.getElementById('mscb-kind');
   if (cKind) {
-    cKind.innerText = isMeasured ? 'Messung' : 'Prognose';
+    cKind.innerText = { measured: 'Messung', nowcast: 'DWD-Nowcast', model: 'Modell' }[kind];
     cKind.classList.toggle('is-live', isMeasured);
   }
 

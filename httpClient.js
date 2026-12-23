@@ -764,7 +764,7 @@ export async function resilientFetch(url, options = {}) {
         }, timeoutMs);
       });
 
-      const isWeatherApi = /open-meteo\.com|brightsky\.dev|geosphere\.at|rainviewer\.com|api\.met\.no/i.test(String(url));
+      const isWeatherApi = /open-meteo\.com|brightsky\.dev|geosphere\.at|api\.met\.no/i.test(String(url));
       const networkPromise = fetch(url, {
         signal: controller.signal,
         cache: (forceRefresh || isWeatherApi) ? 'no-store' : 'default',

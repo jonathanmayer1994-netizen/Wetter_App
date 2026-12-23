@@ -9,4 +9,4 @@ export const APP_TARGET = typeof __APP_TARGET__ !== 'undefined' ? __APP_TARGET__
 export const IS_IOS_TARGET = APP_TARGET === 'ios';
 export const ENABLE_WEB_SW = typeof __ENABLE_WEB_SW__ !== 'undefined' ? __ENABLE_WEB_SW__ : true;
 export const ENABLE_GITLAB_LEGACY = typeof __ENABLE_GITLAB_LEGACY__ !== 'undefined' ? __ENABLE_GITLAB_LEGACY__ : true;
-export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.68.3';
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.69.0';

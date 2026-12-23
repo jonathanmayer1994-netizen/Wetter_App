@@ -17,11 +17,11 @@ import {
   extractIsobarContours
 } from './mapMercator.js';
 import {
-  RainViewerRadarStore,
   ViewportDemStore,
   ViewportForecastGridStore,
   PollenGridStore
 } from './mapStores.js';
+import { DwdRadarStore } from './dwdRadarStore.js';
 
 let _baselineStationsFn = () => [];
 export function setWeatherCanvasHelpers({ getBaselineStations } = {}) {
@@ -351,7 +351,7 @@ export const WeatherCanvasEngine = {
     const { ctx, width, height } = cData;
 
     // Globales NWP-Grid nahtlos in ALLE Overlays einmischen
-    const stations = (overlay === 'precip' || overlay === 'rainviewer-radar')
+    const stations = (overlay === 'precip')
       ? baseStations
       : this._mergeWithViewportGrid(baseStations, frame);
 
@@ -363,7 +363,7 @@ export const WeatherCanvasEngine = {
       this.renderCloudDensityField(ctx, width, height, stations);
     } else if (overlay === 'pressure') {
       this.renderPressureAndIsobars(ctx, width, height, stations);
-    } else if (overlay === 'precip' || overlay === 'rainviewer-radar') {
+    } else if (overlay === 'precip') {
       this.renderForecastPrecipitationField(ctx, width, height, stations, frame, options);
     } else if (overlay === 'lightning') {
       this.renderLightningField(ctx, width, height, stations, frame);
@@ -1325,42 +1325,18 @@ export const WeatherCanvasEngine = {
     }
 
     const inversionTopM = this.estimateInversionTopMeters(stations, frame);
-    const host = (state.map && state.map.radarHost) || 'https://tilecache.rainviewer.com';
-    const rvPath = (frame && (frame.rvPath || frame.path))
-      || (minuteOffset > 0 && state.map && state.map.liveRadarPath)
-      || '';
+    const rvPath = (frame && (frame.rvPath || frame.path)) || '';
 
-    let radarWeight = 0, advectLat = 0, advectLon = 0;
-    if (rvPath && minuteOffset <= 0) {
-      radarWeight = 1.0;
-    } else if (rvPath && minuteOffset > 0 && minuteOffset <= 90) {
-      radarWeight = Math.max(0, 1.0 - Math.max(0, minuteOffset - 30) / 60);
-      const advHours = minuteOffset / 60;
-      const radMotion = (frontMotionDir * Math.PI) / 180;
-      const steerKmH = Math.max(12, avgWindKmH * 1.25);
-      const dKm = steerKmH * advHours;
-      advectLat = (Math.cos(radMotion) * dKm) / 111.0;
-      advectLon = (Math.sin(radMotion) * dKm) / (111.0 * 0.68);
-    }
-
-    const mapZoom = (state.map && state.map.instance) ? state.map.instance.getZoom() : 8;
-    const rvZoom = Math.min(7, Math.max(4, Math.floor(mapZoom)));
-
-    if (radarWeight > 0 && state.map && state.map.instance) {
-      const b = state.map.instance.getBounds();
-      RainViewerRadarStore.requestVisibleTiles(
-        rvPath, host, rvZoom,
-        b.getSouth() - Math.abs(advectLat) - 0.5,
-        b.getNorth() + Math.abs(advectLat) + 0.5,
-        b.getWest() - Math.abs(advectLon) - 0.8,
-        b.getEast() + Math.abs(advectLon) + 0.8
-      );
+    // Messung und DWD-Nowcast haben je ein eigenes Radarbild; zum Ende des Nowcasts (+2 h) weich ins Modell überblenden
+    let radarWeight = 0;
+    if (rvPath) {
+      radarWeight = minuteOffset <= 60 ? 1 : Math.max(0.35, 1 - (minuteOffset - 60) / 90);
+      DwdRadarStore.request(rvPath);
     }
 
     const ctxObj = {
       enriched, stations, hasDenseGrid, cosA, sinA, minuteOffset,
-      hours: minuteOffset / 60, rvPath, host, rvZoom, radarWeight,
-      advectLat, advectLon, inversionTopM
+      hours: minuteOffset / 60, rvPath, radarWeight, inversionTopM
     };
     this._lastPreparedFrameKey = `${frame ? (frame.timestampMs || minuteOffset) : 'live'}_${rvPath}`;
     this._lastPreparedCtx = ctxObj;
@@ -1484,18 +1460,16 @@ export const WeatherCanvasEngine = {
     let source = 'nwp';
 
     if (ctx.radarWeight > 0 && ctx.rvPath) {
-      const norm = RainViewerRadarStore.latLonToNormXY(lat - ctx.advectLat, lon - ctx.advectLon);
-      const rv = RainViewerRadarStore.sampleAtNormXY(ctx.rvPath, ctx.rvZoom, norm.nx, norm.ny);
+      const rv = DwdRadarStore.sampleAtLatLon(lat, lon, ctx.rvPath);
       if (rv.hasTile) {
         if (rv.rateMmH > 0.03) {
           finalRate = rv.rateMmH * ctx.radarWeight + nwp.nwpRate * (1 - ctx.radarWeight);
           rvSnowMask = rv.rvSnowMask * ctx.radarWeight;
           source = 'radar';
         } else {
-          const rvHasData = RainViewerRadarStore.hasTileDataAtNormXY(ctx.rvPath, ctx.rvZoom, norm.nx, norm.ny);
           const twLocal = nwp.twMsl - (elev / 100) * 0.56;
-          if (!rvHasData || elev >= 900 || twLocal <= 2.0) {
-            finalRate = nwp.nwpRate * (rvHasData ? 0.65 : 0.92);
+          if (elev >= 900 || twLocal <= 2.0) {
+            finalRate = nwp.nwpRate * 0.65;
             source = 'nwp';
           } else {
             finalRate = nwp.nwpRate * (1 - ctx.radarWeight);
@@ -1714,38 +1688,38 @@ export const WeatherCanvasEngine = {
       if (useRvA) {
         let minNxA = 1, maxNxA = 0, minNyA = 1, maxNyA = 0;
         for (let c = 0; c < sCols; c++) {
-          const nx = ((((colLon[c] - fieldCtx.advectLon) + 180) / 360) % 1 + 1) % 1;
+          const nx = ((((colLon[c]) + 180) / 360) % 1 + 1) % 1;
           rvColNxA[c] = nx;
           if (nx < minNxA) minNxA = nx;
           if (nx > maxNxA) maxNxA = nx;
         }
         for (let r = 0; r < sRows; r++) {
-          const sLat = Math.max(-85.0511, Math.min(85.0511, rowLat[r] - fieldCtx.advectLat));
+          const sLat = Math.max(-85.0511, Math.min(85.0511, rowLat[r]));
           const sinL = Math.sin((sLat * Math.PI) / 180);
           const ny = Math.max(0, Math.min(0.999999, 0.5 - Math.log((1 + sinL) / (1 - sinL)) / (4 * Math.PI)));
           rvRowNyA[r] = ny;
           if (ny < minNyA) minNyA = ny;
           if (ny > maxNyA) maxNyA = ny;
         }
-        rvMatrixA = RainViewerRadarStore.buildViewportTileMatrix(fieldCtx.rvPath, fieldCtx.rvZoom, minNxA, maxNxA, minNyA, maxNyA);
+        rvMatrixA = DwdRadarStore.buildViewportTileMatrix(fieldCtx.rvPath, minNxA, maxNxA, minNyA, maxNyA);
       }
       if (useRvB) {
         let minNxB = 1, maxNxB = 0, minNyB = 1, maxNyB = 0;
         for (let c = 0; c < sCols; c++) {
-          const nx = ((((colLon[c] - fieldCtxB.advectLon) + 180) / 360) % 1 + 1) % 1;
+          const nx = ((((colLon[c]) + 180) / 360) % 1 + 1) % 1;
           rvColNxB[c] = nx;
           if (nx < minNxB) minNxB = nx;
           if (nx > maxNxB) maxNxB = nx;
         }
         for (let r = 0; r < sRows; r++) {
-          const sLat = Math.max(-85.0511, Math.min(85.0511, rowLat[r] - fieldCtxB.advectLat));
+          const sLat = Math.max(-85.0511, Math.min(85.0511, rowLat[r]));
           const sinL = Math.sin((sLat * Math.PI) / 180);
           const ny = Math.max(0, Math.min(0.999999, 0.5 - Math.log((1 + sinL) / (1 - sinL)) / (4 * Math.PI)));
           rvRowNyB[r] = ny;
           if (ny < minNyB) minNyB = ny;
           if (ny > maxNyB) maxNyB = ny;
         }
-        rvMatrixB = RainViewerRadarStore.buildViewportTileMatrix(fieldCtxB.rvPath, fieldCtxB.rvZoom, minNxB, maxNxB, minNyB, maxNyB);
+        rvMatrixB = DwdRadarStore.buildViewportTileMatrix(fieldCtxB.rvPath, minNxB, maxNxB, minNyB, maxNyB);
       }
 
       const dynInvTopBase = fieldCtx.inversionTopM || 950;
@@ -1784,10 +1758,10 @@ export const WeatherCanvasEngine = {
 
           if (useRvA || useRvB) {
             const rvA = (useRvA && rvMatrixA)
-              ? RainViewerRadarStore.sampleAtNormXYWithMatrix(rvMatrixA, rvColNxA[c], nyA)
+              ? DwdRadarStore.sampleAtNormXYWithMatrix(rvMatrixA, rvColNxA[c], nyA)
               : { hasTile: false, rateMmH: 0, rvSnowMask: 0 };
             if (useRvB && rvBlendAlpha > 0 && rvMatrixB) {
-              const rvB = RainViewerRadarStore.sampleAtNormXYWithMatrix(rvMatrixB, rvColNxB[c], nyB);
+              const rvB = DwdRadarStore.sampleAtNormXYWithMatrix(rvMatrixB, rvColNxB[c], nyB);
               if (rvA.hasTile || rvB.hasTile) {
                 hasRvAtPt = true;
                 anyRvTileUsed = true;
@@ -1796,10 +1770,9 @@ export const WeatherCanvasEngine = {
                   if (rvA.rateMmH > 0.03) {
                     rA = rvA.rateMmH * fieldCtx.radarWeight + nwpRate * (1 - fieldCtx.radarWeight);
                   } else if (nwpRate >= 0.025) {
-                    const rvHasDataA = RainViewerRadarStore.hasTileDataAtNormXY(fieldCtx.rvPath, fieldCtx.rvZoom, rvColNxA[c], nyA);
                     if (elevCache < 0) elevCache = ViewportDemStore.getElevation(lat, colLon[c], activeStations);
                     const twLoc = twMsl - (elevCache / 100) * 0.56;
-                    rA = (!rvHasDataA || elevCache >= 900 || twLoc <= 2.0) ? nwpRate * (rvHasDataA ? 0.65 : 0.92) : nwpRate * (1 - fieldCtx.radarWeight);
+                    rA = (elevCache >= 900 || twLoc <= 2.0) ? nwpRate * 0.65 : nwpRate * (1 - fieldCtx.radarWeight);
                   } else {
                     rA = 0;
                   }
@@ -1809,10 +1782,9 @@ export const WeatherCanvasEngine = {
                   if (rvB.rateMmH > 0.03) {
                     rB = rvB.rateMmH * fieldCtxB.radarWeight + nwpRate * (1 - fieldCtxB.radarWeight);
                   } else if (nwpRate >= 0.025) {
-                    const rvHasDataB = RainViewerRadarStore.hasTileDataAtNormXY(fieldCtxB.rvPath, fieldCtxB.rvZoom, rvColNxB[c], nyB);
                     if (elevCache < 0) elevCache = ViewportDemStore.getElevation(lat, colLon[c], activeStations);
                     const twLoc = twMsl - (elevCache / 100) * 0.56;
-                    rB = (!rvHasDataB || elevCache >= 900 || twLoc <= 2.0) ? nwpRate * (rvHasDataB ? 0.65 : 0.92) : nwpRate * (1 - fieldCtxB.radarWeight);
+                    rB = (elevCache >= 900 || twLoc <= 2.0) ? nwpRate * 0.65 : nwpRate * (1 - fieldCtxB.radarWeight);
                   } else {
                     rB = 0;
                   }
@@ -1830,10 +1802,9 @@ export const WeatherCanvasEngine = {
                 rate = rvA.rateMmH * fieldCtx.radarWeight + nwpRate * (1 - fieldCtx.radarWeight);
                 rvSnowMask = rvA.rvSnowMask * fieldCtx.radarWeight;
               } else if (nwpRate >= 0.025) {
-                const rvHasDataA = RainViewerRadarStore.hasTileDataAtNormXY(fieldCtx.rvPath, fieldCtx.rvZoom, rvColNxA[c], nyA);
                 if (elevCache < 0) elevCache = ViewportDemStore.getElevation(lat, colLon[c], activeStations);
                 const twLoc = twMsl - (elevCache / 100) * 0.56;
-                rate = (!rvHasDataA || elevCache >= 900 || twLoc <= 2.0) ? nwpRate * (rvHasDataA ? 0.65 : 0.92) : nwpRate * (1 - fieldCtx.radarWeight);
+                rate = (elevCache >= 900 || twLoc <= 2.0) ? nwpRate * 0.65 : nwpRate * (1 - fieldCtx.radarWeight);
               } else {
                 rate = 0;
               }

@@ -63,6 +63,7 @@ function bestWeatherTargetPlugin(isIos) {
 
       // Copy classic <script> assets referenced directly by index.html
       copyDirRecursive(path.resolve('vendor/leaflet'), path.join(outDir, 'vendor/leaflet'));
+      copyDirRecursive(path.resolve('vendor/protomaps-leaflet'), path.join(outDir, 'vendor/protomaps-leaflet'));
       fs.mkdirSync(path.join(outDir, 'core'), { recursive: true });
       if (fs.existsSync('core/viewportSync.js')) {
         fs.copyFileSync('core/viewportSync.js', path.join(outDir, 'core/viewportSync.js'));
@@ -134,7 +135,8 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: path.resolve('index.html'),
-          privacy: path.resolve('privacy.html')
+          privacy: path.resolve('privacy.html'),
+          ...(isIos ? {} : { support: path.resolve('support.html') })
         },
         output: {
           manualChunks(id) {

@@ -5,18 +5,18 @@
   <meta charset="UTF-8">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Best Weather — Ultra-High Precision Wetter & Berg-Engine</title>
+  <title>Best Weather — Wetter für Alltag und Berge</title>
   <meta name="description"
-    content="Best Weather: Ultra-präzise iPhone, iPad & Desktop Wetter App mit 10m DEM Downscaling, Berg- & Tal-Höhenprofil, Wand-Ausrichtung und Live-Radar.">
+    content="Best Weather: Wetter-App mit 10-Tage-Vorhersage, Höhenkorrektur für Berge und Täler, Radar, Lawinenberichten und Tourenplanung.">
 
   <!-- Apple Web App Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.68.3">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.69.0">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.68.3">
-  <link rel="manifest" href="manifest.json?v=2.68.3">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.69.0">
+  <link rel="manifest" href="manifest.json?v=2.69.0">
   <meta name="theme-color" content="#0b1329">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self';">
 
@@ -75,10 +75,10 @@
   <script src="./vendor/leaflet/leaflet.js" defer></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=2.68.3">
+  <link rel="stylesheet" href="style.css?v=2.69.0">
 
   <!-- Adaptive Edge-to-Edge Viewport Sync & Inline-Handler Replacements (CSP-safe) -->
-  <script src="./core/viewportSync.js?v=2.68.3"></script>
+  <script src="./core/viewportSync.js?v=2.69.0"></script>
 </head>
 
 <body class="weather-clear-day">
@@ -305,9 +305,10 @@
               </div>
 
               <div class="hero-footer-bar">
-                <span class="hero-source-badge" id="hero-source-badge" title="Aktive Datenquelle"></span>
+                <a class="hero-source-badge" id="hero-source-badge" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" title="Aktive Datenquelle"></a>
                 <span class="hero-update-time" id="hero-update-time">Aktualisiert: --</span>
               </div>
+              <button type="button" class="official-warnings-row" id="official-warnings-row" data-tone="idle" aria-haspopup="dialog" disabled>Amtliche Warnungen werden geprüft …</button>
             </section>
 
             <!-- 24-HOUR HOURLY FORECAST SLIDER -->
@@ -641,7 +642,7 @@
                 <span class="card-icon">🏔️</span>
                 <span id="mountain-title">ALPINE GIPFEL- &amp; WETTERLAGE</span>
               </div>
-              <span class="card-tag mountain-badge" id="mountain-badge">10m DEM</span>
+              <span class="card-tag mountain-badge" id="mountain-badge">Höhenkorrigiert</span>
             </div>
 
             <!-- Wesentliche Gipfel-Wetterkacheln (Sofort im Blick) -->
@@ -671,7 +672,7 @@
             <!-- Versteckte Detail-Infos nur bei Bedarf aufklappbar -->
             <details class="alpine-drawer" id="alpine-terrain-drawer">
               <summary class="alpine-drawer-summary">
-                <span>🔬 Alpin- &amp; Geländedetails (10m DEM, Inversion, Druck)</span>
+                <span>🔬 Alpin- &amp; Geländedetails (Höhe, Inversion, Druck)</span>
                 <span class="drawer-arrow">▾</span>
               </summary>
               <div class="alpine-drawer-body">
@@ -690,7 +691,7 @@
                   </div>
                   <div class="ad-item">
                     <span class="ad-label">Modellauflösung</span>
-                    <strong class="ad-val">10m Hochpräzisions-DEM</strong>
+                    <strong class="ad-val">Höhenmodell mit Geländeform</strong>
                   </div>
                 </div>
               </div>
@@ -762,8 +763,7 @@
                 <button type="button" class="aspect-pill" data-tilt="75" data-azimuth="180">❄️ Nordwand (75°)</button>
                 <button type="button" class="aspect-pill" data-tilt="50" data-azimuth="-90">🌅 Ostwand (50°)</button>
                 <button type="button" class="aspect-pill" data-tilt="50" data-azimuth="90">🌇 Westwand (50°)</button>
-                <button type="button" class="aspect-pill" id="auto-aspect-pill" data-auto="true">📍 Automatisch (10m
-                  DEM)</button>
+                <button type="button" class="aspect-pill" id="auto-aspect-pill" data-auto="true">📍 Automatisch (Gelände)</button>
               </div>
 
               <div class="aspect-result-grid">
@@ -821,6 +821,7 @@
                   <span class="av-diurnal-sub" id="av-diurnal-sub">Vormittag -- / Nachmittag --</span>
                 </div>
                 <p id="av-official-text" style="display: none;"></p>
+                <a class="ssb-src-link" id="av-source-link" href="https://www.avalanches.org/" target="_blank" rel="noopener noreferrer">Lawinenwarndienst öffnen ↗</a>
               </div>
             </div>
 
@@ -956,9 +957,9 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">📸</span>
-                <span>ALPINE LIVE-WEBCAMS &amp; GIPFELAUSSICHT</span>
+                <span>WEBCAMS IN DER NÄHE</span>
               </div>
-              <span class="card-tag">🏔️ bergfex Live</span>
+              <span class="card-tag">Externe Links</span>
             </div>
 
             <div class="webcams-grid" id="mountain-webcams-grid">
@@ -975,7 +976,7 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">🏙️</span>
-                <span id="city-title">STADTKLIMA &amp; MIKROKLIMA-ANALYSE</span>
+                <span id="city-title">Stadtklima</span>
               </div>
               <span class="card-tag city-badge" id="city-comfort-badge">🟢 Behaglich</span>
             </div>
@@ -1083,7 +1084,7 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">🏃</span>
-                <span>URBANE SPORT- &amp; FREIZEIT-EMPFEHLUNG</span>
+                <span>Sport &amp; Freizeit heute</span>
               </div>
               <span class="card-tag" id="city-sport-tag">Optimale Bedingungen</span>
             </div>
@@ -1280,7 +1281,7 @@
                 <button type="button" class="sports-quick-gpx-btn" id="sports-briefing-btn"
                   title="Komplettes Touren-Briefing kopieren oder teilen">📋 Briefing</button>
                 <button type="button" class="skitour-emergency-btn" id="sports-global-emergency-btn"
-                  title="Offline-Notfallkarte mit Koordinaten &amp; Alpiner Bergrettung öffnen">🆘 Notfall</button>
+                  title="Notrufnummern und eigene Position anzeigen">🆘 Notruf</button>
               </div>
             </div>
 
@@ -1311,6 +1312,18 @@
               <span class="spms-chip" id="spms-uv">🧴 Spitzen-UV --</span>
               <span class="spms-chip" id="spms-pause" style="display: none;">⏸️ Pause --</span>
             </div>
+          </section>
+
+          <!-- 2B. TOUR-AMPEL: AMTLICHE WARNUNGEN, LAWINENBERICHT, WETTERMODELL -->
+          <section class="glass-card outdoor-light-card" id="outdoor-light-card" data-color="grey" style="display: none;" aria-labelledby="outdoor-light-title">
+            <div class="outdoor-light-head">
+              <span class="outdoor-light-lamp" aria-hidden="true"></span>
+              <div aria-live="polite">
+                <h2 id="outdoor-light-title">Amtliche Warnungen werden geprüft …</h2>
+                <p id="outdoor-light-summary"></p>
+              </div>
+            </div>
+            <ul class="outdoor-light-list" id="outdoor-light-list"></ul>
           </section>
 
           <!-- 3. INTEGRIERTES STRECKEN- & HÖHENWETTER COCKPIT -->
@@ -1759,7 +1772,7 @@
             <div class="sports-map-wrapper" id="sports-map-wrapper">
               <div class="sports-map-stage" id="sports-map-stage">
                 <div id="sports-map-container" class="sports-map-container"></div>
-                <div class="sports-map-attribution" id="sports-map-attribution" aria-label="Karten-Quellenangabe">© OpenStreetMap-Mitwirkende, SRTM | OpenTopoMap (CC-BY-SA)</div>
+                <div class="sports-map-attribution" id="sports-map-attribution" aria-label="Karten-Quellenangabe"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende, SRTM</a> · <a href="https://opentopomap.org/" target="_blank" rel="noopener noreferrer">© OpenTopoMap (CC-BY-SA)</a></div>
                 <div class="sports-map-center-hud" id="sports-map-center-hud" style="display: none;">
                   <div class="sm-hud-time" id="sm-hud-time">-- Std.</div>
                   <div class="sm-hud-dist" id="sm-hud-dist">-- km</div>
@@ -1852,7 +1865,7 @@
               <div class="skitour-live-actions">
                 <span class="card-tag" id="skitour-agency-tag">EAWS / Albina / LWD</span>
                 <button type="button" class="skitour-emergency-btn" id="skitour-emergency-btn"
-                  title="Offline-Notfallkarte mit Koordinaten &amp; Alpiner Bergrettung öffnen">🆘 Notfall</button>
+                  title="Notrufnummern und eigene Position anzeigen">🆘 Notruf</button>
                 <button type="button" class="skitour-live-btn" id="skitour-live-refresh-btn"
                   title="Aktuelle Wegpunkt- &amp; Schneedaten live für die GPX-Route laden">🔄 Live</button>
               </div>
@@ -1894,6 +1907,7 @@
                   </div>
                 </div>
                 <p id="skitour-official-text" style="display: none;"></p>
+                <a class="ssb-src-link" id="skitour-source-link" href="https://www.avalanches.org/" target="_blank" rel="noopener noreferrer">Lawinenwarndienst öffnen ↗</a>
               </div>
             </div>
 
@@ -1928,9 +1942,9 @@
                       font-weight="bold">ALP</text>
                   </svg>
                   <div class="st-rose-legend">
-                    <span class="strl-item"><span class="strl-dot danger-high"></span> Kritisch (Stufe 3)</span>
-                    <span class="strl-item"><span class="strl-dot danger-med"></span> Erhöht (Stufe 2)</span>
-                    <span class="strl-item"><span class="strl-dot danger-low"></span> Günstig (Stufe 1)</span>
+                    <span class="strl-item"><span class="strl-dot danger-high"></span> Im Bericht genannt (ab Stufe 3)</span>
+                    <span class="strl-item"><span class="strl-dot danger-med"></span> Im Bericht genannt (Stufe 1–2)</span>
+                    <span class="strl-item"><span class="strl-dot danger-low"></span> Nicht besonders genannt</span>
                   </div>
                 </div>
               </div>
@@ -2123,7 +2137,7 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">⚠️</span>
-                <span>ROUTEN-GEFAHRENANALYSE &amp; EXPOSITIONSSCHUTZ</span>
+                <span>Gefahren auf der Route</span>
               </div>
               <span class="card-tag" id="sports-hazard-status-tag">Wird geprüft...</span>
             </div>
@@ -2177,7 +2191,7 @@
                 <!-- Centered Map Title -->
                 <div class="ms-title-stack">
                   <div class="ms-title-main">Animationen</div>
-                  <div class="ms-title-sub" id="map-overlay-subtitle">Niederschlag &amp; Niederschlagstyp</div>
+                  <div class="ms-title-sub" id="map-overlay-subtitle">Regen, Schnee &amp; Mix</div>
                 </div>
 
                 <!-- Right actions: Info/Legend Toggle & Mobile Fullscreen Close '✕' -->
@@ -2201,14 +2215,14 @@
             </div>
 
             <!-- Subtle Top-Left & Top-Right Radar Attribution / Watermark -->
-            <div class="ms-map-attribution" id="ms-map-attribution">© Esri, © OpenStreetMap · Radar: RainViewer · NWP: Open-Meteo / DWD</div>
+            <div class="ms-map-attribution" id="ms-map-attribution">© OpenStreetMap-Mitwirkende</div>
             <div class="ms-radar-watermark" id="ms-radar-watermark">--.--.-- | --:--</div>
 
             <!-- Right-Edge Quick Layer FAB Stack -->
             <div class="ms-right-fab-stack" id="ms-right-fab-stack" role="toolbar"
               aria-label="Karten-Schnellfunktionen">
               <button class="ms-fab-btn" id="ms-fab-lightning" type="button"
-                title="Blitze &amp; Gewitter auf Karte anzeigen" aria-pressed="false">
+                title="Gewitterrisiko auf Karte anzeigen" aria-label="Gewitterrisiko auf Karte anzeigen" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
                   <path d="M13 2L4.5 13.5h5.8L9 22l9.5-11.5h-5.8L13 2z" />
                 </svg>
@@ -2294,8 +2308,8 @@
                     <button class="map-overlay-btn" data-overlay="lightning" type="button">
                       <span class="mob-icon">⚡</span>
                       <div class="mob-text">
-                        <span class="mob-name">Blitze</span>
-                        <span class="mob-desc">Live-Gewitter</span>
+                        <span class="mob-name">Gewitter</span>
+                        <span class="mob-desc">Risiko laut Modell</span>
                       </div>
                       <span class="mob-check">✓</span>
                     </button>
@@ -2375,7 +2389,7 @@
                       <span class="mbb-icon">🛰️</span>
                       <div class="mbb-text">
                         <span class="mbb-name">Satellit</span>
-                        <span class="mbb-desc">Luftbild mit Orten</span>
+                        <span class="mbb-desc">Sentinel-2 mit Orten</span>
                       </div>
                       <span class="mbb-check">✓</span>
                     </button>
@@ -2511,15 +2525,15 @@
             <div class="thunderstorm-alert-box" id="thunderstorm-alert-box" style="display:none;">
               <div class="tab-header-row">
                 <span class="tab-icon">⚡</span>
-                <span class="tab-title" id="tab-threat-level">Akute Gewittergefahr</span>
+                <span class="tab-title" id="tab-threat-level">Gewitterrisiko</span>
                 <button type="button" class="tab-close-btn" id="tab-close-btn">✕</button>
               </div>
               <div class="tab-body-row">
-                <div class="tab-stat">Nächster Blitz: <strong id="tab-dist-val">12.4 km</strong></div>
-                <div class="tab-stat">Donner-Verzögerung: <strong id="tab-delay-val">37 Sek.</strong></div>
-                <div class="tab-stat">Ankunft: <strong id="tab-eta-val">ca. 24 Min.</strong></div>
+                <div class="tab-stat">Zeitraum: <strong id="tab-when-val">--</strong></div>
+                <div class="tab-stat">Potenzial (CAPE): <strong id="tab-cape-val">--</strong></div>
+                <div class="tab-stat">Grundlage: <strong>Modellprognose</strong></div>
               </div>
-              <div class="tab-advice" id="tab-advice">⚠️ Grate, Gipfel und Klettersteige unverzüglich verlassen!</div>
+              <div class="tab-advice" id="tab-advice"></div>
             </div>
 
             <!-- Precipitation & Weather Color Legend (Toggleable via ⓘ on Mobile, visible on Desktop) -->
@@ -2785,7 +2799,7 @@
 
                 <div class="ppp-subrow" id="notif-rule-item-pollen">
                   <div class="sr-info">
-                    <div class="ppp-sub-title">🔔 Pollen-Push-Alarm</div>
+                    <div class="ppp-sub-title">🔔 Pollen-Alarm</div>
                     <div class="ppp-sub-desc">Warnt dich für deine oben gewählten Allergene („Spürbar“ bei ersten Symptomen, „Stark“ für heftige Tage)</div>
                   </div>
                   <div class="notif-rule-control">
@@ -2794,7 +2808,7 @@
                       <option value="3">Ab starker Belastung (Hoch)</option>
                       <option value="4">Nur bei Extrem-Pollenflug</option>
                     </select>
-                    <label class="ios-switch" aria-label="Pollen-Push-Alarm aktivieren">
+                    <label class="ios-switch" aria-label="Pollen-Alarm aktivieren">
                       <input type="checkbox" id="notif-rule-pollen">
                       <span class="ios-slider"></span>
                     </label>
@@ -2850,7 +2864,7 @@
               <div class="settings-row">
                 <div class="sr-info">
                   <div class="sr-title">🛰️ Alpen-Messnetze &amp; Wettermodelle</div>
-                  <div class="sr-desc">Transparente Übersicht aller DWD-, SLF-, GeoSphere- und Satelliten-Quellen</div>
+                  <div class="sr-desc">Übersicht aller Wetter-, Radar- und Lawinenquellen</div>
                 </div>
                 <button type="button" class="action-btn action-btn-secondary" id="settings-open-networks-btn">Ansehen ➔</button>
               </div>
@@ -2904,7 +2918,7 @@
 
               <div class="offline-pack-details" id="offline-pack-details"></div>
               <div class="offline-scope-note">
-                10-Tage-/24h-Prognose, Höhenkorrektur &amp; gecachte Basiskarten funktionieren offline. Live-Radar &amp; Webcams benötigen Empfang.
+                10-Tage- und 24-Stunden-Prognose sowie Höhenkorrektur funktionieren offline. Karten, Radar und Webcams benötigen Empfang.
               </div>
             </div>
           </section>
@@ -2916,7 +2930,7 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">🔔</span>
-                <span>PUSH-MITTEILUNGEN &amp; MORGENBERICHT</span>
+                <span class="settings-notif-title">PUSH-MITTEILUNGEN &amp; MORGENBERICHT</span>
               </div>
               <div class="settings-notif-header-right">
                 <span class="notif-status-badge badge-inactive" id="notif-status-badge-settings">Inaktiv</span>
@@ -2970,7 +2984,7 @@
             <div class="notif-loc-status-box">
               <div class="notif-loc-status-info">
                 <div class="notif-loc-current-name" id="notif-push-loc-name">📍 Noch kein GPS-Standort synchronisiert</div>
-                <div class="notif-loc-current-meta" id="notif-push-loc-meta">Gesuchte Urlaubs- oder Bergorte überschreiben deinen Push-Standort im GPS-Modus nicht.</div>
+                <div class="notif-loc-current-meta" id="notif-push-loc-meta">Gesuchte Orte ändern den Ort für Mitteilungen nicht.</div>
               </div>
               <div class="notif-loc-status-actions">
                 <button type="button" class="action-btn action-btn-secondary notif-loc-btn" id="notif-refresh-gps-sync-btn" title="Aktuellen GPS-Standort jetzt ermitteln und sofort synchronisieren">
@@ -2982,7 +2996,7 @@
               </div>
             </div>
 
-            <details class="notif-shortcut-accordion" id="notif-shortcut-accordion">
+            <details class="notif-shortcut-accordion" id="notif-shortcut-accordion" data-web-push-only>
               <summary class="notif-dev-summary">📱 iPhone Kurzbefehl: Auto-GPS bei geschlossener App</summary>
               <div class="notif-dev-content">
                 <p class="notif-card-desc">
@@ -3030,7 +3044,7 @@
               <div class="notif-rule-item" id="notif-rule-item-wind">
                 <div class="notif-rule-icon">💨</div>
                 <div class="notif-rule-info">
-                  <div class="notif-rule-title">Sturm- &amp; Böenwarnung</div>
+                  <div class="notif-rule-title">Sturm &amp; Böen</div>
                   <div class="notif-rule-desc">Warnung bei schweren Windböen in den nächsten Stunden</div>
                 </div>
                 <div class="notif-rule-control">
@@ -3051,7 +3065,7 @@
               <div class="notif-rule-item" id="notif-rule-item-frost">
                 <div class="notif-rule-icon">❄️</div>
                 <div class="notif-rule-info">
-                  <div class="notif-rule-title">Frost- &amp; Glättewarnung</div>
+                  <div class="notif-rule-title">Frost &amp; Glätte</div>
                   <div class="notif-rule-desc">Alarmierung, wenn die Temperatur unter 0 °C fällt (Bodenfrost)</div>
                 </div>
                 <label class="ios-switch">
@@ -3065,7 +3079,7 @@
                 <div class="notif-rule-icon">📊</div>
                 <div class="notif-rule-info">
                   <div class="notif-rule-title">Täglicher Bericht</div>
-                  <div class="notif-rule-desc">Intelligente 24h-Tageszusammenfassung (Sonne, Schneefallgrenze &amp; Unwetter).</div>
+                  <div class="notif-rule-desc">Tagesübersicht mit Sonne, Schneefallgrenze und Unwetter</div>
                 </div>
                 <div class="notif-rule-control">
                   <input type="time" id="notif-rule-briefing-time" class="notif-time-input" value="07:00"
@@ -3082,7 +3096,7 @@
                 <div class="notif-rule-icon">⚡</div>
                 <div class="notif-rule-info">
                   <div class="notif-rule-title">Akute Unwetter &amp; Gewitter</div>
-                  <div class="notif-rule-desc">Höchste Priorität: Unmittelbare Warnung vor Gewitterfronten (WMO 95–99)</div>
+                  <div class="notif-rule-desc">Warnt bei Gewittern laut Vorhersage, in der iOS-App auch bei amtlichen Warnungen ab Stufe Orange</div>
                 </div>
                 <label class="ios-switch">
                   <input type="checkbox" id="notif-rule-severe" aria-label="Akute Unwetterwarnung aktivieren" checked>
@@ -3112,7 +3126,7 @@
                 </div>
                 <div class="notif-rule-control">
                   <select id="notif-rule-hail-val" class="notif-select" aria-label="Hagel- &amp; Gewitter-Schwelle">
-                    <option value="50" selected>Gewitter &amp; Hagel (Empfohlen)</option>
+                    <option value="50" selected>Gewitter &amp; Hagel</option>
                     <option value="75">Nur akute Hagelgefahr</option>
                   </select>
                   <label class="ios-switch">
@@ -3128,7 +3142,7 @@
           <div class="notif-section-card" id="notif-section-schedule">
             <div class="notif-card-header">
               <span class="notif-card-icon">🌙</span>
-              <span class="notif-card-title">Ruhezeit &amp; Automatische Prüfung</span>
+              <span class="notif-card-title">Ruhezeit</span>
             </div>
 
             <div class="notif-timeline-card">
@@ -3144,12 +3158,12 @@
                 <div class="notif-timeline-bar">
                   <div class="ntb-segment ntb-quiet" style="width: 25%;" title="00:00 - 06:00 Uhr: Nachtruhe (Pause)">
                     <span class="ntb-seg-icon">🌙</span>
-                    <span class="ntb-seg-text">00–06h Ruhe</span>
+                    <span class="ntb-seg-text">Ruhe</span>
                   </div>
                   <div class="ntb-segment ntb-active" style="width: 66.66%;"
                     title="06:00 - 22:00 Uhr: Aktiv (16 Std. Fenster)">
                     <span class="ntb-seg-icon">☀️</span>
-                    <span class="ntb-seg-text">06:00 – 22:00 Uhr Aktiv (16h Fenster)</span>
+                    <span class="ntb-seg-text">06–22 Uhr aktiv</span>
                   </div>
                   <div class="ntb-segment ntb-quiet" style="width: 8.34%;" title="22:00 - 24:00 Uhr: Nachtruhe (Pause)">
                     <span class="ntb-seg-icon">🌙</span>
@@ -3162,7 +3176,7 @@
               </div>
 
               <div class="notif-timeline-legend">
-                <div class="ntl-item"><span class="ntl-dot dot-active"></span> 06:00–22:00 Uhr: Alle 10 Min. aktiv</div>
+                <div class="ntl-item"><span class="ntl-dot dot-active"></span> <span id="notif-legend-active">06:00–22:00 Uhr: Alle 10 Min. aktiv</span></div>
                 <div class="ntl-item"><span class="ntl-dot dot-quiet"></span> 22:00–06:00 Uhr: Nachtruhe (außer Akutwarnungen)</div>
               </div>
             </div>
@@ -3173,9 +3187,9 @@
             <div class="notif-user-actions-row">
               <button type="button" class="action-btn action-btn-secondary" id="notif-local-test-btn"
                 title="Zeigt sofort ein Banner auf diesem Gerät an, um Mitteilungen lokal zu testen">📱 Banner-Test</button>
-              <button type="button" class="action-btn action-btn-secondary" id="notif-test-btn"
+              <button type="button" class="action-btn action-btn-secondary" id="notif-test-btn" data-web-push-only
                 title="Sendet einen echten verschlüsselten Test-Push über das Cloudflare Push-Relay">🧪 Test-Push senden</button>
-              <button type="button" class="action-btn action-btn-secondary" id="notif-test-briefing-btn"
+              <button type="button" class="action-btn action-btn-secondary" id="notif-test-briefing-btn" data-web-push-only
                 title="Testet den echten Morgenbericht über das Cloudflare Push-Relay">📊 Morgenbericht testen</button>
               <button type="button" class="action-btn" id="notif-save-sync-btn">✓ Einstellungen sichern</button>
             </div>
@@ -3186,7 +3200,7 @@
           </div>
 
           <!-- Kompaktes System- & Datenschutz-Akkordeon (Cloudflare Zero-Knowledge) -->
-          <details class="notif-dev-accordion" id="notif-tech-accordion">
+          <details class="notif-dev-accordion" id="notif-tech-accordion" data-web-push-only>
             <summary class="notif-dev-summary">🔒 Push-System &amp; Datenschutz</summary>
             <div class="notif-dev-content">
               <div class="notif-device-privacy-bar" id="notif-device-privacy-bar"
@@ -3221,7 +3235,7 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">🛡️</span>
-                <h2>Datenschutz, Rechtliches &amp; Support</h2>
+                <span>DATENSCHUTZ, RECHTLICHES &amp; SUPPORT</span>
               </div>
             </div>
             <div class="settings-rows-list">
@@ -3280,672 +3294,372 @@
             <div class="card-header">
               <div class="card-title">
                 <span class="card-icon">📡</span>
-                <span>ALPEN-MESSNETZE, DATENQUELLEN & METEOROLOGISCHE MODELLE</span>
+                <span>DATENQUELLEN</span>
               </div>
-              <span class="card-tag active-routing-badge" id="active-routing-badge">Geo-Routing aktiv</span>
+              <span class="card-tag active-routing-badge" id="active-routing-badge">Messstation wird ermittelt</span>
             </div>
 
             <p class="section-desc">
-              Best Weather garantiert 100% meteorologische Transparenz. Jede Funktion der App – von Schneehöhen,
-              Neuschneemengen und dem offiziellen Lawinenlagebericht über hochauflösende numerische Wettermodelle bis
-              hin zu Live-Radar, Blitzortung, 10m-Geländeklima, Stadtklima und Sport-Physik – basiert auf geeichten
-              Messdaten offizieller staatlicher Institute, europäischer Messnetze und wissenschaftlicher
-              Satellitendaten:
+              Hier steht, woher die Daten kommen und was die App selbst berechnet. Die Quelle eines Werts hängt vom Ort ab.
             </p>
+            <p class="section-desc" id="sources-current-forecast"></p>
 
-            <!-- Quick Navigation Anchor Chips -->
             <div class="sources-quick-nav">
-              <a href="#src-cat-networks" class="sources-nav-btn active">🏔️ Alpen-Messnetze</a>
-              <a href="#src-cat-snow" class="sources-nav-btn">❄️ Schnee & Lawinen</a>
-              <a href="#src-cat-weather" class="sources-nav-btn">☀️ Alles zum Wetter</a>
-              <a href="#src-cat-radar" class="sources-nav-btn">📡 Live-Radar & Blitze</a>
-              <a href="#src-cat-micro" class="sources-nav-btn">🦅 Mikroklima & 10m</a>
-              <a href="#src-cat-urban" class="sources-nav-btn">🏙️ Stadtklima & Umwelt</a>
-              <a href="#src-cat-sports" class="sources-nav-btn">🚴 Sport & Karten</a>
+              <a href="#src-cat-weather" class="sources-nav-btn active">☀️ Wetter</a>
+              <a href="#src-cat-warnings" class="sources-nav-btn">⚠️ Warnungen</a>
+              <a href="#src-cat-radar" class="sources-nav-btn">📡 Radar und Gewitter</a>
+              <a href="#src-cat-snow" class="sources-nav-btn">❄️ Schnee und Lawinen</a>
+              <a href="#src-cat-urban" class="sources-nav-btn">🌿 Luft, Pollen und UV</a>
+              <a href="#src-cat-maps" class="sources-nav-btn">🗺️ Karten, Gelände und Orte</a>
+              <a href="#src-cat-calc" class="sources-nav-btn">🧮 Eigene Berechnungen</a>
+              <a href="#src-cat-software" class="sources-nav-btn">📦 Software</a>
             </div>
 
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 1: REGIONALE ALPEN-MESSNETZE & DYNAMISCHES GEO-ROUTING -->
-            <!-- ================================================================= -->
-            <div class="sources-category-box" id="src-cat-networks">
-              <div class="sources-category-header">
-                <div class="sources-category-title-wrap">
-                  <span class="sources-cat-icon">🏔️</span>
-                  <span class="sources-cat-title">Regionale Alpen-Messnetze & Aktives Geo-Routing</span>
-                </div>
-                <span class="sources-cat-badge">Echtzeit-Messnetze</span>
-              </div>
-              <p class="sources-category-subtitle">
-                Best Weather routet die Datenanfragen automatisch basierend auf deiner Koordinate zum jeweils
-                höchstauflösenden regionalen Messdienst:
-              </p>
-
-              <div class="networks-grid">
-
-                <!-- 1. DWD Bayern -->
-                <div class="network-item" id="net-dwd">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇩🇪</span>
-                      <span class="net-name">DWD OpenData & LfU Bayern</span>
-                    </div>
-                    <span class="net-provider-pill">5.400 Stationen</span>
-                  </div>
-                  <p class="net-desc">MOSMIX-L Punkteraster mit 5.400 geeichten Bodenstationen, RADOLAN
-                    Niederschlagsradar (1-km-Raster) und bayerische LfU-Gewässerpegel für ganz Süddeutschland und das
-                    Alpenvorland.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Talwetter</span>
-                    <span class="source-param-tag">MOSMIX-Statistik</span>
-                    <span class="source-param-tag">RADOLAN-Radar</span>
-                    <span class="source-param-tag green">Boden-Sensornetz</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Takt: Stündlich & 10-Min.</span>
-                    <div class="net-status active">● Bereit & Integriert</div>
-                  </div>
-                </div>
-
-                <!-- 2. LAWIS & LWD -->
-                <div class="network-item" id="net-lawis">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇦🇹 🇩🇪</span>
-                      <span class="net-name">LAWIS Public API & LWD Bayern / Tirol</span>
-                    </div>
-                    <span class="net-provider-pill">600+ Bergstationen</span>
-                  </div>
-                  <p class="net-desc">Über 600 automatisierte alpine Grat- und Kammstationen (Nebelhorn, Zugspitzplatt,
-                    Fellhorn, Seegrube, Sonnblick) mit berührungsloser Laser-/Ultraschall-Schneehöhe,
-                    10-Minuten-Windböen und Schneedichte.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag snow">Schneehöhen (cm)</span>
-                    <span class="source-param-tag alert">Kamm-Windböen</span>
-                    <span class="source-param-tag">Lawinenwarndienst</span>
-                    <span class="source-param-tag green">Gratstationen</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Takt: 10-Minuten-Echtzeit</span>
-                    <div class="net-status active">● Bereit & Integriert</div>
-                  </div>
-                </div>
-
-                <!-- 3. Südtirol -->
-                <div class="network-item" id="net-suedtirol">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇮🇹</span>
-                      <span class="net-name">Open Data Hub Südtirol & ARPAV</span>
-                    </div>
-                    <span class="net-provider-pill">Dolomiten-Netz</span>
-                  </div>
-                  <p class="net-desc">Offizielle Bergwetterberichte in 1.000m-Stufen bis 4.000 m (Ortler, Dolomiten,
-                    Drei Zinnen, Brenta), Südalpen-Radar und hydrologische Landesmessnetze Bozen und Venetien.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Dolomiten-Bergwetter</span>
-                    <span class="source-param-tag">Höhenstufen bis 4.000m</span>
-                    <span class="source-param-tag snow">Südalpen-Schnee</span>
-                    <span class="source-param-tag green">Landesmessnetz</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Takt: 15-Minuten-Takt</span>
-                    <div class="net-status active">● Bereit & Integriert</div>
-                  </div>
-                </div>
-
-                <!-- 4. SLF Schweiz & Météo-France -->
-                <div class="network-item" id="net-slf">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇨🇭 🇫🇷</span>
-                      <span class="net-name">SLF IMIS & Météo-France AROME</span>
-                    </div>
-                    <span class="net-provider-pill">180+ IMIS & 1,1 km</span>
-                  </div>
-                  <p class="net-desc">180+ IMIS-Hochgebirgsstationen des Schweizer SLF Davos (Wallis, Zermatt, Engadin,
-                    Berner Oberland) kombiniert mit dem ultra-feinen 1,1-km AROME-Alpenmodell von Météo-France.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Schweizer Hochgebirge</span>
-                    <span class="source-param-tag snow">IMIS-Schneeverwehung</span>
-                    <span class="source-param-tag">Mont-Blanc-Massiv</span>
-                    <span class="source-param-tag green">AROME-HD</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Takt: 30-Min. & 1,1-km-Gitter</span>
-                    <div class="net-status active">● Bereit & Integriert</div>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 2: SCHNEEMENGE, LAWINENLAGEBERICHT & WINTERSPORT -->
-            <!-- ================================================================= -->
-            <div class="sources-category-box" id="src-cat-snow">
-              <div class="sources-category-header">
-                <div class="sources-category-title-wrap">
-                  <span class="sources-cat-icon">❄️</span>
-                  <span class="sources-cat-title">Schneemenge, Lawinenlagebericht (EAWS) & Alpin-Physik</span>
-                </div>
-                <span class="sources-cat-badge">Winter- & Alpinsport</span>
-              </div>
-              <p class="sources-category-subtitle">
-                Messdaten zur Schneelage, Neuschneezuwächsen, Gefahrenstufen und Schneedecken-Stabilität:
-              </p>
-
-              <div class="networks-grid">
-
-                <!-- Schneehöhen & Neuschnee -->
-                <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🏔️</span>
-                      <span class="net-name">Schneehöhe, Neuschnee (24h/48h) & Zustand</span>
-                    </div>
-                    <span class="net-provider-pill">LAWIS & ERA5-Land</span>
-                  </div>
-                  <p class="net-desc">Erfasst die Gesamtschneehöhe am Berg und im Tal via Ultraschall-/Lasersensoren.
-                    Berechnet 24h- und 48h-Neuschneezuwächse (cm), Schneedichte (kg/m³) und physikalischen Schneezustand
-                    (Pulverschnee, Firn, Nassschnee, Bruchharsch).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag snow">Gesamtschnee (cm)</span>
-                    <span class="source-param-tag snow">24h / 48h Neuschnee</span>
-                    <span class="source-param-tag">Schneedichte</span>
-                    <span class="source-param-tag green">Schneezustands-Klassifikation</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Quelle: LAWIS, LfU Bayern, SLF Davos, ERA5</span>
-                    <div class="net-status active">● Stündlich geeicht</div>
-                  </div>
-                </div>
-
-                <!-- EAWS Lawinenlagebericht -->
-                <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">⚠️</span>
-                      <span class="net-name">Offizieller Lawinenlagebericht (EAWS)</span>
-                    </div>
-                    <span class="net-provider-pill">Offizieller Standard</span>
-                  </div>
-                  <p class="net-desc">Vollständige Integration der offiziellen 5-stufigen europäischen
-                    Lawinengefahrenskala (Stufe 1 Gering bis 5 Sehr groß). Analyse der 4 Kern-Gefahrenmuster
-                    (Triebschnee, Altschnee, Nassschnee, Gleitschnee) unter Berücksichtigung von Exposition, Höhe und
-                    Hangsteilheit (>30°, >35°, >40°).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag alert">EAWS Stufe 1–5</span>
-                    <span class="source-param-tag alert">Triebschneeproblem</span>
-                    <span class="source-param-tag alert">Altschneeproblem</span>
-                    <span class="source-param-tag orange">Hangneigungs-Matrix</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Quelle: EAWS, LWD Bayern, LWD Tirol, SLF</span>
-                    <div class="net-status active">● Täglich 07:30 / 17:00</div>
-                  </div>
-                </div>
-
-                <!-- Nullgradgrenze & Schneefallgrenze -->
-                <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🎿</span>
-                      <span class="net-name">Nullgradgrenze & Schneefallgrenze</span>
-                    </div>
-                    <span class="net-provider-pill">3D-Atmosphäre</span>
-                  </div>
-                  <p class="net-desc">Berechnung der 0°C-Isotherme (m ü. M.) in der freien Atmosphäre und der effektiven
-                    orografischen Schneefallgrenze unter Einbezug der Feuchttemperatur (Wet-Bulb-Effekt),
-                    Verdunstungskälte bei starkem Schneefall und Tal-Inversionsschichten.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag snow">0°C-Grenze (m)</span>
-                    <span class="source-param-tag snow">Schneefallgrenze (m)</span>
-                    <span class="source-param-tag">Feuchttemperatur (Tw)</span>
-                    <span class="source-param-tag green">Isothermen-Profil</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Quelle: DWD ICON 3D & Barometrische Physik</span>
-                    <div class="net-status active">● Stündliche Berechnung</div>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 3: ALLES ZUM WETTER: NUMERISCHE VORHERSAGEMODELLE -->
-            <!-- ================================================================= -->
             <div class="sources-category-box" id="src-cat-weather">
               <div class="sources-category-header">
                 <div class="sources-category-title-wrap">
                   <span class="sources-cat-icon">☀️</span>
-                  <span class="sources-cat-title">Alles zum Wetter: Numerische Prognosemodelle</span>
+                  <span class="sources-cat-title">Wetter</span>
                 </div>
-                <span class="sources-cat-badge">Wettervorhersage & Physik</span>
+                <span class="sources-cat-badge">Vorhersage und Messwerte</span>
               </div>
-              <p class="sources-category-subtitle">
-                Hochauflösende Wettermodelle, Ensemble-Systeme und statistische Nachbearbeitung:
-              </p>
-
               <div class="networks-grid">
-
-                <!-- DWD ICON-D2 -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇩🇪</span>
-                      <span class="net-name">DWD ICON-D2 (Super-HD Alpenraum)</span>
-                    </div>
-                    <span class="net-provider-pill">2,2 km Gitter</span>
-                  </div>
-                  <p class="net-desc">Konvektionsauflösendes Hochpräzisionsmodell des Deutschen Wetterdienstes
-                    (Offenbach). Berechnet kleinräumige Gebirgsaufwinde, Föhndurchbrüche in Alpentälern, lokale Schauer-
-                    und Gewitterzellen sowie stündliche Windspitzen für +1h bis +48h.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Temperatur 2m</span>
-                    <span class="source-param-tag alert">Windspitzen & Böen</span>
-                    <span class="source-param-tag snow">Niederschlag & Schnee</span>
-                    <span class="source-param-tag">Föhneffekte</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Open-Meteo</span></div>
+                  <p class="net-desc">Vorhersage für 10 Tage, 15-Minuten-Werte, Schneehöhe, Geländehöhe und Ortssuche. Open-Meteo bündelt unter anderem ICON (DWD), IFS (ECMWF), GFS (NOAA) und AROME (Météo-France).</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Deutscher Wetterdienst (DWD)</span>
-                    <div class="net-status active">● Alle 3 Stunden neu</div>
+                    <span class="net-update">CC BY 4.0</span>
+                    <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- ECMWF IFS -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇪🇺</span>
-                      <span class="net-name">ECMWF IFS (Weltweiter Goldstandard)</span>
-                    </div>
-                    <span class="net-provider-pill">9 km High-Res</span>
-                  </div>
-                  <p class="net-desc">Das weltweit führende globale Wettermodell für mittelfristige Prognosen. Bildet
-                    das Rückgrat für die 10-Tage-Vorhersage, synoptische Großwetterlagen, 500-hPa-Geopotenzial,
-                    Frontdurchgänge und die verlässliche Trendermittlung.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">10-Tage-Trend</span>
-                    <span class="source-param-tag">Geopotenzial 500 hPa</span>
-                    <span class="source-param-tag">Großwetterlagen</span>
-                    <span class="source-param-tag green">Frontensysteme</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Deutscher Wetterdienst über Bright Sky</span></div>
+                  <p class="net-desc">Messwerte deutscher Stationen. Fällt Open-Meteo aus, liefert Bright Sky auch die Ersatzvorhersage (MOSMIX).</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Europäisches Zentrum (ECMWF)</span>
-                    <div class="net-status active">● 2× täglich (00Z & 12Z)</div>
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://brightsky.dev/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- NOAA GFS -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🇺🇸</span>
-                      <span class="net-name">NOAA GFS (Global Forecast System)</span>
-                    </div>
-                    <span class="net-provider-pill">13 km Global</span>
-                  </div>
-                  <p class="net-desc">Das unabhängige globale Wettermodell der USA. Wird in Best Weather für die
-                    Multi-Model-Diskrepanz-Engine herangezogen, um Vorhersageabweichungen (Niederschlags- und
-                    Windunterschiede) und Modellkonsens transparent darzustellen.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag orange">Modell-Diskrepanz</span>
-                    <span class="source-param-tag">Verlässlichkeits-Score</span>
-                    <span class="source-param-tag">GFS vs. ECMWF</span>
-                    <span class="source-param-tag green">Ensemble-Konsens</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">GeoSphere Austria</span></div>
+                  <p class="net-desc">Messwerte österreichischer Stationen (TAWES) und das 1-km-Kurzfristmodell für Österreich.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: NOAA National Weather Service</span>
-                    <div class="net-status active">● 4× täglich (6h-Takt)</div>
+                    <span class="net-update">CC BY 4.0</span>
+                    <a class="net-source-link" href="https://data.hub.geosphere.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- DWD MOSMIX-L -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">📍</span>
-                      <span class="net-name">DWD MOSMIX-L (Statistisches Post-Processing)</span>
-                    </div>
-                    <span class="net-provider-pill">Punktgenau</span>
-                  </div>
-                  <p class="net-desc">Statistische Kalibrierung von Modellvorhersagen durch jahrzehntelange Messreihen
-                    an realen Bodenstationen. Beseitigt systematische Modell-Verzerrungen an Talgrund- und
-                    Gipfelstandorten für maximale Punktgenauigkeit.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">5.400 Stationen</span>
-                    <span class="source-param-tag">Bias-Korrektur</span>
-                    <span class="source-param-tag">Lokale Temperaturkurve</span>
-                    <span class="source-param-tag green">Sonnenscheindauer</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">MeteoSchweiz</span></div>
+                  <p class="net-desc">Gemessene Schneehöhen und Temperaturen in der Schweiz.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: DWD MOSMIX-L OpenData</span>
-                    <div class="net-status active">● Stündliche Kalibrierung</div>
+                    <span class="net-update">Quelle: MeteoSchweiz</span>
+                    <a class="net-source-link" href="https://www.meteoschweiz.admin.ch/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">MET Norway</span></div>
+                  <p class="net-desc">Ersatzvorhersage, wenn Open-Meteo nicht erreichbar ist und der Deutsche Wetterdienst den Ort nicht abdeckt.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Data from MET Norway, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://api.met.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 4: LIVE-RADAR, 48H-PROGNOSEFILM & BLITZORTUNG -->
-            <!-- ================================================================= -->
+            <div class="sources-category-box" id="src-cat-warnings">
+              <div class="sources-category-header">
+                <div class="sources-category-title-wrap">
+                  <span class="sources-cat-icon">⚠️</span>
+                  <span class="sources-cat-title">Amtliche Wetterwarnungen</span>
+                </div>
+                <span class="sources-cat-badge">Vom zuständigen Dienst</span>
+              </div>
+              <div class="networks-grid">
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Deutscher Wetterdienst</span></div>
+                  <p class="net-desc">Warnungen für Gemeinden in Deutschland, Abruf über Bright Sky.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://www.dwd.de/warnungen" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">GeoSphere Austria</span></div>
+                  <p class="net-desc">Warnungen für Gemeinden in Österreich.</p>
+                  <div class="net-foot">
+                    <span class="net-update">GeoSphere Austria, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://warnungen.zamg.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">MeteoAlarm</span></div>
+                  <p class="net-desc">Warnungen der nationalen Wetterdienste für die Schweiz, Italien, Frankreich und Slowenien, nur in der iOS-App. Ausgabezeit und Herausgeber stehen bei jeder Warnung. Zwischen dieser App und meteoalarm.org sind Verzögerungen möglich.</p>
+                  <div class="net-foot">
+                    <span class="net-update">EUMETNET, MeteoAlarm</span>
+                    <a class="net-source-link" href="https://www.meteoalarm.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">National Weather Service</span></div>
+                  <p class="net-desc">Warnungen für die USA.</p>
+                  <div class="net-foot">
+                    <span class="net-update">NOAA / NWS, gemeinfrei</span>
+                    <a class="net-source-link" href="https://www.weather.gov/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Environment and Climate Change Canada</span></div>
+                  <p class="net-desc">Warnungen für Kanada.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Data Source: Environment and Climate Change Canada</span>
+                    <a class="net-source-link" href="https://weather.gc.ca/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">MET Norway</span></div>
+                  <p class="net-desc">Warnungen für Norwegen.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Data from MET Norway, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://www.met.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Natural Earth</span></div>
+                  <p class="net-desc">Vereinfachte Landes- und Regionsgrenzen, um Warnungen einem Ort zuzuordnen.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Gemeinfrei</span>
+                    <a class="net-source-link" href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="sources-category-box" id="src-cat-radar">
               <div class="sources-category-header">
                 <div class="sources-category-title-wrap">
                   <span class="sources-cat-icon">📡</span>
-                  <span class="sources-cat-title">Live-Radar, 48h-Prognosefilm & Blitzortung</span>
+                  <span class="sources-cat-title">Radar und Gewitter</span>
                 </div>
-                <span class="sources-cat-badge">Doppler & Nowcasting</span>
+                <span class="sources-cat-badge">Messung, Kurzfrist und Modell</span>
               </div>
-              <p class="sources-category-subtitle">
-                Echtzeit-Niederschlagsechos, stündliche 48h-Zukunftsbilder und Millisekunden-Blitzpeilung:
-              </p>
-
               <div class="networks-grid">
-
-                <!-- RainViewer Doppler-Radar -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🌧️</span>
-                      <span class="net-name">RainViewer HD Doppler-Radar (-2h bis jetzt)</span>
-                    </div>
-                    <span class="net-provider-pill">Echte Doppler-Reflektivität</span>
-                  </div>
-                  <p class="net-desc">Direkte Kachelintegration der nationalen Wetterradare (DWD RADOLAN, MeteoSchweiz
-                    Doppler, Austro Control). Liefert kalibrierte Doppler-Reflektivität (dBZ) im 10-Minuten-Takt von -2h
-                    bis zum aktuellen Live-Scan mit hardwarebeschleunigtem Preloading.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Radarreflektivität (dBZ)</span>
-                    <span class="source-param-tag snow">Regen- & Schneeechos</span>
-                    <span class="source-param-tag">MaxNativeZoom 7</span>
-                    <span class="source-param-tag green">60 FPS Hardware-Preload</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">DWD-Radarkomposit RV</span></div>
+                  <p class="net-desc">Gemessener Niederschlag im 1-km-Raster alle 5 Minuten und Kurzfristvorhersage bis 2 Stunden, für Deutschland und angrenzende Gebiete. Abruf über Bright Sky.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: RainViewer & Nationale Wetterdienste</span>
-                    <div class="net-status active">● Alle 10 Minuten live</div>
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://www.dwd.de/opendata" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- 48h Prognose-Radar -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🔮</span>
-                      <span class="net-name">48h Zukunfts-Radar & Niederschlagsfilm</span>
-                    </div>
-                    <span class="net-provider-pill">+1h bis +48h</span>
-                  </div>
-                  <p class="net-desc">Stündliche räumliche Niederschlags- und Schneefelder für 21 alpine
-                    Referenz-Koordinaten. Ermöglicht lückenloses Scrubbing über 48 Stunden mit meteorologischen
-                    Schnellsprung-Zwischenschritten (+3h, +6h, +12h, +18h, +24h, +30h, +36h, +42h, +48h).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">48h Zukunftsfilm</span>
-                    <span class="source-param-tag">Stündliche Zwischenschritte</span>
-                    <span class="source-param-tag snow">Alpinschnee-Tracking</span>
-                    <span class="source-param-tag green">Zell-Intensität (mm/h)</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Niederschlag bis 48 Stunden</span></div>
+                  <p class="net-desc">Stündliche Modellwerte für ausgewählte Orte, dazwischen berechnet. Das ist eine Vorhersage und keine Messung.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Open-Meteo High-Resolution Ensemble</span>
-                    <div class="net-status active">● Stündliche Berechnung</div>
+                    <span class="net-update">Open-Meteo, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- Blitzortung.org -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">⚡</span>
-                      <span class="net-name">Blitzortung.org Community TOA & Gewitter-Tracker</span>
-                    </div>
-                    <span class="net-provider-pill">Millisekunden-Echtzeit</span>
-                  </div>
-                  <p class="net-desc">Weltweites Sensornetzwerk aus VLF-Empfängern zur Blitzortung per Time-of-Arrival
-                    (TOA) Methode. Berechnet die Entfernung zum nächsten Blitz, Blitztyp (Wolke-Boden CG vs. Wolke-Wolke
-                    IC), Stromstärke in kA, Schallaufzeit (Donner-Sekunden = km × 3) und Eintreffzeit (ETA).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag alert">Wolke-Boden (CG)</span>
-                    <span class="source-param-tag alert">Wolke-Wolke (IC)</span>
-                    <span class="source-param-tag">Donner-Verzögerung</span>
-                    <span class="source-param-tag orange">Eintreffzeit (ETA)</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Gewitterrisiko</span></div>
+                  <p class="net-desc">Aus Wettercode und Gewitterenergie (CAPE) der Vorhersage berechnet. Die App zeigt keine gemessenen Blitze.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Blitzortung.org TOA Community</span>
-                    <div class="net-status active">● Live-Millisekunden-Push</div>
+                    <span class="net-update">Open-Meteo, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
               </div>
             </div>
 
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 5: 10M-GELÄNDEMODELL & MIKROKLIMA-PHYSIK -->
-            <!-- ================================================================= -->
-            <div class="sources-category-box" id="src-cat-micro">
+            <div class="sources-category-box" id="src-cat-snow">
               <div class="sources-category-header">
                 <div class="sources-category-title-wrap">
-                  <span class="sources-cat-icon">🦅</span>
-                  <span class="sources-cat-title">10m-Geländemodell & Alpine Mikroklima-Physik</span>
+                  <span class="sources-cat-icon">❄️</span>
+                  <span class="sources-cat-title">Schnee und Lawinen</span>
                 </div>
-                <span class="sources-cat-badge">Topografie & Physik</span>
+                <span class="sources-cat-badge">Amtliche Berichte</span>
               </div>
-              <p class="sources-category-subtitle">
-                Berechnung orografischer Wetterveränderungen an Steilhängen, Tälern und Gebirgskämmen:
-              </p>
-
               <div class="networks-grid">
-
-                <!-- Copernicus DEM -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🛰️</span>
-                      <span class="net-name">Copernicus DEM & NASA SRTM (10m / 30m Gitter)</span>
-                    </div>
-                    <span class="net-provider-pill">Satelliten-DEM</span>
-                  </div>
-                  <p class="net-desc">Hochauflösende Geländehöhen-Interpolation auf 10m-Raster. Berechnet die exakte
-                    Geländehöhe jedes Tourenpunkts, die Hangneigung (Slope in Grad) für Lawinenrisiken und die
-                    Hangexposition (Nord/Süd/Ost/West) für solare Einstrahlung.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">10m / 30m Höhenraster</span>
-                    <span class="source-param-tag orange">Hangneigung (Slope °)</span>
-                    <span class="source-param-tag">Exposition (Aspect)</span>
-                    <span class="source-param-tag green">Kamm-Kompression (Venturi)</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Lawinenwarndienste Bayern und Österreich</span></div>
+                  <p class="net-desc">Amtliche Berichte der Lawinenwarndienste Bayern, Tirol, Vorarlberg, Salzburg, Kärnten, Steiermark, Oberösterreich und Niederösterreich. Den Herausgeber und den Link zum Original zeigt die App beim Bericht. Ohne gültigen Bericht zeigt sie keine Gefahrenstufe.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Copernicus Digital Elevation Model</span>
-                    <div class="net-status active">● Geodätische Basis</div>
+                    <span class="net-update">Lawinenwarndienste der Länder, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://www.avalanches.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- MicroEngine Physik -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🧪</span>
-                      <span class="net-name">MicroEngine: Mikrometeorologische Gradienten</span>
-                    </div>
-                    <span class="net-provider-pill">Barometrische Physik</span>
-                  </div>
-                  <p class="net-desc">Physikalisches 4-Schichten-Modell (Talboden, Mittelstation, Gipfelgrat, freie
-                    Atmosphäre) nach dem feuchtadiabatischen Gradienten (0,65°C / 100m). Erkennt Temperaturinversionen
-                    (warmer Gipfel über Kaltluftsee), Lee-Föhneffekte und Kaltluftseen in Senken.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">4 Höhenschichten</span>
-                    <span class="source-param-tag green">Inversionserkennung</span>
-                    <span class="source-param-tag orange">Föhn-Lee-Erwärmung</span>
-                    <span class="source-param-tag">Kaltluftseen-Modellierung</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Lawinen.report</span></div>
+                  <p class="net-desc">Amtlicher Bericht für Tirol, Südtirol und das Trentino.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Best Weather MicroEngine Physik</span>
-                    <div class="net-status active">● Dynamisch je Koordinate</div>
+                    <span class="net-update">Lawinenwarndienste der Euregio, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://lawinen.report/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">AINEVA</span></div>
+                  <p class="net-desc">Amtliche Berichte für Venetien, Friaul-Julisch Venetien, die Lombardei, das Piemont und das Aostatal.</p>
+                  <div class="net-foot">
+                    <span class="net-update">AINEVA, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://bollettini.aineva.it/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">SLF Davos</span></div>
+                  <p class="net-desc">Amtliches Lawinenbulletin für die Schweiz.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Quelle: WSL-Institut für Schnee- und Lawinenforschung SLF</span>
+                    <a class="net-source-link" href="https://www.slf.ch/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Varsom / NVE</span></div>
+                  <p class="net-desc">Amtliche Lawinenwarnungen für Norwegen.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Varsler fra Snøskredvarslingen i Norge og www.varsom.no</span>
+                    <a class="net-source-link" href="https://www.varsom.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Avalanche.org</span></div>
+                  <p class="net-desc">Lawinenberichte der regionalen Warnzentren in den USA. Das zuständige Zentrum steht beim Bericht.</p>
+                  <div class="net-foot">
+                    <span class="net-update">National Avalanche Center und regionale Zentren</span>
+                    <a class="net-source-link" href="https://avalanche.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">EAWS-Regionen</span></div>
+                  <p class="net-desc">Grenzen der Warnregionen.</p>
+                  <div class="net-foot">
+                    <span class="net-update">CC0</span>
+                    <a class="net-source-link" href="https://regions.avalanches.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 6: STADTKLEINWETTER, BIOWETTER & UMWELT-MESSNETZE -->
-            <!-- ================================================================= -->
             <div class="sources-category-box" id="src-cat-urban">
               <div class="sources-category-header">
                 <div class="sources-category-title-wrap">
-                  <span class="sources-cat-icon">🏙️</span>
-                  <span class="sources-cat-title">Stadtklima, Biowetter & Umwelt-Messnetze</span>
+                  <span class="sources-cat-icon">🌿</span>
+                  <span class="sources-cat-title">Luft, Pollen und UV</span>
                 </div>
-                <span class="sources-cat-badge">Umwelt & Gesundheit</span>
+                <span class="sources-cat-badge">Modellwerte</span>
               </div>
-              <p class="sources-category-subtitle">
-                Messdaten zu Feinstaub, Schadstoffen, Pollenflug, UV-Strahlung und thermischem Wohlbefinden:
-              </p>
-
               <div class="networks-grid">
-
-                <!-- Copernicus CAMS & UBA -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">💨</span>
-                      <span class="net-name">Copernicus CAMS & Umweltbundesamt (UBA)</span>
-                    </div>
-                    <span class="net-provider-pill">Europäischer CAQI</span>
-                  </div>
-                  <p class="net-desc">Atmosphärisches Umwelt-Monitoring zur stündlichen Messung von Feinstaub (PM2.5,
-                    PM10), bodennahem Ozon (O₃), Stickstoffdioxid (NO₂) und Schwefeldioxid (SO₂) mit Einstufung in den
-                    offiziellen europäischen Luftqualitätsindex (CAQI 1–5).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag alert">Feinstaub PM2.5 / PM10</span>
-                    <span class="source-param-tag orange">Ozon (O₃)</span>
-                    <span class="source-param-tag">Stickstoffdioxid (NO₂)</span>
-                    <span class="source-param-tag green">CAQI Luftqualitäts-Index</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">Copernicus CAMS über Open-Meteo</span></div>
+                  <p class="net-desc">Feinstaub, Ozon, Stickstoffdioxid, Pollen und UV-Index. Alle Werte sind Modellwerte und keine Messungen vor Ort.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Copernicus CAMS & Umweltbundesamt</span>
-                    <div class="net-status active">● Stündliche Messwerte</div>
+                    <span class="net-update">Generated using Copernicus Atmosphere Monitoring Service information, CC BY 4.0</span>
+                    <a class="net-source-link" href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- DWD Pollenflug -->
-                <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🌸</span>
-                      <span class="net-name">DWD Pollenflug-Gefahrenindex (Medizin-Meteorologie)</span>
-                    </div>
-                    <span class="net-provider-pill">8 Allergene</span>
-                  </div>
-                  <p class="net-desc">Amtliche Gefahrenstufen für die 8 wichtigsten allergenen Pflanzenarten: Birke,
-                    Gräser, Hasel, Erle, Esche, Beifuß, Ambrosia und Roggen (Stufe 0: Keine bis Stufe 3: Hohe Belastung)
-                    mit saisonalen Blühprognosen.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag orange">8 Allergen-Arten</span>
-                    <span class="source-param-tag alert">Pollen-Warnstufen</span>
-                    <span class="source-param-tag">Allergiker-Schutzhinweise</span>
-                    <span class="source-param-tag green">Saisonale Phänologie</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Quelle: DWD Medizin-Meteorologie & PID</span>
-                    <div class="net-status active">● Täglich aktualisiert</div>
-                  </div>
-                </div>
-
-                <!-- Biowetter & UV-Index -->
-                <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🌡️</span>
-                      <span class="net-name">Biowetter, Gefühlte Temperatur & UV-Index</span>
-                    </div>
-                    <span class="net-provider-pill">Klima-Michel-Modell</span>
-                  </div>
-                  <p class="net-desc">Biometeorologische Wärmebilanz des menschlichen Körpers (Gefühlte Temperatur nach
-                    Klima-Michel unter Einbezug von Windchill, Strahlung und Luftfeuchte). UV-Index (1 bis 11+) mit
-                    maximaler Sonnenbrandzeit und Schutzmaßnahmen.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">Klima-Michel-Modell</span>
-                    <span class="source-param-tag">Gefühlte Temperatur</span>
-                    <span class="source-param-tag orange">UV-Index & Schutzzeit</span>
-                    <span class="source-param-tag alert">Thermischer Stress</span>
-                  </div>
-                  <div class="net-foot">
-                    <span class="net-update">Quelle: DWD Biowetter & NOAA UV Engine</span>
-                    <div class="net-status active">● Stündliche Berechnung</div>
-                  </div>
-                </div>
-
               </div>
             </div>
 
-            <!-- ================================================================= -->
-            <!-- KATEGORIE 7: SPORT, TOUREN-ROUTING & KARTENTECHNOLOGIE -->
-            <!-- ================================================================= -->
-            <div class="sources-category-box" id="src-cat-sports">
+            <div class="sources-category-box" id="src-cat-maps">
               <div class="sources-category-header">
                 <div class="sources-category-title-wrap">
-                  <span class="sources-cat-icon">🚴</span>
-                  <span class="sources-cat-title">Sport, Touren-Routing & Kartentechnologie</span>
+                  <span class="sources-cat-icon">🗺️</span>
+                  <span class="sources-cat-title">Karten, Gelände und Orte</span>
                 </div>
-                <span class="sources-cat-badge">Alpinsport & GIS</span>
+                <span class="sources-cat-badge">Darstellung</span>
               </div>
-              <p class="sources-category-subtitle">
-                Schweizer SAC-Wanderskala, DIN 33466 / Munter-Formel, Radsport-Wattphysik und GIS-Karten:
-              </p>
-
               <div class="networks-grid">
-
-                <!-- SAC Wanderskala & Watt-Physik -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">⏱️</span>
-                      <span class="net-name">SAC-Wanderskala, DIN 33466 & Watt-Steigungsphysik</span>
-                    </div>
-                    <span class="net-provider-pill">Alpiner Standard</span>
-                  </div>
-                  <p class="net-desc">Differenzierte Tourenzeit- und Wetterfenster-Berechnung für Wandern (SAC-Norm
-                    T1–T6: 4 km/h flach, 400 Hm/h Aufstieg mit Munter-Formel) und Radsport (Watt-äquivalente
-                    Steigungsmodelle nach Minetti mit 4 individuellen Fitness-Stufen: Gemütlich, Normal, Sportlich,
-                    Profi).</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag">SAC T1–T6 Skala</span>
-                    <span class="source-param-tag green">DIN 33466 Marschzeit</span>
-                    <span class="source-param-tag">Watt-Steigungsmodell</span>
-                    <span class="source-param-tag orange">4 Fitness-Stufen</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">OpenStreetMap</span></div>
+                  <p class="net-desc">Kartendaten für alle Karten außer dem Satellitenbild.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: Schweizer Alpen-Club (SAC) & Minetti</span>
-                    <div class="net-status active">● Dynamisch je GPX-Route</div>
+                    <span class="net-update">© OpenStreetMap-Mitwirkende, ODbL</span>
+                    <a class="net-source-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
-
-                <!-- Basiskarten & Satellit -->
                 <div class="network-item">
-                  <div class="net-head">
-                    <div class="net-title-group">
-                      <span class="net-flag">🗺️</span>
-                      <span class="net-name">Kartografie: OpenTopoMap, CartoDB & Esri Satellite</span>
-                    </div>
-                    <span class="net-provider-pill">4 GIS-Ebenen</span>
-                  </div>
-                  <p class="net-desc">Vier nahtlos umschaltbare GIS-Basiskarten: Topografisches OpenTopo Relief mit
-                    Geländeschummerung und Höhenlinien, CartoDB Dark Matter Kontrastkarte für Radarbeobachtung, Esri
-                    World Imagery Satelliten-Orthophotos und OSM Standard.</p>
-                  <div class="sources-tags-row">
-                    <span class="source-param-tag green">OpenTopo Relief & Konturen</span>
-                    <span class="source-param-tag">CartoDB Dark Matter</span>
-                    <span class="source-param-tag">Esri HD-Satellitenbilder</span>
-                    <span class="source-param-tag">OpenStreetMap Standard</span>
-                  </div>
+                  <div class="net-head"><span class="net-name">OpenFreeMap</span></div>
+                  <p class="net-desc">Helle und dunkle Karte als Vektorkarte im Schema von OpenMapTiles.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: OSM, OpenTopoMap, CartoDB, Esri</span>
-                    <div class="net-status active">● Weltweiter Geodatenstand</div>
+                    <span class="net-update">OpenFreeMap © OpenMapTiles, Data from OpenStreetMap</span>
+                    <a class="net-source-link" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">OpenTopoMap</span></div>
+                  <p class="net-desc">Topografische Karte mit Höhenlinien.</p>
+                  <div class="net-foot">
+                    <span class="net-update">© OpenTopoMap, CC BY-SA 3.0</span>
+                    <a class="net-source-link" href="https://opentopomap.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">EOxCloudless</span></div>
+                  <p class="net-desc">Satellitenbild aus Sentinel-2-Aufnahmen des Jahres 2017.</p>
+                  <div class="net-foot">
+                    <span class="net-update">EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2017), CC BY 4.0</span>
+                    <a class="net-source-link" href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Terrain Tiles (AWS)</span></div>
+                  <p class="net-desc">Geländehöhen für Karte und Touren.</p>
+                  <div class="net-foot">
+                    <span class="net-update">Mapzen, SRTM, GMTED, EU-DEM und weitere</span>
+                    <a class="net-source-link" href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">BigDataCloud</span></div>
+                  <p class="net-desc">Ortsname zu deinem GPS-Standort. Gesuchte Orte werden nicht übermittelt.</p>
+                  <div class="net-foot">
+                    <span class="net-update">BigDataCloud</span>
+                    <a class="net-source-link" href="https://www.bigdatacloud.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+              </div>
+            </div>
 
+            <div class="sources-category-box" id="src-cat-calc">
+              <div class="sources-category-header">
+                <div class="sources-category-title-wrap">
+                  <span class="sources-cat-icon">🧮</span>
+                  <span class="sources-cat-title">Eigene Berechnungen</span>
+                </div>
+                <span class="sources-cat-badge">Best Weather</span>
+              </div>
+              <div class="networks-grid">
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Höhe, Schnee und Touren</span></div>
+                  <p class="net-desc">Höhenkorrektur, Schneefallgrenze, Inversion, Marschzeit und Belastung berechnet die App selbst aus den Daten oben. Die Ergebnisse sind Schätzungen.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="sources-category-box" id="src-cat-software">
+              <div class="sources-category-header">
+                <div class="sources-category-title-wrap">
+                  <span class="sources-cat-icon">📦</span>
+                  <span class="sources-cat-title">Verwendete Software</span>
+                </div>
+                <span class="sources-cat-badge">Open Source</span>
+              </div>
+              <div class="networks-grid">
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">Leaflet</span></div>
+                  <p class="net-desc">Kartenbibliothek. © 2010–2023 Volodymyr Agafonkin, © 2010–2011 CloudMade.</p>
+                  <div class="net-foot">
+                    <span class="net-update">BSD 2-Clause</span>
+                    <a class="net-source-link" href="https://github.com/Leaflet/Leaflet/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">protomaps-leaflet</span></div>
+                  <p class="net-desc">Zeichnet die Vektorkarten. © Protomaps LLC und Mitwirkende.</p>
+                  <div class="net-foot">
+                    <span class="net-update">BSD 3-Clause</span>
+                    <a class="net-source-link" href="https://github.com/protomaps/protomaps-leaflet/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -3960,15 +3674,15 @@
     <footer class="app-footer" id="app-footer">
       <div class="footer-container">
         <div class="footer-info">
-          <span class="footer-app-name">Best Weather Pro</span>
+          <span class="footer-app-name">Best Weather</span>
           <span class="footer-dot">•</span>
-          <span class="footer-tagline">Alpine High-Precision Meteorological Intelligence</span>
+          <span class="footer-tagline">Wetter für Alltag und Berge</span>
         </div>
         <div class="footer-actions">
           <button type="button" class="footer-source-trigger tab-btn" data-tab="tab-networks"
             title="Offizielle Messnetze und Datenquellen einsehen">
             <span class="fst-icon">📡</span>
-            <span class="fst-text">Quellen &amp; Messnetze</span>
+            <span class="fst-text">Datenquellen</span>
           </button>
         </div>
       </div>
@@ -4179,7 +3893,7 @@
         <div class="modal-title-col">
           <div class="modal-location-badge" id="bdm-location-badge">📍 München (519 m)</div>
           <h2 class="modal-day-title" id="bdm-title">💨 Wind &amp; Böen — Detailanalyse</h2>
-          <span class="modal-condition" id="bdm-subtitle">Echtzeit-Messung &amp; orografische Gradienten</span>
+          <span class="modal-condition" id="bdm-subtitle">Aktuelle Werte &amp; orografische Gradienten</span>
         </div>
         <button type="button" id="bento-modal-close" class="close-modal-btn" title="Schließen (Esc)"
           aria-label="Details schließen">✕</button>
@@ -4268,42 +3982,17 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL: WEBCAM HIGH-RES PREVIEW -->
-  <!-- =================================================================== -->
-  <div class="modal-overlay" id="webcam-modal-overlay" style="display:none;" role="dialog" aria-modal="true"
-    aria-labelledby="webcam-modal-title">
-    <div class="modal-card webcam-modal-card">
-      <div class="modal-header">
-        <div class="modal-title" id="webcam-modal-title">Live-Webcam</div>
-        <button type="button" class="modal-close-btn" id="webcam-modal-close"
-          aria-label="Webcam-Vorschau schließen">✕</button>
-      </div>
-      <div class="modal-body webcam-modal-body">
-        <img id="webcam-modal-img" alt="Webcam Live View" class="webcam-modal-img">
-        <div class="webcam-modal-meta" id="webcam-modal-meta">--</div>
-        <div class="webcam-modal-actions">
-          <a id="webcam-official-link" href="#"
-            target="_blank" rel="noopener noreferrer" class="action-btn" style="display:none;"></a>
-          <a id="webcam-external-link" href="#" target="_blank" rel="noopener noreferrer" class="action-btn"
-            style="background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);">🏔️ Auf bergfex ansehen</a>
-          <button type="button" class="action-btn action-btn-secondary" id="webcam-modal-close-action"
-            aria-label="Webcam schließen">✕ Schließen</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- =================================================================== -->
-  <!-- MODAL: ALPINE OFFLINE-NOTFALLKARTE (SKITOUR / BERG)                 -->
+  <!-- MODAL: NOTRUFNUMMERN & POSITION                                     -->
   <!-- =================================================================== -->
   <div class="modal-overlay" id="skitour-emergency-modal" style="display:none;" role="dialog" aria-modal="true"
     aria-labelledby="stem-title">
     <div class="modal-card emergency-modal-card">
       <div class="modal-header">
-        <div class="modal-title" id="stem-title">🆘 Alpine Notfallkarte (Offline-fähig)</div>
+        <div class="modal-title" id="stem-title">🆘 Notrufnummern &amp; Position</div>
         <button type="button" class="modal-close-btn" id="skitour-emergency-close"
-          aria-label="Notfallkarte schließen">✕</button>
+          aria-label="Notrufnummern schließen">✕</button>
       </div>
       <div class="modal-body emergency-modal-body">
         <div class="em-coords-box">
@@ -4339,6 +4028,20 @@
           Wie viele Verletzte / Verschüttete? Wetter &amp; Landebedingungen für Hubschrauber!
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL: AMTLICHE WETTERWARNUNGEN                                     -->
+  <!-- =================================================================== -->
+  <div class="modal-overlay" id="official-warnings-modal" style="display:none;" role="dialog" aria-modal="true"
+    aria-labelledby="ow-title">
+    <div class="modal-card glass-card ow-modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="ow-title">Amtliche Wetterwarnungen</div>
+        <button type="button" class="modal-close-btn" id="ow-close" aria-label="Warnungen schließen">✕</button>
+      </div>
+      <div class="ow-body" id="ow-body"></div>
     </div>
   </div>
 
@@ -4534,7 +4237,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Autonome iOS-PWA & Service-Worker Update-Engine -->
-  <script type="module" src="./core/updaterBoot.js?v=2.68.3"></script>
+  <script type="module" src="./core/updaterBoot.js?v=2.69.0"></script>
 </body>
 
 </html>

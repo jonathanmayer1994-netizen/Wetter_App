@@ -5,12 +5,14 @@ import { MicroEngine } from '../microEngine.js';
  * Ensemble meteogram, Bento Grid telemetry, and hazard alerts.
  */
 
+import { getBannerWarning, refreshOfficialWarnings } from './warnings.js';
 import { state } from '../core/state.js';
+import { locationTimeMs } from '../core/timeUtils.js';
 import { WMO_CODES } from '../core/constants.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
 import { convertTempValue, formatTemp, formatTempDelta, getTempUnitSymbol } from '../core/domUtils.js';
 import { computeHailRiskScore, analyzeRainNowcastSeries, buildMinutely15Slots } from '../core/nowcastEngine.js';
-import { RainViewerRadarStore } from './map/mapStores.js';
+import { DwdRadarStore } from './map/dwdRadarStore.js';
 import { updateFavStarUI } from './favorites.js';
 import { AlpineStorage } from '../storage.js';
 
@@ -93,7 +95,7 @@ export function getInversionFogStatus(
   const curRh = cur?.relative_humidity_2m ?? 0;
   const curCode = cur?.weather_code ?? 0;
   const hasExplicitFogInsight = orographicInsights.some(
-    (i) => i.type === 'inversion_fog_detected' || i.type === 'webcam_inversion_groundtruth'
+    (i) => i.type === 'inversion_fog_detected'
   );
   const hasInversionFog = hasExplicitFogInsight
     || (isInversionActive && (curRh >= 82 || curCode === 45 || curCode === 48));
@@ -283,6 +285,15 @@ const HERO_ICON_CITY_SVG = `<svg class="hero-inline-svg" width="12" height="12" 
 const HERO_ICON_MTN_SVG = `<svg class="hero-inline-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l6.5-11 4.2 6.2 2.8-4.1L21 19H3z"/></svg>`;
 const HERO_ICON_STATION_SVG = `<svg class="hero-inline-svg hero-station-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"/></svg>`;
 
+
+/** Name und Link des Anbieters der Vorhersage. Open-Meteo verlangt einen Link direkt bei den Wetterdaten. */
+export function getForecastProvider(weather) {
+  const fallback = weather?._providerFallback || '';
+  if (fallback.startsWith('MET')) return { name: 'MET Norway', url: 'https://www.met.no/', isFallback: true };
+  if (fallback) return { name: 'Deutscher Wetterdienst', url: 'https://www.dwd.de/', isFallback: true };
+  return { name: 'Open-Meteo', url: 'https://open-meteo.com/', isFallback: false };
+}
+
 function buildHeroWeatherSvg(wmoCode, isDay, isPrecip, precipType) {
   const cloudPath = `<path d="M6.5 14.8h10.4a3.5 3.5 0 0 0 .35-6.98A4.8 4.8 0 0 0 7.1 8.7a3.6 3.6 0 0 0-.6 6.1Z" fill="rgba(224,242,254,0.92)"/>`;
   if (wmoCode >= 95) {
@@ -377,11 +388,11 @@ export function updateAlpineSkyIllumination(weatherData, elevation) {
   const sunsetStr = weatherData.daily.sunset[todayIdx] || weatherData.daily.sunset[0];
   if (!sunriseStr || !sunsetStr) return;
 
-  const sunrise = new Date(sunriseStr);
-  const sunset = new Date(sunsetStr);
+  const sunriseMs = locationTimeMs(sunriseStr, weatherData.utc_offset_seconds);
+  const sunsetMs = locationTimeMs(sunsetStr, weatherData.utc_offset_seconds);
 
-  const diffSunriseMin = (now.getTime() - sunrise.getTime()) / 60000;
-  const diffSunsetMin = (now.getTime() - sunset.getTime()) / 60000;
+  const diffSunriseMin = (now.getTime() - sunriseMs) / 60000;
+  const diffSunsetMin = (now.getTime() - sunsetMs) / 60000;
 
   if (diffSunriseMin >= -60 && diffSunriseMin < -10) {
     // Morgendämmerung
@@ -507,6 +518,10 @@ export function renderOverviewTab() {
     } else if (m && m.regionalModelName) {
       srcLabel = `${m.regionalModelName} / ECMWF`;
     }
+    const provider = getForecastProvider(w);
+    if (!provider.isFallback) srcLabel = `Open-Meteo · ${srcLabel}`;
+    src.href = provider.url;
+    src.title = `Wetterdaten: ${provider.name}`;
     src.innerHTML = `${HERO_ICON_STATION_SVG}<span>${escapeHtml(srcLabel)}</span>`;
   }
   // Präzise Bestimmung von Niederschlagstyp (Schnee/Schneeregen/Regen) und Schneefallgrenze / 0°C-Niveau
@@ -673,6 +688,7 @@ export function renderOverviewTab() {
 
   // Akuter Unwetter- & Gefahren-Banner (Top Priority Alert)
   updateHeroHazardAlert(cur, daily, w.hourly, m);
+  refreshOfficialWarnings(state.currentLocation, () => updateHeroHazardAlert(cur, daily, w.hourly, m));
 }
 
 // =============================================================================
@@ -690,17 +706,18 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
   const msgElem = document.getElementById('hha-msg');
   const actionBtn = document.getElementById('hha-action-btn');
 
-  let hazard = null;
+  // 0. Amtliche Warnungen ab Stufe Orange stehen immer vor den eigenen Hinweisen
+  let hazard = getBannerWarning(2);
 
-  // 1. Akutes Gewitter & Blitzschlag (Priorität 1)
+  // 1. Gewitter laut Wettermodell (Priorität 1)
   const isThunder = [95, 96, 99].includes(cur.weather_code) ||
     (hourly && hourly.weather_code && [95, 96, 99].includes(hourly.weather_code[curHourIdx]));
-  if (isThunder) {
+  if (!hazard && isThunder) {
     const isSevere = cur.weather_code === 96 || cur.weather_code === 99;
     hazard = {
       icon: '⚡',
-      badge: isSevere ? 'SCHWERES GEWITTER & HAGEL' : 'AKUTE GEWITTERWARNUNG',
-      msg: 'Blitzentladungen & Unwetter in Standortnähe. Grate, Gipfel & offene Flächen sofort meiden.',
+      badge: isSevere ? 'GEWITTER MIT HAGEL LAUT VORHERSAGE' : 'GEWITTER LAUT VORHERSAGE',
+      msg: 'Das Wettermodell rechnet aktuell mit Gewittern. Grate, Gipfel und offene Flächen meiden.',
       actionText: 'Live-Radar ➔',
       action: () => {
         switchTab('tab-map');
@@ -719,8 +736,8 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
     if (peakGust >= 75) {
       hazard = {
         icon: '🌪️',
-        badge: peakGust >= 100 ? 'ORKANWARNUNG' : 'STURMWARNUNG',
-        msg: `Schwere Sturmböen bis zu ${peakGust} km/h gemessen. Achtung vor Astbruch & Absturzgefahr auf Höhenwegen.`,
+        badge: peakGust >= 100 ? 'ORKANARTIGE BÖEN LAUT VORHERSAGE' : 'STURMBÖEN LAUT VORHERSAGE',
+        msg: `Heute sind Böen bis ${peakGust} km/h möglich. Achtung vor Astbruch und Absturzgefahr auf Höhenwegen.`,
         actionText: 'Windströmung ➔',
         action: () => {
           switchTab('tab-map');
@@ -735,12 +752,12 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
   // 3. Lawinenwarnstufe >= 3 ausschließlich bei echten Berg-Standorten (nie bei Tal-Orten wie Oberstdorf)
   const activeAv = microData && (microData.avalancheReport || microData.avalanche);
   if (!hazard && state.currentLocation && state.currentLocation.isMountain === true && activeAv) {
-    const avLevel = activeAv.dangerLevel || 1;
-    if (avLevel >= 3) {
+    const avLevel = activeAv.dangerLevel;
+    if (activeAv.isOfficialBulletin && avLevel >= 3) {
       hazard = {
         icon: '⚠️',
-        badge: `${activeAv.isOfficialBulletin ? '🟢 OFFIZ. ' : ''}LAWINENWARNSTUFE ${avLevel} (${avLevel >= 4 ? 'GROSS' : 'ERHEBLICH'})`,
-        msg: `${activeAv.dangerTitle} über ${activeAv.criticalElevation?.toLocaleString('de-DE') || 2000} m: ${activeAv.safetyRule || 'Störanfällige Schneedecke & Triebschnee im Steilgelände.'}`,
+        badge: `AMTLICHE LAWINENWARNSTUFE ${avLevel}`,
+        msg: `${activeAv.dangerTitle}${activeAv.criticalElevation ? ` über ${activeAv.criticalElevation.toLocaleString('de-DE')} m` : ''}: ${activeAv.safetyRule}`,
         actionText: 'Lawinenbericht ➔',
         action: () => {
           switchTab('tab-mountain');
@@ -760,7 +777,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
     if (curPrecip >= 10 || precipSum >= 35 || [65, 67, 82].includes(cur.weather_code)) {
       hazard = {
         icon: '🌧️',
-        badge: 'STARKREGENWARNUNG',
+        badge: 'STARKREGEN LAUT VORHERSAGE',
         msg: `Intensive Niederschlagsmengen (${Math.round(Math.max(curPrecip, precipSum))} mm). Erhöhte Aquaplaning- & Überflutungsgefahr.`,
         actionText: 'Regenradar ➔',
         action: () => {
@@ -780,7 +797,7 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
     if (isFreezing) {
       hazard = {
         icon: '🧊',
-        badge: 'GLATTEISWARNUNG',
+        badge: 'GLÄTTE MÖGLICH LAUT VORHERSAGE',
         msg: 'Gefrierende Nässe / Glatteisbildung auf Fahrbahnen, Brücken und Bergsteigen.',
         actionText: '24h-Details ➔',
         action: () => {
@@ -794,6 +811,9 @@ export function updateHeroHazardAlert(cur, daily, hourly, microData) {
       };
     }
   }
+
+  // Gelbe amtliche Warnungen erscheinen, wenn sonst nichts anliegt
+  if (!hazard) hazard = getBannerWarning(1);
 
   // Banner ein- oder ausblenden
   if (hazard) {
@@ -1105,11 +1125,11 @@ function createHourlyItemElement(pt, label, tag, typeClass, isFog = false) {
       elevation: state.currentLocation?.elevation ?? 500,
       wCode: pt.code || 0
     });
-    metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${pt.precip.toFixed(1)}</span>`;
+    metricText = `<span style="font-size:11px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${pt.precip.toFixed(1)}</span>`;
   } else if (pt.pop > 15) {
-    metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pt.pop}%</span>`;
+    metricText = `<span style="font-size:11px; color:var(--ios-cyan);">${pt.pop}%</span>`;
   } else if (harm.sunMin >= 15 && pt.isDay) {
-    metricText = `<span style="font-size:9px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
+    metricText = `<span style="font-size:11px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
   }
 
   const llbBadgeHtml = getExactHourlyLlbBadge(pt.timestamp);
@@ -1220,11 +1240,11 @@ export function renderHourlySlider(hourly) {
           freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[idx] : null,
           wCode: code || 0
         });
-        metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
+        metricText = `<span style="font-size:11px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
       } else if (pop > 15) {
-        metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pop}%</span>`;
+        metricText = `<span style="font-size:11px; color:var(--ios-cyan);">${pop}%</span>`;
       } else if (harm.sunMin >= 15 && isDay) {
-        metricText = `<span style="font-size:9px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
+        metricText = `<span style="font-size:11px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
       }
 
       const llbBadgeHtml = getExactHourlyLlbBadge(t);
@@ -1288,11 +1308,11 @@ export function renderHourlySlider(hourly) {
           freezingLevelM: hourly.freezing_level_height ? hourly.freezing_level_height[i] : null,
           wCode: code || 0
         });
-        metricText = `<span style="font-size:9px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
+        metricText = `<span style="font-size:11px; color:${pMeta.color}; font-weight:700;">${pMeta.icon} ${precip.toFixed(1)}</span>`;
       } else if (pop > 15) {
-        metricText = `<span style="font-size:9px; color:var(--ios-cyan);">${pop}%</span>`;
+        metricText = `<span style="font-size:11px; color:var(--ios-cyan);">${pop}%</span>`;
       } else if (harm.sunMin >= 15 && isDay) {
-        metricText = `<span style="font-size:9px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
+        metricText = `<span style="font-size:11px; color:#fbbf24; font-weight:700;">☀️ ${harm.sunMin}m</span>`;
       }
 
       const llbBadgeHtml = getExactHourlyLlbBadge(t);
@@ -1322,16 +1342,16 @@ export function renderHourlySlider(hourly) {
     } else {
       const w = state.weatherData || {};
       const nowMs = Date.now();
-      const slots = buildMinutely15Slots(w.minutely_15, nowMs, 90);
+      const slots = buildMinutely15Slots(w.minutely_15, nowMs, 90, w.utc_offset_seconds);
       let radarMaxDbz = 0;
-      const frames = state.map?.radarFrames;
+      const frames = state.map?.unifiedRadarFrames;
       const loc = state.currentLocation;
-      if (Array.isArray(frames) && frames.length > 0 && loc && typeof RainViewerRadarStore?.sampleAtLatLon === 'function') {
+      if (Array.isArray(frames) && frames.length > 0 && loc) {
         for (const f of frames) {
           const ts = f.timestampMs || (f.time ? f.time * 1000 : 0);
           const diffMin = Math.round((ts - nowMs) / 60000);
           if (diffMin >= -5 && diffMin <= 60 && f.rvPath) {
-            const s = RainViewerRadarStore.sampleAtLatLon(loc.lat, loc.lon, f.rvPath, 6);
+            const s = DwdRadarStore.sampleAtLatLon(loc.lat, loc.lon, f.rvPath);
             if (s.hasTile && s.dbz > radarMaxDbz) radarMaxDbz = s.dbz;
             if (s.hasTile && s.rateMmH > 0) {
               slots.push({ minuteOffset: Math.max(0, diffMin), mmH: s.rateMmH, dbz: s.dbz });
@@ -3668,7 +3688,7 @@ export function getUvRiskMeta(uvRaw) {
   if (uv === 0) {
     return {
       uv,
-      label: 'Keine UV (Nacht)',
+      label: 'Keine UV-Belastung',
       color: '#30d158',
       hint: 'Kein UV-Schutz erforderlich.',
       sheetDesc: 'Aktuell keine relevante UV-Strahlung.',
@@ -3879,9 +3899,11 @@ export function computeAstronomicalSunData(daily, todayIdx, lat = 48) {
       sunriseStr = rise.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       sunsetStr = set.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       const totalMin = (set.getTime() - rise.getTime()) / 60000;
-      const elapsedMin = (now.getTime() - rise.getTime()) / 60000;
+      // rise/set sind Ortszeit-Uhrzeiten (Anzeige); für den Vergleich mit "jetzt" zählt der Zeitzonen-Offset des Ortes
+      const riseMs = locationTimeMs(daily.sunrise[todayIdx] || daily.sunrise[0], state.weatherData?.utc_offset_seconds);
+      const elapsedMin = (now.getTime() - riseMs) / 60000;
       daylightStr = `${(totalMin / 60).toFixed(1)} h Licht`;
-      isSunUp = now >= rise && now <= set;
+      isSunUp = elapsedMin >= 0 && elapsedMin <= totalMin;
       progressPct = Math.max(0, Math.min(100, (elapsedMin / totalMin) * 100));
     }
   }

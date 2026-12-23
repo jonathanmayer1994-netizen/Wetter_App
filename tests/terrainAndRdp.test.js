@@ -43,10 +43,10 @@ test('pointInRing and pointInGeoJsonGeom handle Polygon and MultiPolygon', () =>
   assert.equal(pointInGeoJsonGeom(10.5, 47.5, null), false);
 });
 
-test('getEawsScaleMeta clamps levels strictly into 1..5', () => {
-  assert.equal(getEawsScaleMeta(0).level, 1);
+test('getEawsScaleMeta knows levels 1 to 5 and never turns anything else into a level', () => {
+  for (const level of [0, 99, null, undefined]) assert.equal(getEawsScaleMeta(level).level, null);
   assert.equal(getEawsScaleMeta(3).label, 'Erheblich');
-  assert.equal(getEawsScaleMeta(99).level, 5);
+  assert.equal(getEawsScaleMeta(5).level, 5);
 });
 
 test('rdpDecimateIterative handles 50,000 points without stack overflow', () => {

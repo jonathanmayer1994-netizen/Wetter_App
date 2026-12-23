@@ -8,15 +8,16 @@ const EAWS_TABLE = Object.freeze({
   2: Object.freeze({ level: 2, label: 'Mäßig', color: '#fff200', textColor: '#000000' }),
   3: Object.freeze({ level: 3, label: 'Erheblich', color: '#f7931e', textColor: '#000000' }),
   4: Object.freeze({ level: 4, label: 'Groß', color: '#ed1c24', textColor: '#ffffff' }),
-  5: Object.freeze({ level: 5, label: 'Sehr Groß', color: '#991b1b', textColor: '#ffffff' })
+  5: Object.freeze({ level: 5, label: 'Sehr groß', color: '#991b1b', textColor: '#ffffff' })
 });
 
+const NO_RATING = Object.freeze({ level: null, label: 'Kein Bericht', color: '#475569', textColor: '#ffffff' });
+
 /**
- * Returns official EAWS danger scale metadata for levels 1–5.
- * @param {number} level
- * @returns {{ level: number, label: string, color: string, textColor: string }}
+ * Official EAWS metadata for levels 1–5. Everything else means "no official rating".
+ * @param {number|null|undefined} level
+ * @returns {{ level: number|null, label: string, color: string, textColor: string }}
  */
 export function getEawsScaleMeta(level) {
-  const clamped = Math.max(1, Math.min(5, Math.round(level || 1)));
-  return EAWS_TABLE[clamped] || EAWS_TABLE[1];
+  return EAWS_TABLE[/** @type {1|2|3|4|5} */ (level)] || NO_RATING;
 }

@@ -8,6 +8,7 @@ import {
   computeWetBulbTemp,
   calculateWetBulbSnowLevel
 } from '../alpinePhysics.js';
+import { closestTimeIndex } from '../timeUtils.js';
 
 const COMPASS_DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const PRESSURE_LEVELS = [1000, 925, 850, 700, 600, 500];
@@ -30,15 +31,7 @@ export function computeAltitudeProfileFull({ weatherData, peakElevation }) {
 
   // Finde den Index der aktuellen Stunde
   const nowMs = Date.now();
-  let startIdx = 0;
-  let minDiff = Infinity;
-  for (let i = 0; i < Math.min(48, h.time.length); i++) {
-    const diff = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-    if (diff < minDiff) {
-      minDiff = diff;
-      startIdx = i;
-    }
-  }
+  const startIdx = closestTimeIndex(h.time, weatherData.utc_offset_seconds, nowMs, 48);
 
   const maxSteps = Math.min(25, h.time.length - startIdx);
   const hourlyProfiles = [];

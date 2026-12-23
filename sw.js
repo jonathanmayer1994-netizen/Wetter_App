@@ -9,19 +9,16 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v2.68.3';
-const CACHE_NAME = `best-weather-v2.68.3-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v2.69.0';
+const CACHE_NAME = `best-weather-v2.69.0-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
-const RADAR_TILE_CACHE_NAME = 'best-weather-radar-tiles-v1';
 const API_CACHE_NAME = 'best-weather-api-v1';
 const MAX_STATIC_TILES = 480; // Synchron mit core/cacheConfig.js (CACHE_CONFIG.maxStaticTiles)
 const MAX_TERRARIUM_TILES = 64;
-const MAX_RADAR_TILES = 80;
 const MAX_API_ENTRIES = 30;
 const API_CACHE_TTL_MS = 30 * 60 * 1000;
 const STATIC_TILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const RADAR_TILE_TTL_MS = 45 * 60 * 1000;
 
 let activeBustToken = DEPLOY_TOKEN;
 
@@ -63,6 +60,15 @@ const STATIC_ASSETS = [
   './core/pollenEngine.js',
   './core/solarEngine.js',
   './core/scrollOptimizer.js',
+  './core/avalancheRegions.js',
+  './core/avalancheServices.js',
+  './core/officialWarnings.js',
+  './core/outdoorSafety.js',
+  './core/dwdRadar.js',
+  './core/inflate.js',
+  './core/geo/terrain.js',
+  './core/geo/warningAreas.js',
+  './core/geo/areaLookup.js',
   './data/sample-tours.js',
   './features/overview.js',
   './features/mountain.js',
@@ -74,6 +80,9 @@ const STATIC_ASSETS = [
   './features/map/mapCanvas.worker.js',
   './features/map/mapTimeline.js',
   './features/map/mapHud.js',
+  './features/map/baseMap.js',
+  './features/map/dwdRadarStore.js',
+  './features/warnings.js',
   './features/mapSolar.js',
   './features/search.js',
   './features/favorites.js',
@@ -91,6 +100,7 @@ const STATIC_ASSETS = [
   './icon-512.png',
   './vendor/leaflet/leaflet.css',
   './vendor/leaflet/leaflet.js',
+  './vendor/protomaps-leaflet/protomaps-leaflet.js',
   './vendor/leaflet/images/marker-icon.png',
   './vendor/leaflet/images/marker-icon-2x.png',
   './vendor/leaflet/images/marker-shadow.png'
@@ -341,7 +351,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.keys().then((keys) => Promise.all(
         keys
-          .filter((k) => k !== STATIC_TILE_CACHE_NAME && k !== TERRARIUM_TILE_CACHE_NAME && k !== RADAR_TILE_CACHE_NAME && k !== API_CACHE_NAME)
+          .filter((k) => k !== STATIC_TILE_CACHE_NAME && k !== TERRARIUM_TILE_CACHE_NAME && k !== API_CACHE_NAME)
           .map((k) => caches.delete(k))
       ))
     );
@@ -359,7 +369,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== STATIC_TILE_CACHE_NAME && key !== TERRARIUM_TILE_CACHE_NAME && key !== RADAR_TILE_CACHE_NAME && key !== API_CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== STATIC_TILE_CACHE_NAME && key !== TERRARIUM_TILE_CACHE_NAME && key !== API_CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -389,17 +399,12 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('elevation-tiles-prod.s3.amazonaws.com');
 
   const isStaticMapTile =
-    url.hostname.includes('tile.openstreetmap.org') ||
-    url.hostname.includes('tile.openstreetmap.fr') ||
-    url.hostname.includes('opentopomap.org') ||
-    url.hostname.includes('arcgisonline.com');
-
-  const isRadarTile =
-    url.hostname.includes('rainviewer.com') && !url.pathname.endsWith('.json');
+    (url.hostname === 'tiles.openfreemap.org' && url.pathname.endsWith('.pbf')) ||
+    url.hostname === 'tiles.maps.eox.at' ||
+    url.hostname.endsWith('.tile.opentopomap.org');
 
   const isMeteorologicalAPI =
-    url.hostname.includes('open-meteo.com') ||
-    (url.hostname.includes('rainviewer.com') && url.pathname.endsWith('.json'));
+    url.hostname.includes('open-meteo.com');
 
   // A0. Live-Connectivity-Probe (?netcheck=...): Niemals aus SW-Cache beantworten!
   if (isSameOrigin && url.searchParams.has('netcheck')) {
@@ -455,26 +460,6 @@ self.addEventListener('fetch', (event) => {
         }
         return netPromise;
       })
-    );
-    return;
-  }
-
-  // A1b. Ephemeral Radar Tiles: Network-First with Short TTL Separate Quota (never evicts basemaps)
-  if (isRadarTile) {
-    event.respondWith(
-      fetch(req)
-        .then((networkRes) => {
-          if (networkRes && networkRes.status === 200) {
-            event.waitUntil(putTileCacheWithQuota(RADAR_TILE_CACHE_NAME, MAX_RADAR_TILES, req, networkRes.clone()));
-          }
-          return networkRes;
-        })
-        .catch(async () => {
-          const cache = await caches.open(RADAR_TILE_CACHE_NAME);
-          const cached = await cache.match(req, { ignoreSearch: true });
-          if (cached && isTileFresh(cached, RADAR_TILE_TTL_MS)) return cached;
-          return cached || new Response(null, { status: 504, statusText: 'Offline Radar Tile Not Cached' });
-        })
     );
     return;
   }

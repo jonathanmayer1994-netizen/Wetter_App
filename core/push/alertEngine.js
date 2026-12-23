@@ -222,8 +222,8 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
       const alertObj = {
         type: 'severe',
         isEmergency: true,
-        title: `⚡ Akute Unwetterwarnung für ${locName}`,
-        body: 'Gewitter mit potentiellem Hagel oder Starkregen im Anzug! Bitte Schutz suchen.',
+        title: `⚡ Gewitter laut Vorhersage: ${locName}`,
+        body: 'In den nächsten Stunden sind Gewitter mit Hagel oder Starkregen möglich. Bitte rechtzeitig Schutz suchen.',
         tag: `severe-${timeInfo.dateString}-${currentHour}`,
         requireInteraction: true,
         data: { url: './', tab: 'tab-map', type: 'severe' }
@@ -250,7 +250,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     if (maxGust >= threshold && (!isWindCooldownActive || isSignificantIncrease)) {
       const alertObj = {
         type: 'wind',
-        title: `💨 Sturm- & Böenwarnung (${maxGust} km/h)`,
+        title: `💨 Sturmböen laut Vorhersage (${maxGust} km/h)`,
         body: `In ${locName} werden stürmische Böen von bis zu ${maxGust} km/h erwartet (Schwelle: >${threshold} km/h).`,
         tag: `wind-${timeInfo.dateString}-${Math.floor(currentHour / 3)}`,
         data: { url: './', tab: 'tab-map', type: 'wind' }
@@ -280,7 +280,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
     if (minUpcomingTemp !== null && curTemp !== null && minUpcomingTemp <= (rules.frostThreshold ?? 0) && curTemp > 1 && !isFrostCooldownActive) {
       const alertObj = {
         type: 'frost',
-        title: '❄️ Frost- & Glättewarnung',
+        title: '❄️ Frost und Glätte möglich',
         body: `Temperaturen fallen in Kürze auf ${minUpcomingTemp.toFixed(1)}°C. Glättegefahr auf Straßen und Gehwegen!`,
         tag: `frost-${timeInfo.dateString}-${Math.floor(currentHour / 6)}`,
         data: { url: './', tab: 'tab-overview', type: 'frost' }

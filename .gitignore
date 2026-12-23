@@ -43,6 +43,7 @@ dist-ios/
 !icon-192.png
 !icon-512.png
 !logo.png
+!design/app-icon/*.png
 !vendor/leaflet/images/*.png
 !tests/e2e/baselines/*.png
 scratch/

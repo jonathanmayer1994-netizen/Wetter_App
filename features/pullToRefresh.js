@@ -70,7 +70,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       'day-detail-modal',
       'bento-detail-modal',
       'gpx-modal-overlay',
-      'webcam-modal-overlay',
       'spotlight-modal-overlay',
       'notif-modal-overlay',
       'telemetry-diag-modal',

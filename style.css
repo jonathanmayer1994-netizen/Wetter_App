@@ -467,7 +467,7 @@ body[data-bg-theme="obsidian"] {
   border-radius: var(--radius-pill, 9999px);
   padding: 1.5px 6.5px;
   font-family: var(--font-mono, monospace);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
@@ -1651,6 +1651,225 @@ body[data-bg-theme="obsidian"] {
   color: var(--text-secondary);
 }
 
+.official-warnings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.official-warnings-row::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.official-warnings-row::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 16px;
+}
+
+.official-warnings-row:disabled {
+  cursor: default;
+}
+
+.official-warnings-row[data-tone="ok"]::before {
+  background: #4ade80;
+}
+
+.official-warnings-row[data-tone="active"] {
+  border-color: rgba(251, 146, 60, 0.7);
+}
+
+.official-warnings-row[data-tone="active"]::before {
+  background: #fb923c;
+}
+
+.ow-modal-card {
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  background: #0f1b33;
+}
+
+#ow-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.ow-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ow-item {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-left: 4px solid;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ow-item p {
+  margin: 6px 0 0;
+}
+
+.ow-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ow-item-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ow-level {
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ow-span {
+  font-weight: 600;
+}
+
+.ow-empty {
+  margin: 0 0 12px;
+}
+
+.ow-source,
+.ow-notice {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.ow-source a,
+.outdoor-light-list a {
+  color: #7dd3fc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.outdoor-light-card {
+  --light: #94a3b8;
+  border-left: 4px solid var(--light);
+}
+
+.outdoor-light-card[data-color="green"],
+.outdoor-light-list [data-color="green"] {
+  --light: #4ade80;
+}
+
+.outdoor-light-card[data-color="yellow"],
+.outdoor-light-list [data-color="yellow"] {
+  --light: #facc15;
+}
+
+.outdoor-light-card[data-color="red"],
+.outdoor-light-list [data-color="red"] {
+  --light: #ef4444;
+}
+
+.outdoor-light-list [data-color="grey"] {
+  --light: #94a3b8;
+}
+
+.outdoor-light-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.outdoor-light-lamp {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 18px var(--light);
+}
+
+.outdoor-light-head h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #ffffff;
+}
+
+.outdoor-light-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.outdoor-light-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #ffffff;
+}
+
+.outdoor-light-list li {
+  display: flex;
+  gap: 10px;
+}
+
+.ol-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--light);
+}
+
+.ssb-src-link {
+  display: inline-block;
+  padding: 6px 0;
+  color: #7dd3fc;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.av-diurnal-sub:empty {
+  display: none;
+}
+
+.av-no-report {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .hero-footer-bar {
   display: flex;
   align-items: center;
@@ -1668,6 +1887,7 @@ body[data-bg-theme="obsidian"] {
   font-size: 10.5px;
   font-weight: 500;
   color: inherit;
+  text-decoration: none;
   background: none;
   padding: 0;
   border-radius: 0;
@@ -1821,7 +2041,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .hourly-wind small {
-  font-size: 8.5px;
+  font-size: 10px;
   opacity: 0.85;
 }
 
@@ -2203,7 +2423,7 @@ body[data-bg-theme="obsidian"] {
 
 .dap-dot {
   opacity: 0.4;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 /* Col 6: Temperature (Min / Max) */
@@ -2560,7 +2780,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .iap-lbl {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;
@@ -2635,7 +2855,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .esb-time-label {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--text-tertiary);
   height: 10px;
@@ -2695,7 +2915,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .isg-lbl {
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--text-tertiary);
@@ -2715,7 +2935,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .isg-sub {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -2804,7 +3024,7 @@ body[data-bg-theme="obsidian"] {
   }
 
   .isg-lbl {
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.3px;
   }
 
@@ -2924,7 +3144,7 @@ body[data-bg-theme="obsidian"] {
 .compass-s,
 .compass-w {
   position: absolute;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   color: var(--text-tertiary);
 }
@@ -3282,7 +3502,7 @@ body[data-bg-theme="obsidian"] {
 }
 
 .usc-label {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
 }
@@ -5332,13 +5552,13 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .cti-uhi {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: #ff9f0a;
 }
 
 .cti-status {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   margin-top: 2px;
 }
@@ -5978,7 +6198,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .vmc-winner-badge {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: #30d158;
   background: rgba(48, 209, 88, 0.16);
@@ -6013,7 +6233,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .vmc-score-circle small {
-  font-size: 8px;
+  font-size: 10px;
   text-transform: uppercase;
   color: var(--text-tertiary);
   margin-top: 2px;
@@ -6131,7 +6351,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: #30d158;
   color: #06121e;
   border-radius: 50%;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 900;
   line-height: 1;
   animation: vcbPopIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -6685,7 +6905,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .aq-boost-tag {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   color: #ffd166;
   background: rgba(255, 209, 102, 0.1);
@@ -7305,7 +7525,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .tfi-label {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -7506,7 +7726,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   box-shadow: 0 4px 14px rgba(10, 132, 255, 0.45);
 }
 
-/* Alpin 3D Relief Tiles (Esri Dark Base + Native Dark 3D Relief + Crisp White Labels Above Canvas) */
+/* Alpin-Dunkel: OpenFreeMap + eigene Schummerung + Beschriftung über dem Wetter */
 .osm-dark-tiles .leaflet-tile {
   image-rendering: -webkit-optimize-contrast;
 }
@@ -7519,11 +7739,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 #interactive-map:not(.osm-dark-tiles) .leaflet-tile-pane {
   filter: brightness(var(--solar-tile-brightness, 1.0)) contrast(var(--solar-tile-contrast, 1.0));
   transition: filter 0.08s linear;
-}
-
-.osm-dark-tiles .ms-hillshade-tile {
-  filter: contrast(1.52) brightness(0.74) saturate(0.15);
-  opacity: 0.64 !important;
 }
 
 /* Alpin 3D Top-Relief Shading über Radar & Wetter-Canvas (z-index 420 mit multiply-Blend) */
@@ -7546,10 +7761,6 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .ms-labels-tile {
   pointer-events: none !important;
-}
-
-.osm-dark-tiles .ms-labels-tile {
-  filter: contrast(1.22) brightness(1.12) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.92));
 }
 
 /* Solar Day/Night Transition & Atmosphere (Option D: Hybrid) */
@@ -7697,7 +7908,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 /* Floating Tour Banner on the Map */
 .gpx-active-tour-banner {
   position: absolute;
-  top: 64px;
+  bottom: 150px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
@@ -7926,17 +8137,24 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   top: 68px;
   left: 12px;
   z-index: 445;
-  max-width: min(62vw, 480px);
-  font-size: 9.5px;
+  /* Pflichtangabe der Datenquellen: bricht um, wird nie abgeschnitten */
+  max-width: calc(100% - 160px);
+  font-size: 10px;
+  line-height: 1.3;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.86);
   background: rgba(15, 23, 42, 0.76);
   padding: 2px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  border-radius: 8px;
+  white-space: normal;
   pointer-events: none;
+}
+
+.ms-map-attribution a,
+.sports-map-attribution a {
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
 }
 
 .sports-map-attribution {
@@ -8428,7 +8646,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
   .mob-desc,
   .mbb-desc {
-    font-size: 9.8px;
+    font-size: 10px;
     line-height: 1.22;
   }
 
@@ -8500,6 +8718,30 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   background: #0369a1;
 }
 
+.legend-note-row,
+.legend-note-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-note-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.legend-stratus-swatch {
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+  background: #7d6e83;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+/* Sichtbarkeit nur über .ms-legend-force-open (Info-Button, ✕, Taste L) */
 .map-legend-card {
   position: absolute;
   top: 92px;
@@ -8511,7 +8753,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   border-radius: 14px;
   padding: 10px 12px;
   z-index: 455;
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -8577,7 +8819,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .legend-scale-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--text-tertiary);
 }
 
@@ -8598,7 +8840,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .legend-phase-tag {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   white-space: nowrap;
   min-width: 44px;
@@ -8637,7 +8879,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .legend-swatch-item {
   flex: 1;
   text-align: center;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 800;
   padding: 2px 0;
   line-height: 1.15;
@@ -8899,10 +9141,9 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 .mpw-name {
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.2;
   color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .mpw-meta {
@@ -9120,7 +9361,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .mwc-cardinal {
   position: absolute;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 800;
   color: rgba(255, 255, 255, 0.8);
   font-family: system-ui, sans-serif;
@@ -9197,7 +9438,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .mwc-badge {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -9518,7 +9759,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .mscb-kind {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   padding: 1px 6px;
   border-radius: 5px;
@@ -9870,7 +10111,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .rfh-rel-badge {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   color: #38bdf8;
   background: rgba(56, 189, 248, 0.16);
@@ -10049,7 +10290,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .mscb-kind {
-    font-size: 9px;
+    font-size: 10px;
     padding: 1px 5px;
   }
 
@@ -10087,7 +10328,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .ms-axis-ticks {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .ms-axis-ticks .ms-tick-past,
@@ -10098,7 +10339,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
   .radar-timeline-markers,
   .ms-axis-subline {
-    font-size: 9px;
+    font-size: 10px;
   }
 }
 
@@ -10712,7 +10953,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .net-provider-pill {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 6px;
@@ -11058,27 +11299,27 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .mhi-pop-dim {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   color: rgba(56, 189, 248, 0.75);
   white-space: nowrap;
 }
 
 .mhi-dry {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.35);
   white-space: nowrap;
 }
 
 .mhi-wind {
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--text-tertiary);
   white-space: nowrap;
 }
 
 .mhi-wind small {
-  font-size: 8.5px;
+  font-size: 10px;
   opacity: 0.85;
 }
 
@@ -11426,14 +11667,12 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   .bento-compact-card .card-title>span:not(.card-icon) {
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-    letter-spacing: 0.3px !important;
+    white-space: normal !important;
+    letter-spacing: 0 !important;
   }
 
   .bento-compact-card .bento-open-pill {
-    font-size: 9.5px !important;
+    font-size: 10px !important;
     padding: 2px 6px !important;
     border-radius: 6px !important;
     flex-shrink: 0 !important;
@@ -11856,7 +12095,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     display: inline-flex;
     align-items: center;
     padding: 1.5px 5px;
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 600;
     gap: 2px;
     flex-shrink: 1;
@@ -11870,7 +12109,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   .daily-astro-pill .dap-dot {
     margin: 0 1px;
     opacity: 0.4;
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .daily-precip-cell {
@@ -11965,7 +12204,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
     .daily-precip-chip {
       padding: 2px 5px;
-      font-size: 9.5px;
+      font-size: 10px;
     }
   }
 
@@ -11993,7 +12232,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .daily-wind-chip .wind-gusts {
-    font-size: 9.5px;
+    font-size: 10px;
     opacity: 0.8;
   }
 
@@ -12018,7 +12257,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .isg-lbl {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .isg-val {
@@ -12026,7 +12265,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .isg-sub {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .istb-astro-point {
@@ -12250,6 +12489,14 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
     max-width: calc(100% - 154px) !important;
   }
 
+  .gpx-active-tour-banner {
+    top: calc(env(safe-area-inset-top, 12px) + 124px);
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    z-index: 100000;
+  }
+
   .ms-right-fab-stack {
     position: absolute !important;
     right: 10px !important;
@@ -12421,7 +12668,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .mwc-cardinal {
-    font-size: 7.5px;
+    font-size: 10px;
     font-weight: 800;
   }
 
@@ -12445,13 +12692,13 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .mwc-badge {
-    font-size: 8.5px;
+    font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.4px;
   }
 
   .mwc-dir-chip {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 700;
     padding: 1px 5px;
     border-radius: 4px;
@@ -12476,14 +12723,14 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
   .mwc-gust-box {
     margin-left: 6px;
-    font-size: 9.5px;
+    font-size: 10px;
     padding: 2px 6px;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.08);
   }
 
   .mwc-desc {
-    font-size: 9.5px;
+    font-size: 10px;
     color: rgba(255, 255, 255, 0.7);
     white-space: nowrap;
     overflow: hidden;
@@ -12534,17 +12781,17 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .mpw-badge {
-    font-size: 8.5px;
+    font-size: 10px;
     padding: 1px 5px;
   }
 
   .mpw-elevation-chip {
-    font-size: 9px;
+    font-size: 10px;
     padding: 1px 5px;
   }
 
   .mpw-time-badge {
-    font-size: 8.5px;
+    font-size: 10px;
     padding: 1px 5px;
   }
 
@@ -12572,18 +12819,18 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .mpw-condition-label {
-    font-size: 9.5px;
+    font-size: 10px;
     max-width: 80px;
   }
 
   .mpw-metric-pill {
-    font-size: 9.5px;
+    font-size: 10px;
     padding: 2px 4px;
   }
 
   .mpw-front-motion {
     padding: 3px 6px;
-    font-size: 9.5px;
+    font-size: 10px;
   }
 
   /* Auf Mobile standardmäßig als ultra-kompakte Kapsel; per Klick aufklappbar */
@@ -12635,7 +12882,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .legend-title {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 700;
     padding-right: 28px;
   }
@@ -12771,7 +13018,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 
 .rose-center-txt {
   fill: #94a3b8;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   text-anchor: middle;
 }
@@ -12784,6 +13031,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .rose-sec {
+  fill: #334155;
   transition: fill 0.25s ease, opacity 0.2s ease;
   cursor: pointer;
 }
@@ -12799,7 +13047,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .rose-sec.danger-low {
-  fill: #50b848;
+  fill: #64748b;
   opacity: 0.65;
 }
 
@@ -13342,174 +13590,61 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .webcam-card {
-  position: relative;
-  border-radius: 14px;
-  overflow: hidden;
-  background: rgba(16, 24, 38, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-}
-
-.webcam-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(255, 255, 255, 0.3);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-}
-
-.webcam-thumb-wrap {
-  position: relative;
-  width: 100%;
-  height: 160px;
-  overflow: hidden;
-}
-
-.webcam-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.4s ease;
-}
-
-.webcam-card:hover .webcam-thumb {
-  transform: scale(1.05);
-}
-
-.webcam-live-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(48, 209, 88, 0.4);
-  color: #30d158;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 20px;
-  z-index: 2;
-}
-
-.webcam-provider-badge {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #38bdf8;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.3px;
-  padding: 3px 8px;
-  border-radius: 20px;
-  z-index: 2;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-
-.webcam-card-info {
-  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(16, 24, 38, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+  transition: border-color 0.2s ease;
+}
+
+.webcam-card:hover {
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .webcam-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.35;
   color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.webcam-meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-tertiary);
+.webcam-meta,
+.webcam-empty {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
-.webcam-ai-tag {
+[data-web-push-only][hidden] {
+  display: none !important;
+}
+
+.net-source-link {
   display: inline-flex;
   align-items: center;
-  font-size: 10.5px;
+  min-height: 44px;
+  font-size: 12px;
   font-weight: 700;
+  color: #7dd3fc;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.section-desc .net-source-link {
+  display: inline;
+  font-size: inherit;
+  white-space: normal;
+}
+
+.webcam-link-label {
   margin-top: 4px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  width: fit-content;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: all 0.2s ease;
-}
-
-.webcam-ai-tag.ai-tag-fog {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.35);
-}
-
-.webcam-ai-tag.ai-tag-sun {
-  background: rgba(56, 189, 248, 0.15);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.35);
-}
-
-.webcam-modal-card {
-  max-width: 720px;
-  width: 92%;
-}
-
-.webcam-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.webcam-modal-img {
-  width: 100%;
-  max-height: 440px;
-  object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.webcam-modal-meta {
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.webcam-modal-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-
-#webcam-official-link {
-  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
-}
-
-#webcam-official-link:hover {
-  background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%) !important;
-}
-
-#webcam-external-link {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-}
-
-#webcam-external-link:hover {
-  background: rgba(255, 255, 255, 0.22) !important;
-  border-color: rgba(255, 255, 255, 0.4) !important;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
 }
 
 .action-btn-secondary {
@@ -14628,7 +14763,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .sm-label {
-    font-size: 9px !important;
+    font-size: 10px !important;
     letter-spacing: -0.2px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -14719,7 +14854,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .sm-label {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -15084,7 +15219,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .cwc-tile-label {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--text-tertiary);
   text-transform: uppercase;
@@ -15103,7 +15238,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
 }
 
 .cwc-tile-sub {
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -15787,7 +15922,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .sms-peak-badge {
-    font-size: 9.5px;
+    font-size: 10px;
     padding: 1px 5px;
     border-radius: 6px;
     background: rgba(255, 209, 102, 0.2);
@@ -15797,7 +15932,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .sms-warn-badge {
-    font-size: 9.5px;
+    font-size: 10px;
     padding: 1px 5px;
     border-radius: 6px;
     background: rgba(255, 69, 58, 0.2);
@@ -15898,7 +16033,7 @@ details.glass-card.alpine-drawer>.alpine-drawer-body {
   }
 
   .sap-label {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 700;
     color: var(--text-tertiary);
     text-transform: uppercase;
@@ -16448,7 +16583,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 
 .sm-pin-label {
   color: #ffffff;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.5px;
 }
@@ -16568,7 +16703,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   font-family: var(--font-mono);
   padding: 1px 5px;
@@ -16588,7 +16723,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 
 .ms-detailed-eaws .ms-eaws-pill {
   font-family: inherit;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.1px;
   padding: 2px 7px;
@@ -17053,7 +17188,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
 }
 
 .scfb-meta {
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -17754,7 +17889,7 @@ body.sports-map-fullscreen-active #sports-map-card>.card-header {
   }
 
   .mbn-btn .mbn-label {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 500;
     line-height: 1.15;
     letter-spacing: -0.2px;
@@ -18149,7 +18284,7 @@ body.reduce-liquid-glass .footer-source-trigger {
 }
 
 .hourly-sub-tag {
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 800;
   padding: 1px 5px;
   border-radius: 8px;
@@ -18811,7 +18946,7 @@ body.glass-eco .beacon-wave {
   }
 
   #tab-map .map-left-hud-stack {
-    top: 68px;
+    top: 92px;
     left: 20px;
     max-width: 320px;
     z-index: 500;
@@ -18830,7 +18965,7 @@ body.glass-eco .beacon-wave {
   }
 
   #tab-map .map-legend-card {
-    top: 68px;
+    top: 92px;
     right: 20px;
     z-index: 500;
     background: rgba(13, 20, 34, 0.90);
@@ -18957,7 +19092,7 @@ body.glass-eco .beacon-wave {
 
   .mob-desc,
   .mbb-desc {
-    font-size: 9.5px;
+    font-size: 10px;
   }
 }
 
@@ -18972,6 +19107,11 @@ body.glass-eco .beacon-wave {
   padding: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(12px);
+}
+
+#skitour-agency-tag {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .skitour-live-actions {
@@ -19121,7 +19261,7 @@ body.glass-eco .beacon-wave {
 }
 
 .s10d-wknd-tag {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   padding: 1px 4px;
   border-radius: 4px;
@@ -19226,7 +19366,7 @@ body.glass-eco .beacon-wave {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   font-family: var(--font-mono);
   padding: 2px 6px;
@@ -19367,7 +19507,7 @@ body.glass-eco .beacon-wave {
 }
 
 .av10-lvl {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   font-family: var(--font-mono);
   padding: 1px 5px;
@@ -19380,7 +19520,7 @@ body.glass-eco .beacon-wave {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   font-family: var(--font-mono);
   padding: 1px 6px;
@@ -19391,7 +19531,7 @@ body.glass-eco .beacon-wave {
 
 .hourly-llb-pill {
   margin: 2px auto 1px;
-  font-size: 8.5px;
+  font-size: 10px;
   padding: 1px 5px;
 }
 
@@ -19401,7 +19541,7 @@ body.glass-eco .beacon-wave {
 
 @media (max-width: 640px) {
   .daily-llb-pill {
-    font-size: 9px;
+    font-size: 10px;
     padding: 1px 5px;
   }
 
@@ -19454,8 +19594,9 @@ body.glass-eco .beacon-wave {
 }
 
 .skitour-eaws-level-badge .sehb-label {
-  font-size: 9px;
-  letter-spacing: 0.5px;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -19515,6 +19656,7 @@ body.glass-eco .beacon-wave {
 }
 
 .st-rose-sec {
+  fill: #334155;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   cursor: pointer;
 }
@@ -19535,7 +19677,7 @@ body.glass-eco .beacon-wave {
 }
 
 .st-rose-sec.danger-low {
-  fill: #50b848;
+  fill: #64748b;
 }
 
 .st-rose-legend {
@@ -19569,7 +19711,7 @@ body.glass-eco .beacon-wave {
 }
 
 .strl-dot.danger-low {
-  background: #50b848;
+  background: #64748b;
 }
 
 .skitour-rose-details {
@@ -19683,7 +19825,7 @@ body.glass-eco .beacon-wave {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: #0f172a;
   cursor: pointer;
@@ -20331,19 +20473,6 @@ body.glass-eco .beacon-wave {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.webcam-offline-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 110px;
-  padding: 12px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: rgba(15, 23, 42, 0.55);
-  text-align: center;
-}
-
 .spms-chip.chip-ok {
   color: #86efac;
   background: rgba(34, 197, 94, 0.12);
@@ -20458,7 +20587,7 @@ body.glass-eco .beacon-wave {
   display: inline-block;
   margin-top: 0;
   margin-left: auto;
-  font-size: 9.5px;
+  font-size: 10px;
   color: rgba(148, 163, 184, 0.58);
   white-space: nowrap;
 }
@@ -20471,12 +20600,12 @@ body.glass-eco .beacon-wave {
   }
 
   .stsp-pause-col .stsp-label {
-    font-size: 9.5px !important;
+    font-size: 10px !important;
   }
 
   .stsp-pause-col .stsp-preset-btn {
     padding: 1px 5px !important;
-    font-size: 9.5px !important;
+    font-size: 10px !important;
   }
 
   .stsp-pause-hint {
@@ -21816,4 +21945,118 @@ body.is-silent-rerender *::before,
 body.is-silent-rerender *::after {
   animation: none !important;
   transition: none !important;
+}
+
+/* ============================================================================
+ * LESBARKEIT & TIPPFLÄCHEN
+ * Titel brechen um statt mit „…“ zu enden; kleine Schalter bekommen auf
+ * Touch-Geräten eine unsichtbar vergrößerte Tippfläche (Layout unverändert).
+ * ============================================================================ */
+@media (max-width: 600px) {
+  .card-title-text,
+  .card-title > span:not(.card-icon) {
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+  }
+
+  .sports-hero-top-row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .sports-hero-title-group {
+    flex: 1 1 100%;
+  }
+
+  .sports-hero-title,
+  .sports-hero-sub,
+  .cwc-tile-sub {
+    white-space: normal;
+  }
+
+  .sports-hero-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .sports-hero-actions > button {
+    min-height: 40px;
+    justify-content: center;
+  }
+}
+
+@media (pointer: coarse) {
+  .hgt-btn,
+  .sus-btn,
+  .ppp-preset-btn,
+  .offline-ttl-pill,
+  .atp-step-btn,
+  .stsp-opt-chip,
+  .stsp-preset-btn,
+  .smed-collapse-btn,
+  .radar-player-toggle-btn,
+  .gatb-close-btn,
+  .mpw-mobile-toggle-btn,
+  .footer-source-trigger,
+  .network-telemetry-pill {
+    position: relative;
+  }
+
+  .hgt-btn::after,
+  .sus-btn::after,
+  .ppp-preset-btn::after,
+  .offline-ttl-pill::after,
+  .atp-step-btn::after,
+  .stsp-opt-chip::after,
+  .stsp-preset-btn::after,
+  .smed-collapse-btn::after,
+  .radar-player-toggle-btn::after,
+  .gatb-close-btn::after,
+  .mpw-mobile-toggle-btn::after,
+  .footer-source-trigger::after,
+  .network-telemetry-pill::after {
+    content: "";
+    position: absolute;
+    inset: -10px -2px;
+  }
+
+  .radar-player-toggle-btn::after,
+  .gatb-close-btn::after,
+  .mpw-mobile-toggle-btn::after {
+    inset: -10px;
+  }
+}
+
+/* 10-Tage-Liste ab Tablet: lange Wetterlagen auf zwei Zeilen statt „…“ */
+@media (min-width: 769px) {
+  .daily-cond-text {
+    white-space: normal;
+    line-height: 1.2;
+    overflow: visible;
+  }
+}
+
+/* Pollen-Alarm auf dem iPhone: Text oben, Auswahl und Schalter darunter */
+@media (max-width: 600px) {
+  #notif-rule-item-pollen {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  #notif-rule-item-pollen > .sr-info,
+  #notif-rule-item-pollen > .notif-rule-control {
+    flex: 1 1 100%;
+  }
+
+  #notif-rule-item-pollen > .notif-rule-control {
+    justify-content: space-between;
+  }
+}
+
+#notif-rule-pollen-val {
+  flex: 1 1 auto;
+  max-width: none;
 }

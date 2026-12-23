@@ -1,6 +1,6 @@
 /**
  * BEST WEATHER — Runtime Schema Validation & Contract Layer (Task 4a)
- * Sanitizes and normalizes third-party API payloads (Open-Meteo, RainViewer, LAWIS)
+ * Sanitizes and normalizes third-party API payloads (Open-Meteo, LAWIS)
  * to guarantee complete type-safety and eliminate undefined/null runtime errors.
  */
 

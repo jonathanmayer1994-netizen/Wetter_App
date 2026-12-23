@@ -7,6 +7,7 @@
 
 import { VerificationStore } from './verificationStore.js';
 import { WMO_CODES } from './constants.js';
+import { closestTimeIndex } from './timeUtils.js';
 
 export const ActualEngine = {
   /**
@@ -27,8 +28,6 @@ export const ActualEngine = {
     stationData,
     multiModel,
     modelHistory,
-    radarData,
-    webcams = null,
     biasCorrection = null
   }) {
     if (!weatherRaw || !weatherRaw.current || !weatherRaw.hourly) {
@@ -78,47 +77,12 @@ export const ActualEngine = {
     });
 
     // 8. Alpine Phänomenerkennung (Inversionen, Föhn-Diskrepanzen, Niederschlags-Phasenshift)
-    const orographicInsights = this.detectAlpineDiscrepancies(elevation, isMountain, stationData, liveDelta, radarData, cur);
-
-    // 8b. Live-Webcam Assimilationsnetzwerk (Hintergrund-Computer-Vision)
-    if (Array.isArray(webcams) && webcams.length > 0) {
-      try {
-        this.assimilateWebcamNetwork(webcams, elevation).then(res => {
-          if (res) {
-            if (res.confirmedInversion) {
-              orographicInsights.push({
-                type: 'webcam_inversion_groundtruth',
-                severity: 'warning',
-                icon: '📷',
-                title: 'Live-Webcam Assimilations-Netzwerk bestätigt Inversion',
-                desc: `${res.tag} • '${res.lowerCam}' (${res.lowerCamElev}m) meldet dichten Nebel, '${res.upperCam}' (${res.upperCamElev}m) meldet wolkenlosen Himmel.`,
-                fogTopElevation: res.fogTopElevation,
-                overrideWeatherCode: res.overrideWeatherCode
-              });
-              if (cur && res.overrideWeatherCode !== null && res.overrideWeatherCode !== undefined) {
-                cur.weather_code = res.overrideWeatherCode;
-              }
-            } else if (res.confirmedFog) {
-              orographicInsights.push({
-                type: 'webcam_fog_confirmed',
-                severity: 'warning',
-                icon: '🌫️',
-                title: 'Webcam-Bodenwahrheit: Nebel bestätigt',
-                desc: res.tag,
-                fogTopElevation: res.fogTopElevation,
-                overrideWeatherCode: 45
-              });
-              if (cur && elevation <= res.fogTopElevation) cur.weather_code = 45;
-            }
-          }
-        }).catch(() => {});
-      } catch (_) {}
-    }
+    const orographicInsights = this.detectAlpineDiscrepancies(elevation, isMountain, stationData, liveDelta, cur);
 
     // 9. Prüfe auf aktives Nutzer-Feedback ("Crowd Ground Truth")
     const userReport = VerificationStore.getRecentUserGroundTruth(lat, lon, 180);
     if (userReport) {
-      this.applyUserGroundTruthAdjustment(cur, h, userReport);
+      this.applyUserGroundTruthAdjustment(cur, h, userReport, utcOffsetSec);
     }
 
     const hasRealStation = Boolean(groundTruth && !groundTruth.isSyntheticGroundTruth && !groundTruth.isSynthetic);
@@ -165,7 +129,7 @@ export const ActualEngine = {
       return {
         timestamp: stationData.current.timestamp || new Date().toISOString(),
         source: isSyn ? 'NWP-Referenzstation (Modell)' : 'Offizielle Messstation',
-        network: stationData.network || src.network || 'DWD/CH-OGD/ZAMG',
+        network: stationData.network || src.network || 'DWD / GeoSphere Austria',
         stationName: src.station_name || stationData.station_name || 'Bodenstation',
         stationElevation: stElev,
         distanceKm: distKm,
@@ -504,7 +468,7 @@ export const ActualEngine = {
   /**
    * Erkennt alpine Phänomene, Inversions-Nebel und Orographie-Fehler
    */
-  detectAlpineDiscrepancies(elevation, isMountain, stationData, liveDelta, radarData, cur = null) {
+  detectAlpineDiscrepancies(elevation, isMountain, stationData, liveDelta, cur = null) {
     const insights = [];
 
     // 1. Kaltluftsee / Inversions-Erkennung im Tal
@@ -566,23 +530,12 @@ export const ActualEngine = {
   /**
    * Passt die Vorhersage unmittelbar an, wenn der Nutzer vor Ort ein Ist-Wetter gemeldet hat
    */
-  applyUserGroundTruthAdjustment(current, hourly, userReport) {
+  applyUserGroundTruthAdjustment(current, hourly, userReport, utcOffsetSec = null) {
     if (!userReport || !current) return;
 
     const cond = userReport.condition;
     // Ermittle aktuelle Stundenposition statt Mitternacht [0]
-    let nowIdx = 0;
-    if (hourly && Array.isArray(hourly.time) && hourly.time.length > 0) {
-      const nowMs = Date.now();
-      let bestDiff = Infinity;
-      for (let i = 0; i < hourly.time.length; i++) {
-        const diff = Math.abs(new Date(hourly.time[i]).getTime() - nowMs);
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          nowIdx = i;
-        }
-      }
-    }
+    const nowIdx = closestTimeIndex(hourly?.time, utcOffsetSec);
 
     if (cond === 'rain') {
       current.weather_code = 61; // Regen / Schauer
@@ -618,159 +571,6 @@ export const ActualEngine = {
       current.cloud_cover = 5;
       current.precipitation = 0;
     }
-  },
-
-  /**
-   * Führt eine clientseitige Pixel- und Kontrastanalyse eines Webcam-Bildes durch.
-   * Erkennt dichten Nebel / Hochnebel via Standardabweichung der Leuchtdichte (Kontrast)
-   * und Anteil an blauem Himmel.
-   */
-  /**
-   * DATA-02 & VIS-01: Robuste Clientseitige Computer-Vision-Analyse von Live-Webcam-Thumbnails
-   * Nutzt CORS-Proxy-Resilience gegen Tainted Canvas & wertet Luminanz-Standardabweichung und Blau-Himmels-Anteil aus.
-   */
-  async analyzeWebcamForFog(imgUrl) {
-    if (!imgUrl || typeof window === 'undefined') return null;
-
-    const processImageData = (img) => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 64;
-        canvas.height = 48;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, 64, 48);
-        const data = ctx.getImageData(0, 0, 64, 48).data;
-
-        let sumLuma = 0;
-        let blueSkyPixels = 0;
-        const lumas = [];
-        const skyCheckPixels = data.length * 0.35;
-
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          sumLuma += luma;
-          lumas.push(luma);
-
-          // Blauer Himmel im oberen Drittel des Bildes (hoher Blauüberschuss)
-          if (i < skyCheckPixels && b > r + 20 && b > g + 10 && b > 80) {
-            blueSkyPixels++;
-          }
-        }
-
-        const meanLuma = sumLuma / (lumas.length || 1);
-        let variance = 0;
-        for (const l of lumas) variance += Math.pow(l - meanLuma, 2);
-        const stdDev = Math.sqrt(variance / (lumas.length || 1));
-        const blueSkyRatio = blueSkyPixels / (skyCheckPixels / 4 || 1);
-
-        // Nacht / Dunkelheit ignorieren
-        if (meanLuma < 35) return null;
-
-        // Dichter Nebel: sehr geringer Kontrast (stdDev < 25), weißgraue Luma (> 90), 0% blauer Himmel
-        const isFoggy = stdDev < 25 && meanLuma > 90 && blueSkyRatio < 0.04;
-        const isSunny = blueSkyRatio > 0.18 || (stdDev > 48 && meanLuma > 95);
-
-        return {
-          isFoggy,
-          isSunny,
-          stdDev: Math.round(stdDev * 10) / 10,
-          meanLuma: Math.round(meanLuma),
-          blueSkyRatio: Math.round(blueSkyRatio * 100)
-        };
-      } catch (_) {
-        return null;
-      }
-    };
-
-    // Direktes Laden mit CORS (ohne externen Bild-Proxy zum Schutz der Nutzer-Privatsphäre)
-    const loadImage = (src, useCors = true) => {
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (useCors) img.crossOrigin = 'anonymous';
-        const timer = setTimeout(() => resolve(null), 3000);
-        img.onload = () => {
-          clearTimeout(timer);
-          const res = processImageData(img);
-          resolve(res);
-        };
-        img.onerror = () => {
-          clearTimeout(timer);
-          resolve(null);
-        };
-        img.src = src;
-      });
-    };
-
-    return await loadImage(imgUrl, true);
-  },
-
-  /**
-   * Automatisiertes Webcam-Assimilations-Netzwerk:
-   * Analysiert parallele Stations- und Berg-Webcams in verschiedenen Höhen,
-   * ermittelt empirische Inversionsgrenzen und korrigiert Modell-Fehlprognosen.
-   */
-  async assimilateWebcamNetwork(webcams, currentLocationElevation) {
-    if (!Array.isArray(webcams) || webcams.length === 0 || typeof window === 'undefined') {
-      return null;
-    }
-
-    const validCams = webcams.filter(c => c.thumbUrl && c.elevation);
-    if (validCams.length < 1) return null;
-
-    const analyses = await Promise.allSettled(
-      validCams.slice(0, 3).map(async (cam) => {
-        const analysis = await this.analyzeWebcamForFog(cam.thumbUrl);
-        const elevMeters = parseInt(String(cam.elevation).replace(/[^0-9]/g, ''), 10) || 1000;
-        return { cam, elevMeters, analysis };
-      })
-    );
-
-    const successful = analyses
-      .filter(r => r.status === 'fulfilled' && r.value.analysis)
-      .map(r => r.value)
-      .sort((a, b) => a.elevMeters - b.elevMeters);
-
-    if (successful.length === 0) return null;
-
-    const fogCam = successful.find(s => s.analysis.isFoggy);
-    const sunCam = successful.slice().reverse().find(s => s.analysis.isSunny);
-
-    if (fogCam && sunCam && sunCam.elevMeters > fogCam.elevMeters) {
-      const empiricalFogTop = Math.round((fogCam.elevMeters + sunCam.elevMeters) / 2);
-      const isTargetAboveFog = currentLocationElevation > empiricalFogTop;
-
-      return {
-        confirmedInversion: true,
-        fogTopElevation: empiricalFogTop,
-        lowerCam: fogCam.cam.title,
-        lowerCamElev: fogCam.elevMeters,
-        upperCam: sunCam.cam.title,
-        upperCamElev: sunCam.elevMeters,
-        isTargetAboveFog,
-        overrideWeatherCode: isTargetAboveFog ? 0 : 45,
-        tag: `📷 Live-Webcam Assimilation: Nebelmeer bis ~${empiricalFogTop} m`
-      };
-    } else if (fogCam && !sunCam) {
-      return {
-        confirmedFog: true,
-        fogTopElevation: Math.max(1400, fogCam.elevMeters + 150),
-        lowerCam: fogCam.cam.title,
-        overrideWeatherCode: (currentLocationElevation <= fogCam.elevMeters + 150) ? 45 : null,
-        tag: `📷 Live-Webcam: Dichter Nebel bei '${fogCam.cam.title}' bestätigt`
-      };
-    } else if (sunCam && !fogCam) {
-      return {
-        confirmedSun: true,
-        upperCam: sunCam.cam.title,
-        overrideWeatherCode: 0,
-        tag: `📷 Live-Webcam: Strahlende Sonne bei '${sunCam.cam.title}' bestätigt`
-      };
-    }
-
-    return null;
   }
 };
 

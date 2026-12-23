@@ -186,7 +186,7 @@ export const VerificationStore = {
       hourKey,
       recordedAt: new Date().toISOString(),
       source: obs.source || 'Station',
-      network: obs.network || 'DWD/CH-OGD/ZAMG',
+      network: obs.network || 'DWD / GeoSphere Austria',
       stationName: obs.stationName || 'Bodenmessstation',
       stationElevation: obs.stationElevation || null,
       temp: obs.temp !== undefined ? Math.round(obs.temp * 10) / 10 : null,

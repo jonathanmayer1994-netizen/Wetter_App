@@ -13,8 +13,11 @@ import { ModalManager } from '../core/modalManager.js';
 import { updateWeatherOverlay } from './map.js';
 import { MicroEngine } from '../microEngine.js';
 import { updateNavigationWarningBadges } from './search.js';
+import { renderAvalancheServiceLink } from './mountain.js';
+import { renderOutdoorTrafficLight } from './warnings.js';
 import { detectRouteRadarCollision } from '../core/nowcastEngine.js';
-import { RainViewerRadarStore } from './map/mapStores.js';
+import { DwdRadarStore } from './map/dwdRadarStore.js';
+import { closestTimeIndex } from '../core/timeUtils.js';
 import { applyAltitudeAndRainPhysics, classifySpeciesLevel } from '../core/pollenEngine.js';
 
 export function convertTemp(celsius) {
@@ -916,7 +919,9 @@ export function setupSportsTab() {
         `📏 Eckdaten: ${tl.totalDistanceKm.toFixed(1)} km • +${Math.round(tl.totalAscentM)} Hm / -${Math.round(tl.totalDescentM)} Hm (Gipfel ${Math.round(tl.maxElevationM)} m)`,
         dl ? `☀️ Tageslicht: ${dl.sunriseStr}–${dl.sunsetStr} Uhr • ${dl.statusBadge}` : '',
         surf ? `🪨 Untergrund: ${surf.statusLabel}` : '',
-        tl.category === 'skitour' && av ? `⚠️ Lawinenlage: ${av.dangerTitle} über ${av.criticalElevation} m • ${av.problems?.[0]?.name || 'Triebschnee'} • Munter: ${tl.munterAnalysis?.verdictText || ''}` : '',
+        tl.category === 'skitour' && av ? (av.isOfficialBulletin
+          ? `⚠️ Amtliche Lawinenlage: ${av.dangerTitle}${av.criticalElevation ? ` über ${av.criticalElevation} m` : ''}${av.problems?.[0] ? ` • ${av.problems[0].name}` : ''} • ${tl.munterAnalysis?.verdictText || ''}`
+          : '⚠️ Lawinen: Kein amtlicher Bericht für diesen Tag, beim Lawinenwarndienst nachfragen') : '',
         `⚠️ Wetter-Fazit: ${tl.hazards?.verdict || 'Geprüft'} • Spitzen-UV ${tl.uvPeak || 0}`,
         `🆘 Bergrettung: AT 140 | CH 1414 | IT 118 | DE/EU 112`
       ].filter(Boolean);
@@ -962,7 +967,7 @@ export function setupSportsTab() {
     });
   }
 
-  // Offline Alpine Notfallkarte Modal (für ALLE Sportarten über globalen Hero-Button + Skitour-Button erreichbar)
+  // Notrufnummern & Position (Modal) (für ALLE Sportarten über globalen Hero-Button + Skitour-Button erreichbar)
   const emergencyBtn = document.getElementById('skitour-emergency-btn');
   const globalEmergencyBtn = document.getElementById('sports-global-emergency-btn');
   const emergencyModal = document.getElementById('skitour-emergency-modal');
@@ -1401,15 +1406,10 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
     Math.abs(peakPt.lon - startPt.lon) >= 0.015
   );
 
-  const buildBlendedCurrent = (rawCurrent, blendedHourly) => {
+  const buildBlendedCurrent = (rawCurrent, blendedHourly, utcOffsetSec) => {
     if (rawCurrent && typeof rawCurrent.temperature_2m === 'number') return rawCurrent;
     if (!blendedHourly || !Array.isArray(blendedHourly.time) || blendedHourly.time.length === 0) return rawCurrent || null;
-    const nowMs = Date.now();
-    let bestI = 0, bestD = Infinity;
-    for (let i = 0; i < blendedHourly.time.length; i++) {
-      const d = Math.abs(new Date(blendedHourly.time[i]).getTime() - nowMs);
-      if (d < bestD) { bestD = d; bestI = i; }
-    }
+    const bestI = closestTimeIndex(blendedHourly.time, utcOffsetSec);
     return {
       temperature_2m: blendedHourly.temperature_2m?.[bestI] ?? 0,
       wind_speed_10m: blendedHourly.wind_speed_10m?.[bestI] ?? 0,
@@ -1446,7 +1446,7 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
           valley: valleyBlended,
           peak: {
             hourly: peakBlended,
-            current: buildBlendedCurrent(items[1].current, peakBlended),
+            current: buildBlendedCurrent(items[1].current, peakBlended, items[1].utc_offset_seconds),
             elevation: items[1].elevation !== undefined ? items[1].elevation : peakPt.ele
           },
           officialBulletin,
@@ -1481,7 +1481,7 @@ export async function fetchHourlyForRoute(lat, lon, parsedGPX = null, forceRefre
         valley: blended,
         peak: {
           hourly: blended,
-          current: buildBlendedCurrent(data.current, blended),
+          current: buildBlendedCurrent(data.current, blended, data.utc_offset_seconds),
           elevation: data.elevation !== undefined ? data.elevation : targetPt.ele
         },
         officialBulletin,
@@ -1781,7 +1781,7 @@ export function renderSkitourDashboard(timeline) {
     const maxM = av.maxElevationM ? av.maxElevationM.toLocaleString('de-DE') : Math.round(loc.elevation).toLocaleString('de-DE');
     const liveStr = av.stationTime || 'Live';
     agencyTag.innerText = `${shortAgency} • ${minM}–${maxM} m • ${liveStr}`;
-    agencyTag.title = `${av.stationAgency} (${av.stationName}) – Live-Abfrage für die geladenen GPX-Wegpunkte`;
+    agencyTag.title = `${av.stationAgency} · ${av.stationName}`;
   }
 
   // 1. EAWS Badge
@@ -1790,12 +1790,12 @@ export function renderSkitourDashboard(timeline) {
   const label = document.getElementById('skitour-eaws-label');
   if (badge) {
     badge.style.background = av.dangerColor;
-    badge.style.color = av.dangerLevel >= 4 ? '#ffffff' : '#000000';
+    badge.style.color = !av.dangerLevel || av.dangerLevel >= 4 ? '#ffffff' : '#000000';
   }
-  if (num) num.innerText = av.dangerLevel;
+  if (num) num.innerText = av.dangerLevel ?? '–';
   if (label) {
     const titles = ['', 'GERING', 'MÄSSIG', 'ERHEBLICH', 'GROSS', 'SEHR GROSS'];
-    label.innerText = titles[av.dangerLevel] || 'MÄSSIG';
+    label.innerText = titles[av.dangerLevel] || 'KEIN BERICHT';
   }
 
   // Title & Sub & Pattern
@@ -1804,15 +1804,23 @@ export function renderSkitourDashboard(timeline) {
   const patternEl = document.getElementById('skitour-pattern-badge');
 
   if (titleEl) {
-    titleEl.innerText = `Stufe ${av.dangerLevel} (${av.dangerTitle.replace(/^[0-9]\s*-\s*/, '')}) • Vormittags Stufe ${av.morningDangerLevel}, nachmittags Stufe ${av.afternoonDangerLevel}`;
+    titleEl.innerText = av.isOfficialBulletin
+      ? `Stufe ${av.dangerLevel} (${av.dangerTitle.replace(/^[0-9]\s*-\s*/, '')}) • Vormittags Stufe ${av.morningDangerLevel}, nachmittags Stufe ${av.afternoonDangerLevel}`
+      : 'Kein amtlicher Lawinenbericht für diesen Tag und Ort';
   }
   if (elevEl) {
     const windNote = av.windFromSector ? ` • Kammwind aus ${escapeHtml(av.windFromSector)} (Lee: ${escapeHtml(av.primarySector || 'NO')})` : '';
-    elevEl.innerHTML = `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong> • Kernproblem: <strong>${av.problems[0] ? escapeHtml(av.problems[0].name) : 'Triebschnee'}</strong>${windNote}`;
+    const parts = [
+      av.criticalElevation ? `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong>` : '',
+      av.problems[0] ? `Kernproblem: <strong>${escapeHtml(av.problems[0].name)}</strong>` : '',
+      av.isOfficialBulletin ? '' : 'Die App schätzt keine Gefahrenstufe'
+    ].filter(Boolean);
+    elevEl.innerHTML = `${parts.join(' • ')}${windNote}`;
   }
-  if (patternEl && av.dangerPattern) {
-    patternEl.innerText = `⚠️ ${av.dangerPattern.name}`;
-    patternEl.title = av.dangerPattern.desc;
+  if (patternEl) {
+    patternEl.style.display = av.dangerPattern ? '' : 'none';
+    patternEl.innerText = av.dangerPattern ? `⚠️ ${av.dangerPattern.name}` : '';
+    patternEl.title = av.dangerPattern?.desc || '';
   }
 
   // 1b. Modell-Konsens, EAWS-Tendenz & Föhn-Indikator
@@ -1880,10 +1888,10 @@ export function renderSkitourDashboard(timeline) {
     const secDesc = document.getElementById('skitour-sector-desc');
     const isLeeTarget = asp === av.primarySector;
     if (secName && det) {
-      secName.innerText = `${det.icon} ${det.name} (${asp}): ${isCritical ? '⚠️ Kritisch' : '✅ Günstiger'}${isLeeTarget ? ' • Haupt-Leehang' : ''}`;
+      secName.innerText = `${det.icon} ${det.name} (${asp}): ${isCritical ? '⚠️ Im Bericht genannt' : (av.isOfficialBulletin ? 'Im Bericht nicht besonders genannt' : 'Keine amtliche Bewertung')}${isLeeTarget ? ' • Haupt-Leehang' : ''}`;
     }
     if (secDesc && det) {
-      secDesc.innerHTML = `Kritische Steilheit: <strong>${escapeHtml(det.steep)}</strong> • Windrichtung: <strong>${escapeHtml(av.windFromSector || 'W')}</strong><br>${escapeHtml(det.text)}`;
+      secDesc.innerHTML = `Windrichtung: <strong>${escapeHtml(av.windFromSector || 'W')}</strong><br>Allgemeiner Hinweis: ${escapeHtml(det.text)}`;
     }
   };
 
@@ -1895,7 +1903,7 @@ export function renderSkitourDashboard(timeline) {
       path.classList.remove('danger-high', 'danger-med', 'danger-low');
       if (isCritical) {
         path.classList.add(av.dangerLevel >= 3 ? 'danger-high' : 'danger-med');
-      } else {
+      } else if (av.isOfficialBulletin) {
         path.classList.add('danger-low');
       }
       path.onclick = () => applyRoseSectorDiagnosis(asp, path);
@@ -2068,7 +2076,7 @@ export function renderSkitourDashboard(timeline) {
   };
   if (av.avalancheProvenance) {
     applyProv('st-eaws-prov-badge', av.avalancheProvenance.kind, av.avalancheProvenance.badge);
-    applyProv('st-rose-prov-badge', av.isOfficialBulletin ? 'real' : 'forecast', av.isOfficialBulletin ? '🟢 ECHT (Offiz. Exposition)' : '🔵 PROGNOSE (Lee-Modell)');
+    applyProv('st-rose-prov-badge', av.hasOfficialAspects ? 'real' : 'forecast', av.hasOfficialAspects ? '🟢 ECHT (Offiz. Exposition)' : '🔵 PROGNOSE (Lee-Modell)');
   }
   if (av.freshSnowProvenance) applyProv('st-freshsnow-prov', av.freshSnowProvenance.kind, av.freshSnowProvenance.badge);
   if (av.snowDepthProvenance) applyProv('st-totalsnow-prov', av.snowDepthProvenance.kind, av.snowDepthProvenance.badge);
@@ -2126,12 +2134,8 @@ export function renderSkitourDashboard(timeline) {
         munterText.innerHTML = mInfo.exceedingCount > 0
           ? `<span class="text-red"><strong>${escapeHtml(mInfo.verdictText)}</strong></span>`
           : escapeHtml(mInfo.verdictText);
-      } else if (av.dangerLevel >= 3 && s.pct35to39 + s.pctOver40 > 0) {
-        munterText.innerHTML = `<span class="text-red"><strong>Achtung Munter Reduktionsmethode:</strong> Bei Stufe 3 (Erheblich) müssen Hänge ≥ 35° strikt gemieden werden! Route quert ${s.keySectionCount} Schlüsselstellen mit bis zu ${s.maxSlopeDeg}°.</span>`;
-      } else if (av.dangerLevel >= 2 && s.maxSlopeDeg >= 30) {
-        munterText.innerHTML = `<span><strong>Munter Check:</strong> Bei Stufe 2 sind Hänge bis 34° bei Einhaltung von Entlastungsabständen im Aufstieg machbar. Max. Steilheit: ${s.maxSlopeDeg}°.</span>`;
       } else {
-        munterText.innerText = timeline.munterEvaluation || 'Geringe Hangneigung: Routenverlauf im unkritischen Bereich.';
+        munterText.innerText = timeline.munterEvaluation || `Steilste Stelle: ${s.maxSlopeDeg}°`;
       }
     }
   }
@@ -2145,7 +2149,8 @@ export function renderSkitourDashboard(timeline) {
   if (srcBanner && srcLabel) {
     srcBanner.classList.toggle('is-official', !!av.isOfficialBulletin);
     if (srcIcon) srcIcon.innerText = av.isOfficialBulletin ? '✅' : '📡';
-    srcLabel.innerText = av.sourceLabel || 'Open-Meteo ECMWF/ICON + EAWS-Physik';
+    srcLabel.innerText = av.sourceLabel;
+    renderAvalancheServiceLink('skitour-source-link', av);
     if (officialTextEl) {
       if (av.officialText) {
         officialTextEl.style.display = 'block';
@@ -2165,7 +2170,7 @@ export function renderSkitourDashboard(timeline) {
             <span>${escapeHtml(d.dayLabel)}</span>
             ${d.isWeekend ? '<span class="s10d-wknd-tag">Wochenende</span>' : ''}
           </div>
-          <span class="s10d-src-mini ${d.isOfficialDay ? 'official' : ''}">${d.isOfficialDay ? '🟢 ECHT (Offiziell)' : '🔵 PROGNOSE'}</span>
+          <span class="s10d-src-mini ${d.isOfficialDay ? 'official' : ''}">${d.isOfficialDay ? '🟢 Amtlicher Bericht' : '⚪ Kein Lawinenbericht'}</span>
         </div>
 
         <div class="s10d-snow-col">
@@ -2179,8 +2184,8 @@ export function renderSkitourDashboard(timeline) {
         </div>
 
         <div class="s10d-periods-col">
-          <span class="s10d-period-pill" style="background:${d.morning.color};color:${d.morning.textColor};" title="Vormittag (06–12 Uhr): Stufe ${d.morning.level}/5 (${escapeHtml(d.morning.label)})">Vormittag ${d.morning.level}/5</span>
-          <span class="s10d-period-pill" style="background:${d.afternoon.color};color:${d.afternoon.textColor};" title="Nachmittag (12–18 Uhr): Stufe ${d.afternoon.level}/5 (${escapeHtml(d.afternoon.label)})">Nachmittag ${d.afternoon.level}/5</span>
+          <span class="s10d-period-pill" style="background:${d.morning.color};color:${d.morning.textColor};" title="Vormittag (06–12 Uhr): ${escapeHtml(d.morning.label)}">Vormittag ${d.isOfficialDay ? `${d.morning.level}/5` : '–'}</span>
+          <span class="s10d-period-pill" style="background:${d.afternoon.color};color:${d.afternoon.textColor};" title="Nachmittag (12–18 Uhr): ${escapeHtml(d.afternoon.label)}">Nachmittag ${d.isOfficialDay ? `${d.afternoon.level}/5` : '–'}</span>
         </div>
       </button>
     `).join('');
@@ -2246,14 +2251,12 @@ export function recomputeSportsTimeline() {
     if (state.nowcastGpxEnabled === false || !timeline) {
       collEl.style.display = 'none';
     } else {
-      const sampleFn = (RainViewerRadarStore && typeof RainViewerRadarStore.sampleAtLatLon === 'function')
-        ? (lat, lon, rvPath) => RainViewerRadarStore.sampleAtLatLon(lat, lon, rvPath, 6)
-        : null;
+      const sampleFn = (lat, lon, rvPath) => DwdRadarStore.sampleAtLatLon(lat, lon, rvPath);
       const coll = detectRouteRadarCollision({
         timedPoints: timeline.timedPoints,
         hourly,
         sampleRadarFn: sampleFn,
-        radarFrames: state.map?.unifiedRadarFrames || state.map?.radarFrames || null
+        radarFrames: state.map?.unifiedRadarFrames || null
       });
       if (coll.hasCollision) {
         collEl.className = `sports-route-collision-banner risk-${coll.riskLevel}`;
@@ -2282,6 +2285,8 @@ export function recomputeSportsTimeline() {
     const avgSpd = movH > 0 ? (timeline.totalDistanceKm || 0) / movH : 0;
     liveSpdEl.innerText = `${avgSpd.toFixed(1)} km/h`;
   }
+
+  renderOutdoorTrafficLight(timeline, hourly);
 
   // Wenn bereits Fortschritt auf der Route vorliegt, In-Flight Modell mit neuer Athleten-Pace anwenden
   if (state.sports.currentProgressKm > 0) {
@@ -2451,8 +2456,8 @@ export function renderSportsProPlanner(timeline) {
   const titleEl = document.getElementById('sp-planner-title');
   if (iconEl) iconEl.innerText = timeline.sportIcon || (isBike ? '🚴' : '🏔️');
   if (titleEl) titleEl.innerText = isBike
-    ? `RAD-COCKPIT (${timeline.sportName.toUpperCase()}): UNTERGRUND, ANSTIEGE & 10-TAGE-FENSTER`
-    : `BERGE-COCKPIT (${timeline.sportName.toUpperCase()}): FELS/SCHNEE, GEWITTER & 10-TAGE-FENSTER`;
+    ? `Rad-Planer: ${timeline.sportName}`
+    : `Berg-Planer: ${timeline.sportName}`;
 
   // 1. Optimaler Startzeit-Button (im Cockpit + minimaler Inline-Vorschlag neben Startuhrzeit)
   const optBtn = document.getElementById('sp-optimal-start-btn');
@@ -2629,15 +2634,15 @@ export function renderSportsHazards(hazards) {
       statusTag.style.color = 'var(--ios-yellow)';
       statusTag.style.borderColor = 'rgba(255, 209, 102, 0.5)';
     } else if (hazards.level === 'red') {
-      statusTag.innerText = '🔴 Hohe Alpine Gefahr';
+      statusTag.innerText = '🔴 Hohe Gefahr';
       statusTag.style.color = 'var(--ios-red)';
       statusTag.style.borderColor = 'rgba(255, 69, 58, 0.4)';
     } else if (hazards.level === 'yellow') {
-      statusTag.innerText = '🟡 Wetterwarnungen aktiv';
+      statusTag.innerText = '🟡 Hinweise vorhanden';
       statusTag.style.color = 'var(--ios-yellow)';
       statusTag.style.borderColor = 'rgba(255, 209, 102, 0.4)';
     } else {
-      statusTag.innerText = '🟢 Optimale Bedingungen';
+      statusTag.innerText = '🟢 Keine Auffälligkeiten';
       statusTag.style.color = 'var(--ios-green)';
       statusTag.style.borderColor = 'rgba(48, 209, 88, 0.4)';
     }
@@ -2653,9 +2658,9 @@ export function renderSportsHazards(hazards) {
     } else if (hazards.level === 'red') {
       titleElem.innerText = 'Kritische Wettergefahren auf deiner Route erkannt!';
     } else if (hazards.level === 'yellow') {
-      titleElem.innerText = 'Wetterwarnungen für exponierte Streckenabschnitte';
+      titleElem.innerText = 'Hinweise für exponierte Streckenabschnitte';
     } else {
-      titleElem.innerText = 'Sichere Verhältnisse für deine gewählte Route';
+      titleElem.innerText = 'Das Wettermodell zeigt keine Auffälligkeiten auf der Route';
     }
   }
 
@@ -3014,7 +3019,7 @@ function drawSportsMapProfileCanvas(timeline) {
       const my = getY(m.ele);
       let dotFill = '#38bdf8';
       let warnRing = false;
-      if (cat === 'skitour' && m.avalancheColor) {
+      if (cat === 'skitour' && m.avalancheLevel) {
         dotFill = m.avalancheColor;
         warnRing = !!(m.exceedsMunterLimit || m.inProblemCoreZone);
       } else if (m.weatherCode >= 95 || m.gustsKmH >= 50) {
@@ -3205,20 +3210,17 @@ export function renderSportsWaypointsTable(timeline) {
 
     const feltT = m.feltTempC !== undefined ? m.feltTempC : Math.round(m.tempC);
     const hasEaws = isSkitour && m.avalancheLevel;
-    const isOfficialAv = !!(timeline.avalancheReport && timeline.avalancheReport.isOfficialBulletin);
-    const eawsTagShort = isOfficialAv ? `✓ ${m.avalancheLevel}/5` : `~${m.avalancheLevel}/5`;
-    const eawsTagFull = isOfficialAv
-      ? `🟢 Offizieller Lawinenlagebericht Stufe ${m.avalancheLevel}/5 (${escapeHtml(m.avalancheLabel)})`
-      : `🔵 Prognose Lawinenlagebericht ~${m.avalancheLevel}/5 (${escapeHtml(m.avalancheLabel)})`;
+    const eawsTagShort = `✓ ${m.avalancheLevel}/5`;
+    const eawsTagFull = `🟢 Amtlicher Lawinenbericht Stufe ${m.avalancheLevel}/5 (${escapeHtml(m.avalancheLabel)})`;
     const eawsMobileBadge = hasEaws
-      ? `<span class="sms-eaws-badge" style="background:${m.avalancheColor};color:${m.avalancheTextColor};" title="${isOfficialAv ? 'Offizieller Lawinenlagebericht' : 'Prognose (kein offizieller Lawinenlagebericht)'}: Stufe ${m.avalancheLevel}/5">${eawsTagShort}</span>`
+      ? `<span class="sms-eaws-badge" style="background:${m.avalancheColor};color:${m.avalancheTextColor};" title="Amtlicher Lawinenbericht: Stufe ${m.avalancheLevel}/5">${eawsTagShort}</span>`
       : '';
     const eawsDesktopBadge = hasEaws
       ? `<span class="swt-eaws-badge" style="background:${m.avalancheColor};color:${m.avalancheTextColor};">${eawsTagFull}</span>`
       : '';
     const eawsAccordionChip = hasEaws
       ? `<div class="sap-chip">
-           <span class="sap-label">${isOfficialAv ? '🟢 Offizieller Lawinenlagebericht (EAWS)' : '🔵 Lawinen-Prognosemodell (kein offizieller Lawinenlagebericht)'}</span>
+           <span class="sap-label">🟢 Amtlicher Lawinenbericht</span>
            <strong class="sap-val"><span class="swt-eaws-badge" style="background:${m.avalancheColor};color:${m.avalancheTextColor};">${eawsTagFull}</span></strong>
            <span class="sap-sub">Höhe: <b>${Math.round(m.ele)} m</b> • Hangneigung: <b>${m.slopeDeg || 0}°</b></span>
          </div>`
@@ -3500,15 +3502,6 @@ export function renderSportsMap(timeline) {
       subdomains: ['a', 'b', 'c'],
       attribution: '© OpenStreetMap, SRTM | OpenTopoMap'
     });
-    topoLayer.on('tileerror', function (err) {
-      if (err.tile && !err.tile._fallbackTried) {
-        err.tile._fallbackTried = true;
-        const coords = err.coords;
-        err.tile.src = `https://tile.openstreetmap.fr/hot/${coords.z}/${coords.x}/${coords.y}.png`;
-        const attrEl = document.getElementById('sports-map-attribution');
-        if (attrEl) attrEl.textContent = '© OpenStreetMap-Mitwirkende (ODbL) | Humanitarian OpenStreetMap';
-      }
-    });
     topoLayer.addTo(state.sports.map);
     state.sports.map.on('popupopen', (e) => {
       const popupEl = e.popup?.getElement?.();
@@ -3563,12 +3556,11 @@ export function renderSportsMap(timeline) {
   const endMs = timeline.milestones[timeline.milestones.length - 1] || { weatherIcon: '☀️', tempC: 10, windKmH: 5, precipMm: 0, weatherCondition: 'Trocken' };
   const isSkitour = timeline.category === 'skitour';
 
-  const isOfficialAv = !!(timeline.avalancheReport && timeline.avalancheReport.isOfficialBulletin);
   const getMapEawsPill = (ms) => (isSkitour && ms && ms.avalancheLevel)
-    ? `<span class="ms-eaws-pill" style="background:${safeCssHexColor(ms.avalancheColor)};color:${safeCssHexColor(ms.avalancheTextColor, '#ffffff')};" title="${isOfficialAv ? '🟢 Offizieller Lawinenlagebericht' : '🔵 Prognose (kein offizieller Lawinenlagebericht)'}: Stufe ${escapeHtml(ms.avalancheLevel)}/5 (${escapeHtml(ms.avalancheLabel)})">${isOfficialAv ? '✓' : '~'} ${escapeHtml(ms.avalancheLevel)}/5</span>`
+    ? `<span class="ms-eaws-pill" style="background:${safeCssHexColor(ms.avalancheColor)};color:${safeCssHexColor(ms.avalancheTextColor, '#ffffff')};" title="Amtlicher Lawinenbericht: Stufe ${escapeHtml(ms.avalancheLevel)}/5 (${escapeHtml(ms.avalancheLabel)})">✓ ${escapeHtml(ms.avalancheLevel)}/5</span>`
     : '';
   const getPopupEawsRow = (ms) => (isSkitour && ms && ms.avalancheLevel)
-    ? `<div class="smp-eaws-row"><span class="ms-eaws-pill" style="background:${safeCssHexColor(ms.avalancheColor)};color:${safeCssHexColor(ms.avalancheTextColor, '#ffffff')};">${isOfficialAv ? '🟢 Offizieller Lawinenlagebericht' : '🔵 Prognose'}: Stufe ${escapeHtml(ms.avalancheLevel)}/5 (${escapeHtml(ms.avalancheLabel)})</span></div>`
+    ? `<div class="smp-eaws-row"><span class="ms-eaws-pill" style="background:${safeCssHexColor(ms.avalancheColor)};color:${safeCssHexColor(ms.avalancheTextColor, '#ffffff')};">🟢 Amtlicher Lawinenbericht: Stufe ${escapeHtml(ms.avalancheLevel)}/5 (${escapeHtml(ms.avalancheLabel)})</span></div>`
     : '';
 
   // 1. START Marker (Roter Pin mit weißem Kreis 'START' + Callout-Badge wie im Referenzdesign)
@@ -3995,7 +3987,7 @@ export function updateSportsScrubber(km, opts = {}) {
   if (cwcCond) cwcCond.innerText = `${closestMs.weatherIcon} ${closestMs.weatherCondition || 'Normal'}`;
   if (cwcCondNote) {
     if (timeline.category === 'skitour' && closestMs.avalancheLevel) {
-      cwcCondNote.innerHTML = `<span class="swt-eaws-badge" style="background:${closestMs.avalancheColor};color:${closestMs.avalancheTextColor};">⚠️ Lawinenlagebericht Stufe ${closestMs.avalancheLevel}/5 (${escapeHtml(closestMs.avalancheLabel)})</span>`;
+      cwcCondNote.innerHTML = `<span class="swt-eaws-badge" style="background:${closestMs.avalancheColor};color:${closestMs.avalancheTextColor};">⚠️ Lawinenbericht Stufe ${closestMs.avalancheLevel}/5 (${escapeHtml(closestMs.avalancheLabel)})</span>`;
     } else if (closestMs.weatherCode >= 95) cwcCondNote.innerText = '⚡ Gewitter';
     else if (closestMs.isSnow) cwcCondNote.innerText = '❄️ Schneelage';
     else if (closestMs.precipMm >= 1) cwcCondNote.innerText = '🌧️ Regenphase';
@@ -4044,7 +4036,7 @@ export function updateSportsScrubber(km, opts = {}) {
     const livePinPill = document.getElementById('scrubber-map-live-pill');
     if (livePinPill) {
       const cat = timeline.category || 'mountain';
-      const eawsTxt = (cat === 'skitour' && closestMs.avalancheLevel) ? ` • ~${closestMs.avalancheLevel}/5` : '';
+      const eawsTxt = (cat === 'skitour' && closestMs.avalancheLevel) ? ` • Lawine ${closestMs.avalancheLevel}/5` : '';
       livePinPill.innerText = `${Math.round(closestPt.ele).toLocaleString('de-DE')} m • ${closestMs.tempC}°${eawsTxt}`;
       livePinPill.style.display = 'block';
     }

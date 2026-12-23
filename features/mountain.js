@@ -5,9 +5,9 @@
  */
 
 import { state } from '../core/state.js';
+import { closestTimeIndex } from '../core/timeUtils.js';
 import { WMO_CODES } from '../core/constants.js';
 import { MicroEngine } from '../microEngine.js';
-import { ActualEngine } from '../core/actualEngine.js';
 import { escapeHtml, getLocalDateKey } from '../httpClient.js';
 import { convertTempValue, formatTemp, formatTempDelta, validateHttpsUrl } from '../core/domUtils.js';
 import { updateNavigationWarningBadges } from './search.js';
@@ -142,7 +142,7 @@ export function renderMountainPanel() {
       summitBadgeEl.innerText = `❄️ Schnee ab ${Math.round(snowLevel)} m`;
       summitBadgeEl.style.color = '#64d2ff';
     } else {
-      summitBadgeEl.innerText = '10m DEM';
+      summitBadgeEl.innerText = 'Höhenkorrigiert';
       summitBadgeEl.style.color = '';
     }
   }
@@ -172,6 +172,14 @@ export function renderMountainPanel() {
   // Rendere Lawinenlagebericht & Live-Webcams
   renderAvalancheReport();
   renderMountainWebcams();
+}
+
+/** Link zum Original beim Warndienst (Lizenzbedingung) oder zur zuständigen Stelle, wenn kein Bericht vorliegt. */
+export function renderAvalancheServiceLink(elementId, av) {
+  const link = document.getElementById(elementId);
+  if (!(link instanceof HTMLAnchorElement)) return;
+  link.href = av.officialLink || av.serviceLink?.url || 'https://www.avalanches.org/';
+  link.textContent = av.officialLink ? 'Zum Originalbericht ↗' : `Lawinenwarndienst öffnen: ${av.serviceLink?.name || 'Übersicht'} ↗`;
 }
 
 // =============================================================================
@@ -205,21 +213,22 @@ export function renderAvalancheReport() {
 
   if (badge) {
     badge.style.background = av.dangerColor;
-    badge.style.color = av.dangerLevel >= 4 ? '#ffffff' : '#000000';
+    badge.style.color = !av.dangerLevel || av.dangerLevel >= 4 ? '#ffffff' : '#000000';
   }
-  if (numElem) numElem.innerText = av.dangerLevel;
-  if (textElem) textElem.innerText = av.dangerTitle.replace(/^[0-9]\s*-\s*/, '');
+  if (numElem) numElem.innerText = av.dangerLevel ?? '–';
+  if (textElem) textElem.innerText = av.isOfficialBulletin ? av.dangerTitle.replace(/^[0-9]\s*-\s*/, '') : 'Kein amtlicher Bericht';
   if (provBadge && av.avalancheProvenance) {
     provBadge.className = `st-prov-badge prov-${av.avalancheProvenance.kind}`;
     provBadge.innerText = av.avalancheProvenance.badge;
   }
   if (diurnalSub) {
-    diurnalSub.innerText = `Vormittag ${av.morningDangerLevel}/5 • Nachmittag ${av.afternoonDangerLevel}/5`;
+    diurnalSub.innerText = av.isOfficialBulletin ? `Vormittag ${av.morningDangerLevel}/5 • Nachmittag ${av.afternoonDangerLevel}/5` : '';
   }
   if (srcBanner && srcLabel) {
     srcBanner.classList.toggle('is-official', !!av.isOfficialBulletin);
     if (srcIcon) srcIcon.innerText = av.isOfficialBulletin ? '✅' : '📡';
-    srcLabel.innerText = av.sourceLabel || 'Open-Meteo ECMWF/ICON + EAWS-Physik';
+    srcLabel.innerText = av.sourceLabel;
+    renderAvalancheServiceLink('av-source-link', av);
     if (officialTextEl) {
       if (av.officialText) {
         officialTextEl.style.display = 'block';
@@ -233,7 +242,9 @@ export function renderAvalancheReport() {
   // 2. Kritische Höhenlage
   const critElevElem = document.getElementById('rose-crit-elev');
   if (critElevElem) {
-    critElevElem.innerHTML = `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong>`;
+    critElevElem.innerHTML = av.criticalElevation
+      ? `Gefahr vor allem über <strong>${av.criticalElevation.toLocaleString('de-DE')} m</strong>`
+      : (av.isOfficialBulletin ? 'Der Bericht nennt keine Höhengrenze' : 'Keine amtliche Bewertung');
   }
 
   // 3. Gefahrenrose (SVG 8 Hangexpositionen)
@@ -266,7 +277,7 @@ export function renderAvalancheReport() {
       path.classList.remove('danger-high', 'danger-med', 'danger-low');
       if (isCritical) {
         path.classList.add(av.dangerLevel >= 3 ? 'danger-high' : 'danger-med');
-      } else {
+      } else if (av.isOfficialBulletin) {
         path.classList.add('danger-low');
       }
 
@@ -279,8 +290,8 @@ export function renderAvalancheReport() {
         const infoText = document.getElementById('rsi-text');
         if (infoBox && infoText && det) {
           infoBox.classList.add('highlight');
-          const dangerBadge = isCritical ? `⚠️ Kritisch (Stufe ${av.dangerLevel})` : `✅ Günstiger (Stufe 1–2)`;
-          infoText.innerHTML = `<strong>${escapeHtml(det.icon)} ${escapeHtml(det.name)} (${escapeHtml(asp)}):</strong> ${dangerBadge} • Kritische Steilheit: <strong>${escapeHtml(det.steep)}</strong><br>${escapeHtml(det.text)}`;
+          const dangerBadge = isCritical ? `⚠️ Im Bericht als Gefahrenstelle genannt (Stufe ${av.dangerLevel})` : (av.isOfficialBulletin ? 'Im Bericht nicht besonders genannt' : 'Keine amtliche Bewertung');
+          infoText.innerHTML = `<strong>${escapeHtml(det.icon)} ${escapeHtml(det.name)} (${escapeHtml(asp)}):</strong> ${dangerBadge}<br>Allgemeiner Hinweis: ${escapeHtml(det.text)}`;
         }
       };
     }
@@ -289,7 +300,9 @@ export function renderAvalancheReport() {
   // 4. Hauptprobleme
   const probList = document.getElementById('av-problems-list');
   if (probList) {
-    probList.innerHTML = av.problems.map(p => `
+    probList.innerHTML = av.problems.length === 0
+      ? `<p class="av-no-report">${av.isOfficialBulletin ? 'Der amtliche Bericht nennt kein einzelnes Lawinenproblem.' : 'Ohne amtlichen Bericht zeigt die App keine Lawinenprobleme.'}</p>`
+      : av.problems.map(p => `
       <div class="av-problem-item">
         <span class="av-p-icon">${escapeHtml(p.icon)}</span>
         <div class="av-p-content">
@@ -328,7 +341,7 @@ export function renderAvalancheReport() {
     const valTxt = (av.snowDepthValleyCm !== null && av.snowDepthValleyCm !== undefined) ? `${av.snowDepthValleyCm} cm` : 'k.A.';
     const pkTxt = (av.snowDepthPeakCm !== null && av.snowDepthPeakCm !== undefined) ? `${av.snowDepthPeakCm} cm` : 'kein Pegel';
     peakSnow.innerText = (av.snowDepthProvenance && av.snowDepthProvenance.kind === 'estimate')
-      ? `Keine Messdaten (≈ ~${valTxt}/${pkTxt})`
+      ? 'Keine Messdaten'
       : `${pkTxt} / Tal ${valTxt}`;
   }
   if (valleySnow) {
@@ -340,20 +353,20 @@ export function renderAvalancheReport() {
     snowProv.innerText = av.snowDepthProvenance.badge;
   }
   if (qualityVal) qualityVal.innerText = `${av.densityKgM3} kg/m³ (${av.qualityClass})`;
-  if (sweSub) sweSub.innerText = `Schneewasseräquivalent: ${av.sweMm} mm • Kritischer Neuschnee: ${av.criticalFreshSnowThresholdCm} cm`;
+  if (sweSub) sweSub.innerText = `Schneewasseräquivalent: ${av.sweMm} mm • Faustregel kritischer Neuschnee: ${av.criticalFreshSnowThresholdCm} cm`;
   if (firnLayerVal) {
     const firnStr = av.firnAnalysis ? av.firnAnalysis.firnBadgeText : '';
-    firnLayerVal.innerText = `${firnStr} • ${av.thermalLayerSeverity === 'danger' ? '⚠️ Schichtung kritisch' : 'Bindung stabil'}`;
+    firnLayerVal.innerText = `${firnStr} • ${av.thermalLayerPattern}`;
   }
-  if (stationName) stationName.innerText = `${av.stationAgency} (${av.stationName})`;
+  if (stationName) stationName.innerText = `${av.stationAgency} · ${av.stationName}`;
   if (stationTime) stationTime.innerText = av.stationTime;
 
   if (dayStrip && Array.isArray(av.forecast10Days)) {
     dayStrip.innerHTML = av.forecast10Days.map(d => `
-      <div class="av-10d-pill ${d.isSelected ? 'is-active' : ''}" title="${escapeHtml(d.hazardSummary)} • Vormittag Stufe ${d.morning.level}/5 / Nachmittag Stufe ${d.afternoon.level}/5">
+      <div class="av-10d-pill ${d.isSelected ? 'is-active' : ''}" title="${escapeHtml(d.hazardSummary)}${d.isOfficialDay ? ` • Amtliche Lawinenstufe: Vormittag ${d.morning.level}/5, Nachmittag ${d.afternoon.level}/5` : ''}">
         <span class="av10-day">${escapeHtml(d.dayLabel)}</span>
         <span class="av10-snow">${d.snowQualityIcon} +${d.freshSnowDayCm}cm</span>
-        <span class="av10-lvl" style="background:${d.afternoon.color};color:${d.afternoon.textColor};">${d.isOfficialDay ? '✓' : '~'} ${d.morning.level}/${d.afternoon.level}</span>
+        <span class="av10-lvl" style="background:${d.afternoon.color};color:${d.afternoon.textColor};">${d.isOfficialDay ? `✓ ${d.morning.level}/${d.afternoon.level}` : '–'}</span>
       </div>
     `).join('');
   }
@@ -367,174 +380,34 @@ export function renderAvalancheReport() {
 // =============================================================================
 // ALPINE LIVE-WEBCAMS (BERGGIPFEL & SKIGEBIETE)
 // =============================================================================
-const renderedWebcamsMap = new Map();
-
 export function renderMountainWebcams() {
   const grid = document.getElementById('mountain-webcams-grid');
   if (!grid) return;
 
   const loc = state.currentLocation;
-  const cams = MicroEngine.getMountainWebcams(loc.name, loc.lat, loc.lon);
-  if (!cams || cams.length === 0) {
-    grid.innerHTML = '<p style="color:var(--text-tertiary); font-size:12px;">Keine Live-Webcams für diesen Standort hinterlegt.</p>';
-    return;
-  }
-
-  renderedWebcamsMap.clear();
-  cams.forEach(c => renderedWebcamsMap.set(c.id, c));
-
-  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const cacheBuster = Math.floor(Date.now() / 600000); // 10-Minuten-Bucket für frischeste Livecam-Bilder
-  grid.innerHTML = cams.map(cam => {
-    const validThumb = validateHttpsUrl(cam.thumbUrl);
-    const validBackup = validateHttpsUrl(cam.backupThumbUrl);
-    const liveThumb = validThumb ? `${validThumb.href}${validThumb.search ? '&' : '?'}t=${cacheBuster}` : '';
-    const backupAttr = validBackup ? `data-backup="${escapeHtml(validBackup.href)}"` : '';
-    const thumbMediaHtml = (isOffline || !liveThumb)
-      ? `<div class="webcam-offline-placeholder">${isOffline ? '✈️ Livebild benötigt Empfang' : '📷 Vorschau nicht verfügbar'}</div>`
-      : `<img src="${escapeHtml(liveThumb)}" alt="${escapeHtml(cam.title)}" class="webcam-thumb" loading="lazy" ${backupAttr}>`;
+  const cams = MicroEngine.getMountainWebcams(loc.name, loc.lat, loc.lon) || [];
+  const cards = cams.map((cam) => {
+    const url = validateHttpsUrl(cam.streamUrl);
+    if (!url) return '';
+    const host = url.hostname.replace(/^www\./, '');
     return `
-    <div class="webcam-card" data-id="${escapeHtml(cam.id)}">
-      <div class="webcam-thumb-wrap">
-        <span class="webcam-live-badge">${isOffline ? '✈️ Offline' : escapeHtml(cam.status || '🟢 Live')}</span>
-        <span class="webcam-provider-badge">🏔️ ${escapeHtml(cam.providerName || 'bergfex')}</span>
-        ${thumbMediaHtml}
-      </div>
-      <div class="webcam-card-info">
-        <span class="webcam-title">${escapeHtml(cam.title)}</span>
-        <div class="webcam-meta">
-          <span>Höhe: ${escapeHtml(cam.elevation)}</span>
-          <span>Blick: ${escapeHtml(cam.viewDir)}</span>
-        </div>
-      </div>
-    </div>
-  `;
+    <a class="webcam-card" href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" data-id="${escapeHtml(cam.id)}">
+      <span class="webcam-title">${escapeHtml(cam.title)}</span>
+      <span class="webcam-meta">${escapeHtml(cam.viewDir)}</span>
+      <span class="webcam-link-label">Auf ${escapeHtml(host)} ansehen ↗</span>
+    </a>`;
   }).join('');
-
-  grid.querySelectorAll('.webcam-thumb').forEach(imgEl => {
-    imgEl.addEventListener('error', () => {
-      if (imgEl.dataset.backup && imgEl.dataset.triedBackup !== '1') {
-        imgEl.dataset.triedBackup = '1';
-        imgEl.src = imgEl.dataset.backup;
-      } else {
-        imgEl.style.display = 'none';
-      }
-    });
-  });
-
-  grid.querySelectorAll('.webcam-card').forEach(card => {
-    card.addEventListener('click', () => {
-      const cam = renderedWebcamsMap.get(card.dataset.id);
-      if (cam) openWebcamModal(cam);
-    });
-
-    // 📸 Clientseitige Live-Computer-Vision: Prüfe Webcam-Bild auf Nebel vs. Sonne
-    try {
-      const cam = renderedWebcamsMap.get(card.dataset.id);
-      if (cam && cam.thumbUrl && ActualEngine && typeof ActualEngine.analyzeWebcamForFog === 'function') {
-        ActualEngine.analyzeWebcamForFog(cam.thumbUrl).then(analysis => {
-          if (!analysis) return;
-          const infoEl = card.querySelector('.webcam-card-info');
-          if (infoEl && !card.querySelector('.webcam-ai-tag')) {
-            const tag = document.createElement('span');
-            tag.className = `webcam-ai-tag ${analysis.isFoggy ? 'ai-tag-fog' : (analysis.isSunny ? 'ai-tag-sun' : '')}`;
-            if (analysis.isFoggy) {
-              tag.innerText = `🌫️ Dichter Hochnebel (Kontrast σ ${analysis.stdDev})`;
-            } else if (analysis.isSunny) {
-              tag.innerText = `☀️ Klar & Sonnig (Himmel ${analysis.blueSkyRatio}%)`;
-            } else {
-              tag.innerText = `⛅ Wolkig / Diffus (σ ${analysis.stdDev})`;
-            }
-            infoEl.appendChild(tag);
-          }
-        }).catch(() => {});
-      }
-    } catch (_) {}
-  });
+  grid.innerHTML = cards || '<p class="webcam-empty">Keine Webcams für diesen Standort hinterlegt.</p>';
 }
 
-export function openWebcamModal(cam) {
-  const modal = document.getElementById('webcam-modal-overlay');
-  const title = document.getElementById('webcam-modal-title');
-  const img = document.getElementById('webcam-modal-img');
-  const meta = document.getElementById('webcam-modal-meta');
-  const link = document.getElementById('webcam-external-link');
-  const officialLink = document.getElementById('webcam-official-link');
-
-  if (!modal) return;
-  if (title) title.innerText = cam.title;
-  if (img) {
-    const validLive = validateHttpsUrl(cam.highResUrl || cam.thumbUrl);
-    const validBackup = validateHttpsUrl(cam.backupThumbUrl);
-    if (validLive) {
-      img.src = `${validLive.href}${validLive.search ? '&' : '?'}t=${Date.now()}`;
-      img.alt = String(cam.title || '');
-      img.onerror = () => {
-        if (validBackup && img.src !== validBackup.href) {
-          img.src = validBackup.href;
-        }
-      };
-    } else {
-      img.removeAttribute('src');
-      img.alt = String(cam.title || '');
-    }
-  }
-  if (meta) {
-    meta.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <span><strong>Höhe:</strong> ${escapeHtml(cam.elevation)} • <strong>Blickrichtung:</strong> ${escapeHtml(cam.viewDir)}</span>
-        <span style="font-size:11px; font-weight:700; color:#38bdf8; background:rgba(56,189,248,0.14); padding:2px 8px; border-radius:12px; border:1px solid rgba(56,189,248,0.25);">
-          🏔️ ${escapeHtml(cam.providerName || 'bergfex Live')}
-        </span>
-      </div>
-    `;
-  }
-  if (officialLink) {
-    officialLink.style.display = 'none';
-    officialLink.href = '#';
-  }
-  if (link) {
-    const validStream = validateHttpsUrl(cam.streamUrl);
-    if (validStream) {
-      const hostLabel = validStream.hostname.replace(/^www\./, '');
-      link.href = validStream.href;
-      link.style.display = 'inline-flex';
-      link.innerText = `🏔️ Auf ${hostLabel} ansehen`;
-    } else {
-      link.style.display = 'none';
-    }
-  }
-
-  modal.style.display = 'flex';
-}
-
-export function setupWebcamModal() {
-  const modal = document.getElementById('webcam-modal-overlay');
-  const closeBtn = document.getElementById('webcam-modal-close');
-  const closeActionBtn = document.getElementById('webcam-modal-close-action');
-
-  const closeModal = () => {
-    if (modal) modal.style.display = 'none';
-  };
-
-  if (closeBtn) closeBtn.addEventListener('click', closeModal);
-  if (closeActionBtn) closeActionBtn.addEventListener('click', closeModal);
-
-  if (modal) {
-    modal.addEventListener('click', e => {
-      if (e.target === modal) closeModal();
-    });
-  }
-
+export function setupDialogEscapeHandler() {
   // Globaler Escape-Key Handler für alle Dialoge & Modals
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const dModal = document.getElementById('day-detail-modal');
       const gModal = document.getElementById('gpx-modal-overlay');
-      const wModal = document.getElementById('webcam-modal-overlay');
       if (dModal) dModal.style.display = 'none';
       if (gModal) gModal.style.display = 'none';
-      if (wModal) wModal.style.display = 'none';
     }
   });
 }
@@ -557,7 +430,7 @@ export function renderCityPanel() {
 
   // 1. Titel & Höhe
   const titleEl = document.getElementById('city-title');
-  if (titleEl) titleEl.innerText = `${loc.name} — Stadtklima & Mikroklima`;
+  if (titleEl) titleEl.innerText = `Stadtklima ${loc.name}`;
 
   const elevEl = document.getElementById('city-elev-val');
   if (elevEl) {
@@ -854,18 +727,7 @@ export function getAlignedAltitudeProfiles() {
   const profiles = state.microData.altitudeProfile;
   if (profiles.length === 0) return [];
 
-  const nowMs = Date.now();
-  let bestIdx = 0;
-  let minDiff = Infinity;
-  for (let i = 0; i < profiles.length; i++) {
-    if (profiles[i]?.time) {
-      const diff = Math.abs(new Date(profiles[i].time).getTime() - nowMs);
-      if (diff < minDiff) {
-        minDiff = diff;
-        bestIdx = i;
-      }
-    }
-  }
+  const bestIdx = closestTimeIndex(profiles.map(p => p?.time), state.weatherData?.utc_offset_seconds);
 
   if (bestIdx > 0) {
     return profiles.slice(bestIdx);

@@ -24,6 +24,9 @@ export const state = {
   multiModel: null,
   actualVerification: null,
   airQuality: null,
+  warnings: [],
+  provenance: [],
+  errors: {},
   unit: (() => {
     try {
       return (typeof localStorage !== 'undefined' && localStorage.getItem('best_weather_unit') === 'fahrenheit') ? 'fahrenheit' : 'celsius';

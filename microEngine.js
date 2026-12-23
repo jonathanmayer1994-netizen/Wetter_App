@@ -7,7 +7,7 @@
 import { resilientFetch, HttpStatusError, isApiCoolingDown, getLocalDateKey } from './httpClient.js';
 import { physicsBridge } from './core/physicsBridge.js';
 import { validateCurrentWeather, validateHourlyWeather, validateMultiModel } from './core/contracts.js';
-import { calculateAccurateSolarDuration, getSolarPosition } from './core/solarEngine.js';
+import { calculateAccurateSolarDuration, estimateUvIndex, getSolarPosition, uvCloudFactor } from './core/solarEngine.js';
 import { analyzePollenSeries } from './core/pollenEngine.js';
 import { getSampleGPXTrack } from './data/sample-tours.js';
 import {
@@ -31,9 +31,31 @@ import {
 } from './core/alpinePhysics.js';
 import { computeAltitudeProfileFull as _computeAltitudeProfileFull } from './core/physics/altitudeProfile.js';
 import { calculateHaversineDistanceKm as _haversineKm } from './core/domUtils.js';
+import { closestTimeIndex, locationTimeMs } from './core/timeUtils.js';
+import {
+  alpineDateParts,
+  avalancheServiceLink,
+  bulletinForSpan,
+  bulletinUrlsForRegion,
+  candidateRegionsForPoint,
+  findBulletinsForRegion,
+  findMicroRegionId,
+  microRegionUrl,
+  ratingAt
+} from './core/avalancheRegions.js';
+import {
+  US_AVALANCHE_URL, isInNorwayBox, isInUsAvalancheBox, nveUrl, parseNveWarnings, parseUsMapLayer
+} from './core/avalancheServices.js';
 
 const EARTH_CIRCUMFERENCE_M = 40075016.686;
 const TILE_SIZE = 256;
+
+/** Magnus-Formel; null, wenn der Taupunkt fehlt. */
+function relativeHumidityFromDewPoint(tempC, dewPointC) {
+  if (typeof dewPointC !== 'number') return null;
+  const e = (t) => Math.exp((17.62 * t) / (243.12 + t));
+  return Math.max(5, Math.min(100, Math.round(100 * e(dewPointC) / e(tempC))));
+}
 
 export const MicroEngine = {
 
@@ -105,20 +127,19 @@ export const MicroEngine = {
     const isAlpineLoc = isMountain || terrain.elevation >= 800;
     const embeddedHistory = weatherRaw?._modelHistory;
     const hasEmbeddedHistory = Boolean(embeddedHistory && Array.isArray(embeddedHistory.time) && embeddedHistory.time.length >= 6);
-    const [stationData, modelHistory, radarData, alpineFoehn, officialBulletin, snowStationData] = await Promise.all([
+    const [stationData, modelHistory, alpineFoehn, officialBulletin, snowStationData] = await Promise.all([
       this.fetchStationData(lat, lon, terrain, isMountain, country, reqOpts),
       hasEmbeddedHistory
         ? Promise.resolve(embeddedHistory)
         : (isApiCoolingDown('https://api.open-meteo.com') ? Promise.resolve(null) : this.fetchModelHistory(lat, lon, terrain.elevation, reqOpts)),
-      this.fetchRadarNowcastData(lat, lon, reqOpts),
       isApiCoolingDown('https://api.open-meteo.com') ? Promise.resolve(null) : this.fetchAlpinePressureGradient(lat, lon, reqOpts),
-      isAlpineLoc ? this.fetchOfficialAvalancheBulletin(lat, lon).catch(() => null) : Promise.resolve(null),
+      (isAlpineLoc || (isInNorwayBox(lat, lon) && terrain.elevation >= 200)) ? this.fetchOfficialAvalancheBulletin(lat, lon).catch(() => null) : Promise.resolve(null),
       isAlpineLoc ? this.fetchNearbySnowStation(lat, lon, Math.round(terrain.elevation * 0.45), terrain.elevation).catch(() => null) : Promise.resolve(null)
     ]);
 
     // 2b. Dynamische Bias-Korrektur anwenden, BEVOR microWeather.temperature10m berechnet wird
     const biasCorrection = this.applyDynamicBiasCorrection(
-      lat, lon, terrain, weatherRaw, stationData, modelHistory, radarData, isMountain
+      lat, lon, terrain, weatherRaw, stationData, modelHistory, isMountain
     );
 
     // 3. Physikalische Mikro-Effekte berechnen (auf Basis der bias-korrigierten Daten)
@@ -159,7 +180,6 @@ export const MicroEngine = {
       weatherRaw,
       stationData,
       modelHistory,
-      radarData,
       regionalModelName: (weatherRaw && weatherRaw._regionalModel && weatherRaw._regionalModel.displayName)
         ? weatherRaw._regionalModel.displayName
         : 'ICON-EU (6.5 km)'
@@ -865,19 +885,18 @@ export const MicroEngine = {
 
     const bsUrl = `https://api.brightsky.dev/weather?lat=${qLat}&lon=${qLon}&date=${todayKey}&last_date=${endKey}`;
     const bsCurUrl = `https://api.brightsky.dev/current_weather?lat=${qLat}&lon=${qLon}`;
-    const isNativeIos = typeof window !== 'undefined' && Boolean(window.BestWeatherNative?.isNativeIosApp);
-    const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${qLat}&lon=${qLon}&altitude=${Math.round(elev)}`;
+    // Die iOS-App meldet sich mit eigener App-Kennung (WebViewContainer.swift), der Browser über die Herkunftsseite
+    const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${qLat}&lon=${qLon}&altitude=${Math.round(elev)}`;
 
-    const [bsRes, bsCurRes, metRes] = await Promise.all([
+    const [bsRes, bsCurRes] = await Promise.all([
       resilientFetch(bsUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null),
-      resilientFetch(bsCurUrl, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null),
-      isNativeIos
-        ? Promise.resolve(null)
-        : resilientFetch(metUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null)
+      resilientFetch(bsCurUrl, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null)
     ]);
 
     const points = [];
     let providerLabel = '';
+    // Größen, die der Anbieter nicht liefert und die hier berechnet werden (Hinweis in der Übersicht)
+    let estimated = [];
 
     // 1. Primär: DWD Bright Sky (241 Stunden MOSMIX für 10 volle Tage ab heute)
     if (bsRes && Array.isArray(bsRes.weather) && bsRes.weather.length >= 24) {
@@ -896,14 +915,17 @@ export const MicroEngine = {
       for (const w of bsRes.weather) {
         if (!w || !w.timestamp) continue;
         const tMs = new Date(w.timestamp).getTime();
-        if (!Number.isFinite(tMs) || typeof w.temperature !== 'number') continue;
+        // Stunden mit fehlenden Grundwerten werden ausgelassen und zwischen den Nachbarn interpoliert
+        const core = [w.temperature, w.precipitation, w.cloud_cover, w.wind_speed, w.wind_direction, w.pressure_msl];
+        if (!Number.isFinite(tMs) || core.some((v) => typeof v !== 'number')) continue;
         const srcElev = sourceElevMap.get(w.source_id) ?? fallbackSrcElev;
         const dElev = elev - srcElev;
         const tempAdj = Math.abs(dElev) > 80 ? (w.temperature - (dElev / 100) * 0.65) : w.temperature;
-        const precip = typeof w.precipitation === 'number' ? Math.max(0, w.precipitation) : 0;
-        const cloud = typeof w.cloud_cover === 'number' ? Math.max(0, Math.min(100, w.cloud_cover)) : 55;
-        const rh = typeof w.relative_humidity === 'number' ? Math.max(5, Math.min(100, w.relative_humidity)) : 75;
-        const windSpd = typeof w.wind_speed === 'number' ? Math.max(0, w.wind_speed) : 8;
+        const precip = Math.max(0, w.precipitation);
+        const cloud = Math.max(0, Math.min(100, w.cloud_cover));
+        const rh = typeof w.relative_humidity === 'number' ? w.relative_humidity : relativeHumidityFromDewPoint(w.temperature, w.dew_point);
+        if (rh === null) continue;
+        const windSpd = Math.max(0, w.wind_speed);
         const gustSpd = typeof w.wind_gust_speed === 'number' ? Math.max(windSpd, w.wind_gust_speed) : windSpd * 1.45;
         const pop = typeof w.precipitation_probability === 'number'
           ? w.precipitation_probability
@@ -920,31 +942,43 @@ export const MicroEngine = {
           snowCm,
           cloud,
           windSpd: Math.round(windSpd * 10) / 10,
-          windDir: typeof w.wind_direction === 'number' ? w.wind_direction : 220,
+          windDir: w.wind_direction,
           gustSpd: Math.round(gustSpd * 10) / 10,
-          pressure: typeof w.pressure_msl === 'number' ? w.pressure_msl : 1013,
-          visibility: typeof w.visibility === 'number' ? w.visibility : (cloud > 85 ? 9000 : 25000),
+          pressure: w.pressure_msl,
+          visibility: typeof w.visibility === 'number' ? w.visibility : null,
+          uv: null,
           sunSec,
           code: this.mapFallbackWeatherCode(w.icon || w.condition, precip, snowCm, cloud)
         });
       }
-      providerLabel = 'DWD BrightSky (Fallback)';
+      if (points.length) {
+        providerLabel = 'DWD BrightSky (Fallback)';
+        estimated = ['UV-Index'];
+      }
     }
 
     // 2. Sekundär / Ergänzung: MET Norway Locationforecast 2.0 (weltweit & höhenkalibriert)
-    if (points.length < 48 && metRes && metRes.properties && Array.isArray(metRes.properties.timeseries)) {
+    const metRes = points.length < 48
+      ? await resilientFetch(metUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh }).catch(() => null)
+      : null;
+    if (metRes && metRes.properties && Array.isArray(metRes.properties.timeseries)) {
       points.length = 0;
+      let gustsEstimated = false;
       for (const item of metRes.properties.timeseries) {
         const tMs = new Date(item.time).getTime();
         const inst = item.data?.instant?.details;
-        if (!Number.isFinite(tMs) || !inst || typeof inst.air_temperature !== 'number') continue;
+        if (!Number.isFinite(tMs) || !inst) continue;
+        const core = [inst.air_temperature, inst.cloud_area_fraction, inst.relative_humidity, inst.wind_speed, inst.wind_from_direction, inst.air_pressure_at_sea_level];
+        if (core.some((v) => typeof v !== 'number')) continue;
         const next1 = item.data?.next_1_hours;
         const next6 = item.data?.next_6_hours;
         const precip = next1?.details?.precipitation_amount ?? (next6?.details?.precipitation_amount != null ? next6.details.precipitation_amount / 6 : 0);
         const sym = next1?.summary?.symbol_code || next6?.summary?.symbol_code || item.data?.next_12_hours?.summary?.symbol_code || '';
-        const cloud = typeof inst.cloud_area_fraction === 'number' ? inst.cloud_area_fraction : 55;
-        const rh = typeof inst.relative_humidity === 'number' ? inst.relative_humidity : 75;
-        const windSpd = typeof inst.wind_speed === 'number' ? inst.wind_speed * 3.6 : 10;
+        const cloud = inst.cloud_area_fraction;
+        const rh = inst.relative_humidity;
+        const windSpd = inst.wind_speed * 3.6;
+        const gustSpd = typeof inst.wind_speed_of_gust === 'number' ? Math.max(windSpd, inst.wind_speed_of_gust * 3.6) : windSpd * 1.45;
+        if (typeof inst.wind_speed_of_gust !== 'number') gustsEstimated = true;
         const snowCm = (inst.air_temperature <= 1.2 && precip > 0.05) ? +(precip * 0.9).toFixed(2) : 0;
         points.push({
           tMs,
@@ -956,15 +990,17 @@ export const MicroEngine = {
           snowCm,
           cloud,
           windSpd: Math.round(windSpd * 10) / 10,
-          windDir: typeof inst.wind_from_direction === 'number' ? inst.wind_from_direction : 220,
-          gustSpd: Math.round(windSpd * 1.45 * 10) / 10,
-          pressure: typeof inst.air_pressure_at_sea_level === 'number' ? inst.air_pressure_at_sea_level : 1013,
-          visibility: 20000,
+          windDir: inst.wind_from_direction,
+          gustSpd: Math.round(gustSpd * 10) / 10,
+          pressure: inst.air_pressure_at_sea_level,
+          visibility: null,
+          uv: typeof inst.ultraviolet_index_clear_sky === 'number' ? inst.ultraviolet_index_clear_sky * uvCloudFactor(cloud) : null,
           sunSec: null,
           code: this.mapFallbackWeatherCode(sym, precip, snowCm, cloud)
         });
       }
       providerLabel = 'MET Norway / ECMWF (Fallback)';
+      estimated = [...(gustsEstimated ? ['Böen'] : []), 'Regenrisiko'];
     }
 
     if (points.length === 0) return null;
@@ -1008,7 +1044,8 @@ export const MicroEngine = {
         windDir: Math.round(baseRef.windDir),
         gustSpd: Math.round(lerp(pBefore.gustSpd, pAfter.gustSpd) * 10) / 10,
         pressure: Math.round(lerp(pBefore.pressure, pAfter.pressure) * 10) / 10,
-        visibility: Math.round(lerp(pBefore.visibility, pAfter.visibility)),
+        visibility: pBefore.visibility === null || pAfter.visibility === null ? null : Math.round(lerp(pBefore.visibility, pAfter.visibility)),
+        uv: pBefore.uv === null || pAfter.uv === null ? null : lerp(pBefore.uv, pAfter.uv),
         sunSec: baseRef.sunSec,
         code: baseRef.code
       };
@@ -1100,8 +1137,9 @@ export const MicroEngine = {
           windSpeedKmh: pt.windSpd
         });
         const sunSec = Math.round(harmonizedSunH * 3600);
-        const solarFrac = isDay ? Math.sin(Math.PI * Math.max(0, (h + 0.5 - sun.sunriseHour) / Math.max(1, sun.sunsetHour - sun.sunriseHour))) : 0;
-        const uv = Math.round(Math.max(0, solarFrac * 4.2 * (1 - 0.68 * (pt.cloud / 100))) * 10) / 10;
+        const uv = pt.uv === null
+          ? estimateUvIndex(hourDate.getTime(), Number(lat), Number(lon), elev, pt.cloud)
+          : Math.round(pt.uv * 10) / 10;
         const flMeters = Math.max(0, Math.min(5000, Math.round(elev + (pt.temp / 0.0065))));
 
         const hhStr = String(h).padStart(2, '0');
@@ -1216,12 +1254,14 @@ export const MicroEngine = {
       current,
       hourly,
       daily,
-      _providerFallback: providerLabel
+      _providerFallback: providerLabel,
+      _estimatedFields: estimated
     };
   },
 
   /**
-   * STUFE 2c: Multi-Nationales Stationsmessnetz (DWD, MeteoSwiss, ZAMG, Météo-France, Südtirol, LAWIS)
+   * STUFE 2c: Bodenstationen mit abrufbaren Messwerten (DWD via Bright Sky, GeoSphere Austria TAWES).
+   * Nur Stationen eintragen, deren Messwerte fetchStationData wirklich lädt; Modellwerte sind keine Station.
    * Stationen werden nach geodätischer Distanz, Höhenähnlichkeit (±200 m stark bevorzugt) und Hangexposition gerankt.
    */
   STATION_REGISTRY: [
@@ -1238,56 +1278,19 @@ export const MicroEngine = {
     { name: 'Nürnberg', lat: 49.452, lon: 11.076, elevation: 309, aspect: 180, network: 'DWD', country: 'DE', dwdId: '03668' },
     { name: 'Frankfurt', lat: 50.110, lon: 8.682, elevation: 112, aspect: 180, network: 'DWD', country: 'DE', dwdId: '01420' },
 
-    // Schweiz (MeteoSwiss / SLF IMIS)
-    { name: 'Gornergrat', lat: 45.984, lon: 7.784, elevation: 3130, aspect: 225, network: 'MeteoSwiss', country: 'CH', id: 'GOR' },
-    { name: 'Zermatt', lat: 46.020, lon: 7.749, elevation: 1638, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'ZER' },
-    { name: 'Jungfraujoch', lat: 46.547, lon: 7.985, elevation: 3580, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'JUN' },
-    { name: 'Säntis', lat: 47.250, lon: 9.343, elevation: 2502, aspect: 0, network: 'MeteoSwiss', country: 'CH', id: 'SAE' },
-    { name: 'Weissfluhjoch / SLF', lat: 46.833, lon: 9.806, elevation: 2690, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'WFJ' },
-    { name: 'Davos Flüelastrasse', lat: 46.813, lon: 9.844, elevation: 1560, aspect: 135, network: 'MeteoSwiss', country: 'CH', id: 'DAV' },
-    { name: 'St. Moritz / Samedan', lat: 46.534, lon: 9.884, elevation: 1705, aspect: 225, network: 'MeteoSwiss', country: 'CH', id: 'SAM' },
-    { name: 'Pilatus', lat: 46.979, lon: 8.252, elevation: 2106, aspect: 0, network: 'MeteoSwiss', country: 'CH', id: 'PIL' },
-    { name: 'Grand-Saint-Bernard', lat: 45.869, lon: 7.171, elevation: 2472, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'GSB' },
-    { name: 'Zürich-Fluntern', lat: 47.378, lon: 8.566, elevation: 556, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'SMA' },
-    { name: 'Bern-Zollikofen', lat: 46.991, lon: 7.464, elevation: 553, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'BER' },
-    { name: 'Lugano', lat: 46.004, lon: 8.960, elevation: 273, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'LUG' },
-    { name: 'Genf-Cointrin', lat: 46.250, lon: 6.130, elevation: 411, aspect: 180, network: 'MeteoSwiss', country: 'CH', id: 'GVA' },
-
-    // Österreich (ZAMG / GeoSphere Austria & LAWIS)
+    // Österreich (GeoSphere Austria TAWES, IDs laut /station/current/tawes-v1-10min/metadata)
     { name: 'Innsbruck-Flugplatz', lat: 47.260, lon: 11.357, elevation: 578, aspect: 90, network: 'ZAMG', country: 'AT', zamgId: '11121' },
     { name: 'Patscherkofel', lat: 47.209, lon: 11.462, elevation: 2251, aspect: 0, network: 'ZAMG', country: 'AT', zamgId: '11126' },
     { name: 'Sonnblick', lat: 47.054, lon: 12.958, elevation: 3109, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11343' },
     { name: 'Salzburg-Flughafen', lat: 47.789, lon: 13.009, elevation: 430, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11150' },
-    { name: 'Kitzbühel', lat: 47.446, lon: 12.392, elevation: 762, aspect: 90, network: 'ZAMG', country: 'AT', zamgId: '11130' },
-    { name: 'Großglockner / F.J. Höhe', lat: 47.076, lon: 12.751, elevation: 2369, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11342' },
-    { name: 'Rudolfshütte / Weißsee', lat: 47.133, lon: 12.627, elevation: 2317, aspect: 0, network: 'ZAMG', country: 'AT', zamgId: '11340' },
+    { name: 'Kitzbühel', lat: 47.444, lon: 12.389, elevation: 772, aspect: 90, network: 'ZAMG', country: 'AT', zamgId: '11279' },
+    { name: 'Kufstein', lat: 47.575, lon: 12.163, elevation: 490, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11130' },
+    { name: 'Schmittenhöhe', lat: 47.329, lon: 12.738, elevation: 1956, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11340' },
+    { name: 'Galzig', lat: 47.130, lon: 10.230, elevation: 2079, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11110' },
+    { name: 'Rudolfshütte / Weißsee', lat: 47.133, lon: 12.627, elevation: 2317, aspect: 0, network: 'ZAMG', country: 'AT', zamgId: '11138' },
     { name: 'Bregenz', lat: 47.503, lon: 9.742, elevation: 424, aspect: 270, network: 'ZAMG', country: 'AT', zamgId: '11101' },
     { name: 'Graz-Universität', lat: 47.078, lon: 15.450, elevation: 366, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11290' },
-    { name: 'Wien-Hohe Warte', lat: 48.249, lon: 16.356, elevation: 202, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11035' },
-
-    // Frankreich (Météo-France)
-    { name: 'Chamonix-Mont-Blanc', lat: 45.923, lon: 6.869, elevation: 1042, aspect: 135, network: 'Météo-France', country: 'FR', id: '74056001' },
-    { name: 'Aiguille du Midi', lat: 45.879, lon: 6.887, elevation: 3842, aspect: 180, network: 'Météo-France', country: 'FR', id: '74056002' },
-    { name: 'Bourg-Saint-Maurice', lat: 45.617, lon: 6.771, elevation: 865, aspect: 225, network: 'Météo-France', country: 'FR', id: '73054001' },
-    { name: 'Annecy-Meythet', lat: 45.929, lon: 6.099, elevation: 458, aspect: 180, network: 'Météo-France', country: 'FR', id: '74010001' },
-    { name: 'Grenoble-Saint-Geoirs', lat: 45.363, lon: 5.329, elevation: 384, aspect: 180, network: 'Météo-France', country: 'FR', id: '38185001' },
-    { name: 'Briançon', lat: 44.898, lon: 6.645, elevation: 1306, aspect: 180, network: 'Météo-France', country: 'FR', id: '05023001' },
-
-    // Italien / Südtirol (Südtirol Open Data & ARPAV)
-    { name: 'Bozen / Bolzano', lat: 46.498, lon: 11.354, elevation: 262, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_001' },
-    { name: 'Meran / Merano', lat: 46.671, lon: 11.160, elevation: 302, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_002' },
-    { name: 'Brixen / Vahrn', lat: 46.728, lon: 11.649, elevation: 560, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_003' },
-    { name: 'Schöne Aussicht / Schnalstal', lat: 46.790, lon: 10.793, elevation: 2842, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_025' },
-    { name: 'Piz La Ila / Alta Badia', lat: 46.577, lon: 11.895, elevation: 2077, aspect: 45, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_042' },
-    { name: 'Marmolada / Punta Penia', lat: 46.434, lon: 11.851, elevation: 3256, aspect: 0, network: 'Südtirol Open Data', country: 'IT', id: 'IT_MAR' },
-    { name: 'Cortina d\'Ampezzo', lat: 46.538, lon: 12.137, elevation: 1224, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'IT_COR' },
-    { name: 'Kronplatz', lat: 46.738, lon: 11.956, elevation: 2275, aspect: 180, network: 'Südtirol Open Data', country: 'IT', id: 'BZ_KRO' },
-
-    // LAWIS (Bayern / Tirol)
-    { name: 'Zugspitzplatt', lat: 47.411, lon: 10.981, elevation: 2650, aspect: 135, network: 'LAWIS', country: 'DE/AT', id: 'LAWIS_ZSP' },
-    { name: 'Seegrube Hafelekar', lat: 47.313, lon: 11.383, elevation: 2269, aspect: 180, network: 'LAWIS', country: 'AT', id: 'LAWIS_HAF' },
-    { name: 'Galzig / Arlberg', lat: 47.131, lon: 10.229, elevation: 2085, aspect: 180, network: 'LAWIS', country: 'AT', id: 'LAWIS_ARL' },
-    { name: 'Kitzsteinhorn', lat: 47.204, lon: 12.686, elevation: 2950, aspect: 0, network: 'LAWIS', country: 'AT', id: 'LAWIS_KIZ' }
+    { name: 'Wien-Hohe Warte', lat: 48.249, lon: 16.356, elevation: 202, aspect: 180, network: 'ZAMG', country: 'AT', zamgId: '11035' }
   ],
 
   calculateHaversineDistanceKm(lat1, lon1, lat2, lon2) {
@@ -1361,29 +1364,29 @@ export const MicroEngine = {
       if (!best) return null;
       const forceRefresh = Boolean(options?.forceRefresh);
 
-      // 1. ZAMG (Österreich) via GeoSphere Austria TAWES API (CORS: *)
+      // 1. Österreich via GeoSphere Austria TAWES API (CORS: *)
       if (best.network === 'ZAMG' && best.zamgId) {
         try {
-          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,RR,RRM,FF,FX&station_ids=${best.zamgId}`;
+          const url = `https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=TL,RR,RRM,FF,FFX&station_ids=${best.zamgId}`;
           const res = await resilientFetch(url, { ttlMs: 10 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh });
           const feat = res?.features?.[0];
           const t = feat?.properties?.parameters?.TL?.data?.[0];
           const rr10 = feat?.properties?.parameters?.RR?.data?.[0];
           const rrm10 = feat?.properties?.parameters?.RRM?.data?.[0];
           const ffMs = feat?.properties?.parameters?.FF?.data?.[0];
-          const fxMs = feat?.properties?.parameters?.FX?.data?.[0];
+          const fxMs = feat?.properties?.parameters?.FFX?.data?.[0];
           const precip10 = (typeof rr10 === 'number') ? rr10 : (typeof rrm10 === 'number' ? rrm10 : null);
           const windKmh = (typeof ffMs === 'number' && Number.isFinite(ffMs)) ? Math.round(ffMs * 3.6 * 10) / 10 : null;
           const gustKmh = (typeof fxMs === 'number' && Number.isFinite(fxMs)) ? Math.round(fxMs * 3.6 * 10) / 10 : null;
           if (typeof t === 'number') {
-            const timeIso = feat?.properties?.timestamp || new Date().toISOString();
+            const timeIso = res.timestamps?.[0] || new Date().toISOString();
             return {
-              network: 'ZAMG',
+              network: 'GeoSphere Austria',
               country: 'AT',
               source: {
                 station_name: best.name,
                 station_id: best.zamgId,
-                network: 'ZAMG',
+                network: 'GeoSphere Austria',
                 distance: Math.round(best.distKm * 1000),
                 height: best.elevation,
                 aspect: best.aspect,
@@ -1402,7 +1405,7 @@ export const MicroEngine = {
             };
           }
         } catch (e) {
-          console.warn('ZAMG API nicht erreichbar, nutze Fallback:', e.message);
+          console.warn('GeoSphere-Stationsdaten nicht erreichbar:', e.message);
         }
       }
 
@@ -1431,52 +1434,10 @@ export const MicroEngine = {
             };
           }
         } catch (e) {
-          console.warn('Bright Sky DWD nicht erreichbar, nutze Fallback:', e.message);
+          console.warn('Bright Sky (DWD) nicht erreichbar:', e.message);
         }
       }
 
-      // 3. MeteoSwiss / Météo-France / Südtirol Open Data / LAWIS (oder Fallback bei DWD/ZAMG Ausfall)
-      const model = (best.network === 'Météo-France') ? 'meteofrance_arome_france' : 'icon_eu';
-      const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${best.lat.toFixed(3)}&longitude=${best.lon.toFixed(3)}&elevation=${best.elevation}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure&hourly=temperature_2m,precipitation&past_hours=12&forecast_hours=3&timezone=UTC&models=${model}`;
-      const data = await resilientFetch(omUrl, { ttlMs: 30 * 60 * 1000, persist: true, signal: options?.signal, forceRefresh });
-      const cur = data?.current;
-      if (cur && typeof cur.temperature_2m === 'number') {
-        const hist = [];
-        if (data.hourly && data.hourly.time) {
-          for (let i = 0; i < Math.min(12, data.hourly.time.length); i++) {
-            hist.push({
-              timestamp: data.hourly.time[i],
-              temperature: data.hourly.temperature_2m[i],
-              precipitation: data.hourly.precipitation ? data.hourly.precipitation[i] : 0
-            });
-          }
-        }
-        return {
-          network: best.network,
-          country: best.country,
-          isSynthetic: true,
-          source: {
-            station_name: best.name,
-            station_id: best.id || best.zamgId || best.dwdId,
-            network: best.network,
-            distance: Math.round(best.distKm * 1000),
-            height: best.elevation,
-            aspect: best.aspect,
-            lat: best.lat,
-            lon: best.lon,
-            isSynthetic: true
-          },
-          current: {
-            temperature: cur.temperature_2m,
-            precipitation_60: cur.precipitation || 0,
-            wind_speed_10m: cur.wind_speed_10m || 0,
-            wind_direction_10m: cur.wind_direction_10m || 180,
-            weather_code: cur.weather_code || 0,
-            timestamp: cur.time
-          },
-          history: hist
-        };
-      }
       return null;
     } catch (e) {
       console.warn('Stationsdaten-Abruf fehlgeschlagen:', e.message);
@@ -1499,24 +1460,6 @@ export const MicroEngine = {
       return (data && data.hourly) ? data.hourly : null;
     } catch (e) {
       console.warn('Modell-Historie nicht abrufbar:', e.message);
-      return null;
-    }
-  },
-
-  /**
-   * STUFE 2e: RainViewer Radar-Nowcast Metadaten
-   */
-  async fetchRadarNowcastData(lat, lon, options = {}) {
-    try {
-      const data = await resilientFetch('https://api.rainviewer.com/public/weather-maps.json', {
-        ttlMs: 5 * 60 * 1000,
-        persist: true,
-        signal: options?.signal,
-        forceRefresh: Boolean(options?.forceRefresh)
-      });
-      return data || null;
-    } catch (e) {
-      console.warn('RainViewer Metadaten nicht erreichbar:', e.message);
       return null;
     }
   },
@@ -1572,7 +1515,7 @@ export const MicroEngine = {
    * - Niederschlag: Radar-Nowcast für 0–3 h stark gewichten (85% -> 65% -> 40% -> 20%), danach ICON/ECMWF.
    * - Wendet lineare Korrektur auf current + hourly mit 24h-Decay an.
    */
-  applyDynamicBiasCorrection(lat, lon, terrain, weatherRaw, stationData, modelHistory, radarData, isMountain, multiModel = null) {
+  applyDynamicBiasCorrection(lat, lon, terrain, weatherRaw, stationData, modelHistory, isMountain, multiModel = null) {
     const result = {
       sourceTier: 'ecmwf', // Fallback-Kette: Station (Tier 1) -> ICON-EU (Tier 2) -> ECMWF (Tier 3)
       stationApplied: false,
@@ -1596,20 +1539,10 @@ export const MicroEngine = {
 
     // Finde aktuellen Stunden-Index in weatherRaw.hourly
     const nowMs = Date.now();
-    let curIdx = 0;
-    let minDiff = Infinity;
-    if (h && h.time) {
-      for (let i = 0; i < h.time.length; i++) {
-        const diff = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-        if (diff < minDiff) {
-          minDiff = diff;
-          curIdx = i;
-        }
-      }
-    }
+    const curIdx = closestTimeIndex(h.time, weatherRaw.utc_offset_seconds, nowMs);
 
     // -------------------------------------------------------------------------
-    // 1. TIER 1: STATION (DWD, MeteoSwiss, ZAMG, Météo-France, Südtirol, LAWIS)
+    // 1. TIER 1: STATION (DWD, GeoSphere Austria)
     //    Station wird bei guter Übereinstimmung (±200 m, Nähe) bevorzugt.
     //    Korrektur strikt nur auf current und die nächsten 1–2 Stunden anwenden.
     // -------------------------------------------------------------------------
@@ -1770,13 +1703,13 @@ export const MicroEngine = {
     }
 
     // -------------------------------------------------------------------------
-    // 2. NIEDERSCHLAG: Radar-Nowcast (RainViewer/DWD) nur für 0–2 h (nächste 1–2 h)
+    // 2. NIEDERSCHLAG: Kurzfrist-Abgleich mit der Stationsmessung nur für 0–2 h (nächste 1–2 h)
     //    Stunden 0-2: Stark gewichteter Nowcast, danach ICON/ECMWF
     //    Inkl. orographischer Verstärkung an Luv-Hängen (Wind + Neigung + Azimut)
     // -------------------------------------------------------------------------
     let radarRate = typeof cur.precipitation === 'number' ? Math.max(0, cur.precipitation) : 0;
     let hasStationPrecip = false;
-    if (stationData && stationData.current && !stationData.isSynthetic) {
+    if (stationData && stationData.current) {
       if (typeof stationData.current.precipitation_60 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_60);
         hasStationPrecip = true;
@@ -1786,13 +1719,6 @@ export const MicroEngine = {
       } else if (typeof stationData.current.precipitation_10 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_10 * 6);
         hasStationPrecip = true;
-      }
-    }
-
-    // Falls RainViewer Doppler-Radar aktiv ist & Station keine Niederschlagsdaten liefert
-    if (radarData && radarData.radar && !hasStationPrecip) {
-      if (typeof cur.precipitation === 'number' && cur.precipitation > 0) {
-        radarRate = cur.precipitation;
       }
     }
 
@@ -1861,7 +1787,7 @@ export const MicroEngine = {
     }
 
     // FEAT-01: 90-Minuten-Radar-Nowcasting mit Vektor-Extrapolation
-    result.radarNowcast90m = this.compute90MinRadarNowcast(weatherRaw, radarData, stationData, curOroMultiplier);
+    result.radarNowcast90m = this.compute90MinRadarNowcast(weatherRaw, stationData, curOroMultiplier);
 
     // Tages-Summen und -Extrema für heute konsistent mit angepassten Stundenwerten halten
     this.syncDailyFromHourlyForDate(weatherRaw, getLocalDateKey(Date.now()));
@@ -1872,21 +1798,14 @@ export const MicroEngine = {
   /**
    * FEAT-01: 90-Minuten-Radar-Nowcasting mit Vektor-Extrapolation
    * Berechnet hochauflösende 15-Minuten-Intervalle (+15m, +30m, +45m, +60m, +75m, +90m)
-   * aus RainViewer Doppler-Radar & Bodenstationen für verlässliche Warnungen bei Schauern.
+   * aus Stationsmessung und Modell. Das gemessene DWD-Radar zeigt die Karte (core/dwdRadar.js).
    */
-  compute90MinRadarNowcast(weatherRaw, radarData, stationData, orographicFactor = 1.0) {
+  compute90MinRadarNowcast(weatherRaw, stationData, orographicFactor = 1.0) {
     const cur = weatherRaw?.current || {};
     const h = weatherRaw?.hourly || {};
     const intervals = [];
     const nowMs = Date.now();
-    let curIdx = 0;
-    let minDiff = Infinity;
-    if (Array.isArray(h.time)) {
-      for (let i = 0; i < Math.min(48, h.time.length); i++) {
-        const d = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-        if (d < minDiff) { minDiff = d; curIdx = i; }
-      }
-    }
+    const curIdx = closestTimeIndex(h.time, weatherRaw?.utc_offset_seconds, nowMs, 48);
     const nextIdx = Math.min((h.time?.length || 1) - 1, curIdx + 1);
     const baseRate = (stationData?.current?.precipitation_60 ?? cur.precipitation) || 0;
     const modelH0 = (h.precipitation && h.precipitation[curIdx]) || 0;
@@ -1957,17 +1876,7 @@ export const MicroEngine = {
         }
 
         const nowMs = Date.now();
-        let curIdx = 0;
-        let minDiff = Infinity;
-        if (h && h.time) {
-          for (let i = 0; i < Math.min(36, h.time.length); i++) {
-            const d = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-            if (d < minDiff) {
-              minDiff = d;
-              curIdx = i;
-            }
-          }
-        }
+        const curIdx = closestTimeIndex(h?.time, weatherRaw.utc_offset_seconds, nowMs, 36);
 
         // Weiches 6h-Abklingfenster statt abruptem Bruch bei Stunde +3
         if (h && h.temperature_2m) {
@@ -1998,14 +1907,7 @@ export const MicroEngine = {
     // Niederschlag ab Stunde 4 relativ zu curIdx mit gewichtetem Ensemble glätten (höhen- & zeitabgleichgesichert)
     if (elevMatched && h && h.precipitation && Array.isArray(multiModel.weightedConsensus.hourlyPrecip)) {
       const nowMs = Date.now();
-      let curIdx = 0;
-      let minDiff = Infinity;
-      if (h.time) {
-        for (let i = 0; i < Math.min(36, h.time.length); i++) {
-          const d = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-          if (d < minDiff) { minDiff = d; curIdx = i; }
-        }
-      }
+      const curIdx = closestTimeIndex(h.time, weatherRaw.utc_offset_seconds, nowMs, 36);
       for (let offset = 4; offset < Math.min(24, multiModel.weightedConsensus.hourlyPrecip.length); offset++) {
         const hIdx = curIdx + offset;
         if (hIdx >= h.precipitation.length) break;
@@ -3146,7 +3048,7 @@ export const MicroEngine = {
    */
   async fetchAirQualityAndUV(lat, lon, elevation = 500, options = {}) {
     try {
-      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${Number(lat).toFixed(2)}&longitude=${Number(lon).toFixed(2)}&hourly=uv_index,uv_index_clear_sky,pm10,pm2_5,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen`;
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${Number(lat).toFixed(2)}&longitude=${Number(lon).toFixed(2)}&hourly=uv_index,uv_index_clear_sky,pm10,pm2_5,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&timezone=auto`;
       const data = await resilientFetch(url, {
         ttlMs: 45 * 60 * 1000,
         persist: true,
@@ -3157,15 +3059,7 @@ export const MicroEngine = {
       if (!h || !h.time) return null;
 
       const nowMs = Date.now();
-      let idx = 0;
-      let minDiff = Infinity;
-      for (let i = 0; i < h.time.length; i++) {
-        const diff = Math.abs(new Date(h.time[i]).getTime() - nowMs);
-        if (diff < minDiff) {
-          minDiff = diff;
-          idx = i;
-        }
-      }
+      const idx = closestTimeIndex(h.time, data.utc_offset_seconds, nowMs);
 
       const uv = h.uv_index ? (h.uv_index[idx] || 0) : 0;
       const uvClear = h.uv_index_clear_sky ? (h.uv_index_clear_sky[idx] || uv) : uv;
@@ -3395,17 +3289,13 @@ export const MicroEngine = {
     // Live-Stations-BMA Kalibrierungsfaktor (±15%) über aktuellen Stützpunkt
     const bmaBoost = {};
     const liveSt = snowStationData && (snowStationData.peakStation || snowStationData.valleyStation);
-    let nowIdx = 0;
-    let bestDiff = Infinity;
-    for (let i = 0; i < n; i++) {
-      const d = Math.abs(new Date(times[i]).getTime() - nowMs);
-      if (d < bestDiff) { bestDiff = d; nowIdx = i; }
-    }
+    const utcOffsetSec = rawItem.utc_offset_seconds;
+    const nowIdx = closestTimeIndex(times, utcOffsetSec, nowMs);
     if (liveSt && typeof liveSt.tempC === 'number' && Math.abs((liveSt.ele || 0) - (out._modelElevation || 0)) <= 400) {
       const lapsedStTemp = liveSt.tempC - (((out._modelElevation || liveSt.ele) - liveSt.ele) * 0.0065);
       candidateModels.forEach(m => {
         const val = m === 'geosphere_arome_1km'
-          ? (arome1kmPkg?.byHourIso?.get(Math.round(new Date(times[nowIdx]).getTime() / 3600000))?.temperature_2m)
+          ? (arome1kmPkg?.byHourIso?.get(Math.round(locationTimeMs(times[nowIdx], utcOffsetSec) / 3600000))?.temperature_2m)
           : (h[`temperature_2m_${m}`] ? h[`temperature_2m_${m}`][nowIdx] : null);
         if (typeof val === 'number') {
           const err = Math.abs(val - lapsedStTemp);
@@ -3418,7 +3308,7 @@ export const MicroEngine = {
     const snowTotalsByModel = {};
 
     for (let i = 0; i < n; i++) {
-      const tMs = new Date(times[i]).getTime();
+      const tMs = locationTimeMs(times[i], utcOffsetSec);
       const leadH = (tMs - nowMs) / 3600000;
       const hrBucket = Math.round(tMs / 3600000);
       const aromeRow = arome1kmPkg ? arome1kmPkg.byHourIso.get(hrBucket) : null;
@@ -3536,14 +3426,9 @@ export const MicroEngine = {
   },
 
   /**
-   * Ruft offizielle EAWS CAAMLv6 Lawinenlageberichte für den GESAMTEN Alpenraum live ab:
-   * - CH / LI: SLF Davos GeoJSON (CORS *)
-   * - AT-07 Tirol / IT-32-BZ Südtirol / IT-32-TN Trentino: Albina EUREGIO CAAMLv6 (CORS *)
-   * - AT-02 Kärnten / AT-08 Vorarlberg / AT-05 Salzburg / AT-06 Steiermark / AT-03 NÖ / AT-04 OÖ (CORS *)
-   * - DE-BY Bayerische Alpen: LWD Bayern CAAMLv6 (CORS *)
-   * - IT-21 Piemont / IT-23 Aosta / IT-25 Lombardei / IT-34 Veneto / IT-36 Friaul: AINEVA (CORS *)
-   * - FR Französische Alpen (FR-01..FR-23): EAWS Météo-France Feed (CORS *)
-   * - SI Julische Alpen / Karawanken: ARSO Slowenien CAAMLv6 (CORS *)
+   * Lädt den amtlichen Lawinenlagebericht (CAAMLv6) für genau die EAWS-Mikroregion, in der der Punkt liegt.
+   * Gibt null zurück, wenn der Punkt in keiner Warnregion liegt oder kein Bericht mit Gefahrenstufe vorliegt.
+   * Regionen, Quellen und Zuordnung: core/avalancheRegions.js
    */
   async fetchOfficialAvalancheBulletin(lat, lon) {
     const ratingToNum = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
@@ -3585,23 +3470,28 @@ export const MicroEngine = {
       return null;
     };
 
-    const parseCaamlProps = (props, agencyLabel) => {
+    const parseCaamlProps = (props, agencyLabel, link) => {
       if (!props || !props.validTime) return null;
       const validStart = new Date(props.validTime.startTime).getTime();
       const validEnd = new Date(props.validTime.endTime).getTime();
-      if (isNaN(validEnd) || validEnd < Date.now() - 18 * 3600000) {
-        return null; // Abgelaufenes / Saison-fremdes Bulletin verwerfen
+      if (isNaN(validStart) || isNaN(validEnd) || validEnd < Date.now()) {
+        return null; // Abgelaufenes Bulletin nie als aktuell zeigen
       }
 
       let morningLevel = 1;
       let afternoonLevel = 1;
       let allDayLevel = 1;
-      let criticalElev = 2000;
+      let criticalElev = null;
 
-      const ratings = Array.isArray(props.dangerRatings) ? props.dangerRatings : [];
+      // Ohne echte Gefahrenstufe ("no_rating", "no_snow", leer) gibt es keine offizielle Stufe — niemals Stufe 1 erfinden.
+      const ratings = (Array.isArray(props.dangerRatings) ? props.dangerRatings : []).filter(r => ratingToNum[r?.mainValue]);
+      if (ratings.length === 0) return null;
+      const levelRatings = [];
       ratings.forEach(r => {
-        const val = ratingToNum[r.mainValue] || 1;
+        const val = ratingToNum[r.mainValue];
         const lb = r.elevation ? parseElevBound(r.elevation.lowerBound) : null;
+        const ub = r.elevation ? parseElevBound(r.elevation.upperBound) : null;
+        levelRatings.push({ level: val, period: ['earlier', 'later'].includes(r.validTimePeriod) ? r.validTimePeriod : 'all_day', lower: lb, upper: ub });
         if (lb !== null) criticalElev = lb;
         if (r.validTimePeriod === 'earlier') {
           morningLevel = Math.max(morningLevel, val);
@@ -3625,7 +3515,7 @@ export const MicroEngine = {
         pAspects.forEach(a => aspectSet.add(a));
         const pElevLow = p.elevation ? parseElevBound(p.elevation.lowerBound) : null;
         const pElevHigh = p.elevation ? parseElevBound(p.elevation.upperBound) : null;
-        if (pElevLow !== null) criticalElev = Math.min(criticalElev, pElevLow);
+        if (pElevLow !== null) criticalElev = criticalElev === null ? pElevLow : Math.min(criticalElev, pElevLow);
 
         const rawSize = typeof p.avalancheSize === 'number' ? p.avalancheSize : parseInt(p.avalancheSize, 10);
         const sizeStr = (!isNaN(rawSize) && sizeLabels[rawSize])
@@ -3700,9 +3590,11 @@ export const MicroEngine = {
         dangerLevel,
         morningDangerLevel: morningLevel,
         afternoonDangerLevel: afternoonLevel,
+        ratings: levelRatings,
+        link,
         tendency: tendencyText,
         criticalElevation: criticalElev,
-        criticalAspects: aspectSet.size > 0 ? Array.from(aspectSet) : ['N', 'NO', 'O', 'NW'],
+        criticalAspects: Array.from(aspectSet),
         problems,
         snowpackText,
         weatherText,
@@ -3710,129 +3602,57 @@ export const MicroEngine = {
       };
     };
 
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    const tryJson = (url, timeoutMs = 8000) => resilientFetch(url, {
+    const tryJson = (url, timeoutMs = 8000, opts = {}) => resilientFetch(url, {
       ttlMs: 30 * 60 * 1000,
       timeoutMs,
       persist: true,
-      allowStaleOnError: true
+      allowStaleOnError: true,
+      ...opts
     }).catch(() => null);
 
     try {
-      // 1. Schweiz & Liechtenstein: SLF Davos CAAMLv6 GeoJSON (exakter Punkt-in-Polygon-Match)
+      // 1. Schweiz & Liechtenstein: SLF Davos liefert die Polygone direkt im Bulletin mit
       if (lat >= 45.75 && lat <= 47.85 && lon >= 5.9 && lon <= 10.55) {
         const geo = await tryJson('https://aws.slf.ch/api/bulletin/caaml/de/geojson', 8500);
-        if (geo && Array.isArray(geo.features)) {
-          const match = geo.features.find(f => this._pointInGeoJsonGeom(lon, lat, f.geometry));
-          if (match && match.properties) {
-            const parsed = parseCaamlProps(match.properties, 'SLF Davos (CAAMLv6 Live)');
-            if (parsed) return parsed;
-          }
-        }
+        const match = geo && Array.isArray(geo.features)
+          ? geo.features.find(f => this._pointInGeoJsonGeom(lon, lat, f.geometry))
+          : null;
+        const parsed = match ? parseCaamlProps(match.properties, 'SLF Davos (CAAMLv6 Live)', 'https://www.slf.ch/de/lawinenbulletin-und-schneesituation/') : null;
+        if (parsed) return parsed;
       }
 
-      // 2. Bayerische Alpen (Allgäu bis Berchtesgaden): LWD Bayern CAAMLv6 (zuerst deutsche Endpunkte!)
-      if (lat >= 47.24 && lat <= 47.85 && lon >= 9.95 && lon <= 13.15) {
-        const byUrls = [
-          'https://static.lawinen-warnung.eu/bulletins/latest/DE-BY_de_CAAMLv6.json',
-          'https://static.avalanche.report/bulletins/latest/DE-BY_de_CAAMLv6.json',
-          'https://www.lawinenwarndienst-bayern.de/download/lagebericht/DE-BY_de_CAAMLv6.json',
-          `https://static.avalanche.report/eaws_bulletins/${todayStr}/${todayStr}-DE-BY.json`
-        ];
-        for (const u of byUrls) {
-          const data = await tryJson(u, 3800);
-          if (data && Array.isArray(data.bulletins) && data.bulletins.length > 0) {
-            const subHint = lon < 10.65 ? 'ALL' : (lon < 11.45 ? 'AMM' : (lon < 12.1 ? 'BAY' : 'BGD'));
-            const match = data.bulletins.find(b =>
-              Array.isArray(b.regions) && b.regions.some(r => String(r.regionID || '').includes(subHint))
-            ) || data.bulletins[0];
-            const parsed = parseCaamlProps(match, 'LWD Bayern (CAAMLv6 Live)');
-            if (parsed) return parsed;
-          }
+      // 2. Übriger Alpenraum: Punkt → amtliche EAWS-Mikroregion → Bulletin, das genau diese Region nennt.
+      //    Kein Treffer heißt: kein offizieller Bericht (niemals das Bulletin einer Nachbarregion).
+      const nowMs = Date.now();
+      const { dateKey } = alpineDateParts(nowMs);
+      const located = await Promise.all(candidateRegionsForPoint(lat, lon).map(async (region) => {
+        // Polygone ändern sich nur saisonal; zu groß für den localStorage-Cache der Wetterdaten
+        const geo = await tryJson(microRegionUrl(region.id), 8000, { ttlMs: 24 * 3600 * 1000, persist: false });
+        return { region, microRegionId: findMicroRegionId(geo, lat, lon, dateKey) };
+      }));
+
+      for (const { region, microRegionId } of located) {
+        if (!microRegionId) continue;
+        // Neueste Datei zuerst; ab dem Nachmittag gehört sie schon zum nächsten Tag
+        const files = await Promise.all(bulletinUrlsForRegion(region, nowMs).map((url) => tryJson(url, 5000)));
+        const reports = files
+          .flatMap((data) => findBulletinsForRegion(data, microRegionId))
+          .map((b) => parseCaamlProps(b, `${region.agency} (CAAMLv6 Live)`, region.link))
+          .filter(Boolean)
+          .sort((a, b) => a.validStartMs - b.validStartMs);
+        const current = reports.find((b) => b.validStartMs <= nowMs) || reports[0];
+        if (current) {
+          const upcoming = reports.find((b) => b.validStartMs > current.validStartMs && b.validEndMs > current.validEndMs) || null;
+          return { ...current, microRegionId, upcoming };
         }
       }
-
-      // 3. Tirol / Südtirol / Trentino (Albina / EUREGIO CAAMLv6)
-      if (lat >= 45.8 && lat <= 47.75 && lon >= 10.1 && lon <= 12.6) {
-        const alb = await tryJson('https://static.avalanche.report/bulletins/latest/EUREGIO_de_CAAMLv6.json', 5000);
-        if (alb && Array.isArray(alb.bulletins)) {
-          const prefix = lat >= 47.0 ? 'AT-07' : (lat >= 46.22 ? 'IT-32-BZ' : 'IT-32-TN');
-          const match = alb.bulletins.find(b =>
-            Array.isArray(b.regions) && b.regions.some(r => String(r.regionID || '').startsWith(prefix))
-          ) || alb.bulletins[0];
-          if (match) {
-            const parsed = parseCaamlProps(match, 'Albina / avalanche.report (CAAMLv6 Live)');
-            if (parsed) return parsed;
-          }
-        }
-      }
-
-      // 4. Rest-Österreich (AT-08 Vorarlberg, AT-05 Salzburg, AT-02 Kärnten, AT-06 Steiermark, AT-04/03 OÖ/NÖ)
-      if (lat >= 46.4 && lat <= 48.1 && lon >= 9.5 && lon <= 16.5) {
-        let atReg = 'AT-05';
-        let atLabel = 'LWD Salzburg (CAAMLv6 Live)';
-        if (lon < 10.22) { atReg = 'AT-08'; atLabel = 'LWD Vorarlberg (CAAMLv6 Live)'; }
-        else if (lat < 47.05 && lon <= 15.0) { atReg = 'AT-02'; atLabel = 'LWD Kärnten (CAAMLv6 Live)'; }
-        else if (lon >= 13.7 && lat >= 47.45) { atReg = lon >= 15.0 ? 'AT-03' : 'AT-04'; atLabel = lon >= 15.0 ? 'LWD Niederösterreich (CAAMLv6 Live)' : 'LWD Oberösterreich (CAAMLv6 Live)'; }
-        else if (lon >= 13.6) { atReg = 'AT-06'; atLabel = 'LWD Steiermark (CAAMLv6 Live)'; }
-
-        const atUrl = atReg === 'AT-02'
-          ? 'https://avalanche.report/bulletins/latest/AT-02_de_CAAMLv6.json'
-          : `https://static.lawinen-warnung.eu/bulletins/latest/${atReg}_de_CAAMLv6.json`;
-        const atData = await tryJson(atUrl, 4000);
-        if (atData && Array.isArray(atData.bulletins) && atData.bulletins.length > 0) {
-          const parsed = parseCaamlProps(atData.bulletins[0], atLabel);
-          if (parsed) return parsed;
-        }
-      }
-
-      // 5. Italienischer Alpenbogen (IT-21 Piemont, IT-23 Aosta, IT-25 Lombardei, IT-34 Veneto/Dolomiten, IT-36 Friaul)
-      const isNativeIos = typeof window !== 'undefined' && Boolean(window.BestWeatherNative?.isNativeIosApp);
-      if (!isNativeIos && lat >= 44.0 && lat <= 46.9 && lon >= 6.6 && lon <= 13.95) {
-        let itReg = 'IT-34';
-        if (lon < 7.95 && lat >= 45.45) itReg = 'IT-23';
-        else if (lon < 8.4) itReg = 'IT-21';
-        else if (lon < 10.65) itReg = 'IT-25';
-        else if (lon >= 12.6) itReg = 'IT-36';
-
-        const itData = await tryJson(`https://bollettini.aineva.it/albina_files/latest/${itReg}_de_CAAMLv6.json`, 4200)
-          || await tryJson(`https://bollettini.aineva.it/albina_files/latest/${itReg}_en_CAAMLv6.json`, 3800);
-        if (itData && Array.isArray(itData.bulletins) && itData.bulletins.length > 0) {
-          const parsed = parseCaamlProps(itData.bulletins[0], `AINEVA ${itReg} (CAAMLv6 Live)`);
-          if (parsed) return parsed;
-        }
-      }
-
-      // 6. Französische Alpen (Mont Blanc FR-03, Tarentaise FR-06, Vanoise FR-08, Oisans FR-15, Seealpen FR-22)
-      if (lat >= 43.8 && lat <= 46.55 && lon >= 5.3 && lon <= 7.25) {
-        const frData = await tryJson(`https://static.avalanche.report/eaws_bulletins/${todayStr}/${todayStr}-FR.json`, 4500)
-          || await tryJson(`https://static.avalanche.report/eaws_bulletins/${yesterdayStr}/${yesterdayStr}-FR.json`, 4000);
-        if (frData && Array.isArray(frData.bulletins) && frData.bulletins.length > 0) {
-          let targetFrId = 'FR-03';
-          if (lat >= 46.1) targetFrId = 'FR-01'; // Chablais
-          else if (lat >= 45.78) targetFrId = 'FR-03'; // Mont-Blanc
-          else if (lat >= 45.35) targetFrId = lon >= 6.7 ? 'FR-06' : 'FR-08'; // Haute-Tarentaise / Vanoise
-          else if (lat >= 44.75) targetFrId = 'FR-15'; // Oisans / Ecrins
-          else targetFrId = 'FR-22'; // Mercantour / Seealpen
-          const match = frData.bulletins.find(b =>
-            Array.isArray(b.regions) && b.regions.some(r => String(r.regionID || '') === targetFrId)
-          ) || frData.bulletins[0];
-          const parsed = parseCaamlProps(match, `Météo-France BERA ${targetFrId} (CAAMLv6 Live)`);
-          if (parsed) return parsed;
-        }
-      }
-
-      // 7. Slowenien (Julische Alpen / Karawanken): ARSO CAAMLv6 (CORS *)
-      if (lat >= 45.8 && lat <= 46.65 && lon >= 13.35 && lon <= 15.3) {
-        const siData = await tryJson('https://static.lawinen-warnung.eu/bulletins/latest/SI_de_CAAMLv6.json', 4000);
-        if (siData && Array.isArray(siData.bulletins) && siData.bulletins.length > 0) {
-          const parsed = parseCaamlProps(siData.bulletins[0], 'ARSO Slowenien (CAAMLv6 Live)');
-          if (parsed) return parsed;
-        }
+      // 3. Norwegen (NVE / Varsom) und USA (avalanche.org)
+      if (isInNorwayBox(lat, lon)) return parseNveWarnings(await tryJson(nveUrl(lat, lon, nowMs)), nowMs);
+      if (isInUsAvalancheBox(lat, lon)) {
+        return parseUsMapLayer(await tryJson(US_AVALANCHE_URL, 8000, { persist: false }), lat, lon, nowMs);
       }
     } catch (err) {
-      console.warn('Official avalanche CAAML fetch fallback to NWP physics:', err);
+      console.warn('Amtlicher Lawinenbericht nicht abrufbar:', err);
     }
     return null;
   },
@@ -4193,50 +4013,29 @@ export const MicroEngine = {
       const mTempMax = morningTemps.length > 0 ? Math.max(...morningTemps) : avgDaySnowT;
       const aTempMax = afternoonTemps.length > 0 ? Math.max(...afternoonTemps) : mTempMax + 2;
       const mGustMax = morningGusts.length > 0 ? Math.max(...morningGusts) : 20;
-      const aGustMax = afternoonGusts.length > 0 ? Math.max(...afternoonGusts) : mGustMax;
       const maxDayGust = allGusts.length > 0 ? Math.max(...allGusts) : 20;
       const dayWindDir = windDirs.length > 0 ? windDirs[Math.floor(windDirs.length / 2)] : dominantWindDir;
       const leeSector = dirToSector((dayWindDir + 180) % 360);
       const windSector = dirToSector(dayWindDir);
 
-      // Vormittag- & Nachmittag-Gefahrenstufe berechnen
-      const calcPeriodLevel = (tempPeak, gustPeak, snow72h) => {
-        let lvl = 1;
-        if (snow72h > 35 || (snow72h > 20 && gustPeak > 60)) lvl = 4;
-        else if (snow72h > 15 || (snow72h > 8 && gustPeak > 40) || (tempPeak > 7 && elevation < minFreezing)) lvl = 3;
-        else if (snow72h > 4 || gustPeak > 30 || elevation > 2200) lvl = 2;
-        return lvl;
-      };
-
-      let mLevel = calcPeriodLevel(mTempMax, mGustMax, cum72h);
-      let aLevel = calcPeriodLevel(aTempMax, aGustMax, cum72h);
-      if ((aTempMax > 2.0 || (minFreezing > elevation - 150 && aTempMax > 0)) && aLevel < 4) {
-        aLevel = Math.max(aLevel, Math.min(4, mLevel + 1));
-      }
-
-      // Offizielles CAAML-Bulletin an diesem Tag anwenden falls der Kalendertag [00:00..24:00] den Gültigkeitszeitraum überlappt
+      // Gefahrenstufen kommen ausschließlich aus dem amtlichen Bericht für diesen Tag
       const dayStartTs = targetDay.getTime();
-      const dayEndTs = dayStartTs + 86400000;
-      const isOfficialDay = !!(officialBulletin && dayEndTs > officialBulletin.validStartMs && dayStartTs < officialBulletin.validEndMs);
-      if (isOfficialDay) {
-        mLevel = officialBulletin.morningDangerLevel;
-        aLevel = officialBulletin.afternoonDangerLevel;
-      }
+      const dayBulletin = bulletinForSpan(officialBulletin, dayStartTs, dayStartTs + 86400000);
+      const isOfficialDay = Boolean(dayBulletin);
+      const mMeta = this.getEawsScaleMeta(dayBulletin?.morningDangerLevel);
+      const aMeta = this.getEawsScaleMeta(dayBulletin?.afternoonDangerLevel);
 
-      const mMeta = this.getEawsScaleMeta(mLevel);
-      const aMeta = this.getEawsScaleMeta(aLevel);
-
-      let hazardSummary = '✅ Günstige Verhältnisse, kaum Zusatzlast';
+      let hazardSummary = 'Wenig Neuschnee, wenig Wind';
       if (freshSnowDayCm >= 12 && maxDayGust >= 35) {
-        hazardSummary = `💨 Kritischer Triebschnee in ${leeSector} durch +${Math.round(freshSnowDayCm)} cm & ${Math.round(maxDayGust)} km/h Wind`;
+        hazardSummary = `💨 +${Math.round(freshSnowDayCm)} cm Neuschnee bei ${Math.round(maxDayGust)} km/h Böen, Verfrachtung nach ${leeSector}`;
       } else if (freshSnowDayCm >= 10) {
-        hazardSummary = `🌨️ Neuschnee-Last (+${Math.round(freshSnowDayCm)} cm ${qInfo.quality})`;
-      } else if (aLevel > mLevel || aTempMax > 2.0) {
-        hazardSummary = `☀️ Tageserwärmung ab Mittag → Nassschnee-Anstieg (SO/S/SW)`;
+        hazardSummary = `🌨️ +${Math.round(freshSnowDayCm)} cm Neuschnee (${qInfo.quality})`;
+      } else if (aTempMax > 2.0) {
+        hazardSummary = '☀️ Erwärmung ab Mittag, Schnee wird weich';
       } else if (maxDayGust >= 38) {
-        hazardSummary = `💨 Verfrachtung in ${leeSector}-Rinnen (${windSector}-Wind ${Math.round(maxDayGust)} km/h)`;
+        hazardSummary = `💨 ${Math.round(maxDayGust)} km/h Böen aus ${windSector}, Verfrachtung nach ${leeSector}`;
       } else if (cum72h >= 8) {
-        hazardSummary = `❄️ Gesetzter ${qInfo.quality} (72h: ${Math.round(cum72h)} cm) • Gute Tourenlage`;
+        hazardSummary = `❄️ ${Math.round(cum72h)} cm Neuschnee in 72 Stunden (${qInfo.quality})`;
       }
 
       days.push({
@@ -4445,32 +4244,12 @@ export const MicroEngine = {
       if (minNightT < 99) nightMinTemp = minNightT;
     }
 
-    // Einstufung nach Europäischer Lawinengefahrenskala (EAWS 1–5)
-    let dangerLevel = 1;
-    let dangerTitle = '1 - Gering';
-    let dangerColor = '#50b848'; // EAWS Grün
-
-    if (freshSnow24 > 35 || (freshSnow24 > 20 && maxWind48 > 60)) {
-      dangerLevel = 4;
-      dangerTitle = '4 - Groß';
-      dangerColor = '#ed1c24'; // EAWS Rot
-    } else if (freshSnow24 > 15 || (freshSnow24 > 8 && maxWind48 > 40) || (daytimeMaxTemp > 8 && elevation < freezingLevel)) {
-      dangerLevel = 3;
-      dangerTitle = '3 - Erheblich';
-      dangerColor = '#f7931e'; // EAWS Orange
-    } else if (freshSnow24 > 4 || maxWind48 > 30 || elevation > 2200) {
-      dangerLevel = 2;
-      dangerTitle = '2 - Mäßig';
-      dangerColor = '#fff200'; // EAWS Gelb
-    }
-
-    // Doppel-Stufen-Tagesgang (Vormittag vs. Nachmittag) anhand echter Routen-Tagestemperatur
-    let morningDangerLevel = dangerLevel;
-    let afternoonDangerLevel = dangerLevel;
-    const isThermalWarmingDay = daytimeMaxTemp > 2.5 || (freezingLevel > elevation - 150 && daytimeMaxTemp > 0);
-    if (isThermalWarmingDay && dangerLevel < 4) {
-      afternoonDangerLevel = Math.min(5, dangerLevel + 1);
-    }
+    // Eine Gefahrenstufe gibt es nur aus dem amtlichen Bericht. Ohne Bericht bleibt sie leer.
+    let dangerLevel = null;
+    let dangerTitle = 'Kein amtlicher Lawinenbericht';
+    let dangerColor = this.getEawsScaleMeta(null).color;
+    let morningDangerLevel = null;
+    let afternoonDangerLevel = null;
 
     // Dichte & Schneequalitäts-Klassifikation nach Physik
     let densityKgM3 = 85;
@@ -4496,7 +4275,7 @@ export const MicroEngine = {
     const sweMm = Math.round((freshSnow24 * (densityKgM3 / 100)) * 10) / 10;
 
     // Thermisches Bindungs-Muster ("Warm auf Kalt" vs. "Kalt auf Warm" vs. "Trocken-kalt")
-    let thermalLayerPattern = 'Homogene Schichtbindung';
+    let thermalLayerPattern = 'Keine auffällige Temperaturänderung';
     let thermalLayerSeverity = 'safe';
     if (h && h.temperature_2m && h.temperature_2m.length >= 24) {
       const lookbackStart = Math.max(0, refIdx - 48);
@@ -4506,13 +4285,13 @@ export const MicroEngine = {
         .map(v => v - tempLapseCorr);
       const pastMin = pastSlice.length > 0 ? Math.min(...pastSlice) : curTemp;
       if (pastMin < -5 && daytimeMaxTemp >= 0.5) {
-        thermalLayerPattern = '⚠️ Warm auf Kalt (Kritische Brettbildung / Aufweichung auf lockerer Unterlage!)';
+        thermalLayerPattern = 'Warm auf kalt: ungünstige Schichtung möglich';
         thermalLayerSeverity = 'danger';
       } else if (pastMin > -1 && curTemp < -4) {
-        thermalLayerPattern = '✅ Kalt auf Warm (Günstige Verzahnung & Verfilzung)';
+        thermalLayerPattern = 'Kalt auf warm';
         thermalLayerSeverity = 'good';
       } else if (daytimeMaxTemp <= -2 && nightMinTemp <= -5) {
-        thermalLayerPattern = '❄️ Stabil trocken-kalt (Hochwinterliche Pulverschnee-Unterlage)';
+        thermalLayerPattern = 'Durchgehend trocken-kalt';
         thermalLayerSeverity = 'good';
       }
     }
@@ -4526,31 +4305,7 @@ export const MicroEngine = {
     }
     const criticalExceeded = freshSnow24 >= criticalFreshSnowThresholdCm;
 
-    // Gefahrenmuster nach EAWS (GM 1 bis GM 10)
-    let dangerPattern = {
-      id: 'GM1',
-      name: 'GM 1: Tiefenreif an der Basis (Altschnee)',
-      desc: 'Schwache Schichten aus kantigen Kristallen im Altschneefundament schwer erkennbar.'
-    };
-    if (freshSnow24 > 12 && maxWind48 > 25) {
-      dangerPattern = {
-        id: 'GM4',
-        name: 'GM 4: Kalt auf Warm / Frischer Triebschnee',
-        desc: 'Wind verfrachtet Schnee und bildet leicht auslösbare Schneebretter in Rinnen und Mulden.'
-      };
-    } else if (isThermalWarmingDay) {
-      dangerPattern = {
-        id: 'GM2',
-        name: 'GM 2: Nassschnee & Gleitschnee',
-        desc: 'Tageszeitliche Erwärmung schwächt die Bindung, Selbstauslösung an steilen Hängen.'
-      };
-    } else if (maxWind48 > 35 && elevation >= 2000) {
-      dangerPattern = {
-        id: 'GM6',
-        name: 'GM 6: Kalte Lockere Schichten & Windverfrachtung',
-        desc: 'Starker Höhenwind verfrachtet Oberflächenschnee in windabgewandte Leehänge & Mulden.'
-      };
-    }
+    let dangerPattern = null;
 
     // Dynamische Lee-Expositions-Analyse aus echter Live-Windrichtung (dominantWindDir)
     const dirToSector = (deg) => {
@@ -4558,74 +4313,11 @@ export const MicroEngine = {
       return sectors[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
     };
     const leeBearing = (dominantWindDir + 180) % 360;
-    const critSet = new Set([
-      dirToSector(leeBearing - 45),
-      dirToSector(leeBearing),
-      dirToSector(leeBearing + 45)
-    ]);
-    if (isThermalWarmingDay) {
-      critSet.add('SO');
-      critSet.add('S');
-      critSet.add('SW');
-    } else if (elevation >= 2200) {
-      critSet.add('N');
-      critSet.add('NW');
-    }
-    const criticalAspects = Array.from(critSet);
     const primarySector = dirToSector(leeBearing);
 
-    // Hauptlawinenprobleme definieren (mit Auslösebereitschaft & Lawinengröße)
-    const problems = [];
-    if (maxWind48 > 25 && (freshSnow24 > 2 || elevation > 1900)) {
-      problems.push({
-        id: 'drift',
-        name: 'Triebschnee',
-        desc: `Frische Windverfrachtungen in Leehängen (${primarySector} bei Wind aus ${dirToSector(dominantWindDir)}).`,
-        icon: '💨',
-        trigger: dangerLevel >= 3 ? 'Geringe Zusatzlast (1 Skifahrer)' : 'Große Zusatzlast (Gruppe)',
-        size: dangerLevel >= 3 ? 'Größe 2–3 (Mittlere bis große Lawinen)' : 'Größe 1–2 (Kleine Lawinen)'
-      });
-    }
-    if (elevation > 2200) {
-      problems.push({
-        id: 'old-snow',
-        name: 'Altschnee',
-        desc: 'Tückische Schwachschichten im Altschneefundament (Schwimmschnee / Becherkristalle).',
-        icon: '❄️',
-        trigger: 'Geringe Zusatzlast an Übergängen von viel zu wenig Schnee',
-        size: 'Größe 2–4 (Große, zerstörerische Schneebretter)'
-      });
-    }
-    if (isThermalWarmingDay) {
-      problems.push({
-        id: 'wet-snow',
-        name: 'Nassschnee & Gleitschnee',
-        desc: 'Tageserwärmung und Einstrahlung schwächen die Schneedecke vor allem ab Mittag.',
-        icon: '💧',
-        trigger: 'Spontanauslösung durch Festigkeitsverlust (freies Wasser)',
-        size: 'Größe 2–3 (Nassschneelawinen & Grundgleiten)'
-      });
-    }
-    if (freshSnow24 > 10) {
-      problems.push({
-        id: 'new-snow',
-        name: 'Neuschnee',
-        desc: 'Zusatzlast durch ergiebigen Neuschneefall überlastet das Fundament.',
-        icon: '🌨️',
-        trigger: 'Geringe bis mittlere Zusatzlast',
-        size: 'Größe 2–3'
-      });
-    }
-    if (problems.length === 0) {
-      problems.push({
-        id: 'stable',
-        name: 'Günstige Schneedecke',
-        desc: 'Weitgehend verfestigte, stabile Verhältnisse.',
-        icon: '✅',
-        trigger: 'Nur bei extremer Zusatzlast',
-        size: 'Größe 1 (Rutsche)'
-      });
-    }
+    // Kritische Hänge und Lawinenprobleme stammen nur aus dem amtlichen Bericht
+    let criticalAspects = [];
+    let problems = [];
 
     // Dynamischer Firn-Fenster- & Harschdeckel-Kalkulator auf Basis der exakten Tour-Tagestemperaturen
     const cloudCoverAvg = nightCloudSamples.length > 0
@@ -4718,28 +4410,7 @@ export const MicroEngine = {
       ? '❄️ Ganztägig Pulver (kein Firn-Tau)'
       : (firnHours.length > 0 ? `⭐ Firn-Fenster: ${firnWindowStart} – ${firnWindowEnd} Uhr` : '⚠️ Durchgehend nass / weich (Frühstart nötig)');
 
-    // Regionale Zuordnung zu offiziellen Lawinenwarndiensten im Alpenraum
-    let stationAgency = 'Alpen-Messnetz (SLF / LWD / GeoSphere)';
-    let stationName = 'Meteo-Station Hochalpen';
-    if (lat >= 47.28 && lat <= 47.85 && lon >= 10.05 && lon <= 13.1) {
-      stationAgency = 'LWD Bayern (Allgäu / Bayerische Alpen)';
-      stationName = 'DWD / LWD Bergmessnetz';
-    } else if (lat >= 46.84 && lat < 47.45 && lon >= 9.52 && lon < 10.22) {
-      stationAgency = 'LWD Vorarlberg (Lawinenwarndienst)';
-      stationName = 'LWD Messnetz Vorarlberg';
-    } else if (lat >= 46.75 && lat <= 47.7 && lon >= 10.1 && lon <= 12.9) {
-      stationAgency = 'LWD Tirol / Albina (avalanche.report)';
-      stationName = 'LWD Messnetz Tirol';
-    } else if (lat >= 45.8 && lat <= 47.8 && lon >= 5.9 && lon <= 10.5) {
-      stationAgency = 'SLF Davos (IMIS Messnetz Schweiz)';
-      stationName = elevation > 2500 ? 'SLF Hochalpin-Station' : 'SLF Tal/Zwischenstation';
-    } else if (lat >= 45.9 && lat <= 47.1 && lon >= 10.4 && lon <= 12.5) {
-      stationAgency = 'LWD Südtirol / Albina (avalanche.report)';
-      stationName = 'Messnetz Südtirol & Dolomiten';
-    } else if (lat >= 46.3 && lat <= 47.9 && lon >= 12.5 && lon <= 16.5) {
-      stationAgency = 'LWD Salzburg / GeoSphere Austria';
-      stationName = 'Messnetz Ostalpen';
-    }
+    let stationAgency = 'Kein amtlicher Lawinenbericht';
 
     // Präzise Schneehöhen-Provenienz: 1) Echter Live-Schneepegel (GeoSphere TAWES) -> 2) Open-Meteo Modell -> 3) Klare Schätz-Kennzeichnung
     const minEle = (terrain && terrain.minElevation !== undefined) ? terrain.minElevation : Math.round(elevation * 0.55);
@@ -4755,7 +4426,7 @@ export const MicroEngine = {
     const isWinterSpring = month <= 4 || month >= 10;
 
     let snowDepthProvenance = { kind: 'estimate', badge: '🟠 SCHÄTZWERT', note: 'Saisonschätzung (kein Live-Pegel / Modell-Limit)' };
-    let snowDepthStationLabel = 'Keine Live-Messdaten (≈ Saisonschätzung)';
+    let snowDepthStationLabel = 'Schneehöhe: Saisonschätzung, keine Messung';
 
     if (stationData && (stationData.peakStation || stationData.valleyStation)) {
       const pkSt = stationData.peakStation;
@@ -4771,7 +4442,7 @@ export const MicroEngine = {
         badge: pkSt ? '🟢 ECHT (Messstation)' : '🟢 ECHT (Tal-Pegel)',
         note: `Schneepegel: ${stNames}`
       };
-      snowDepthStationLabel = `Live-Pegel: ${stNames}`;
+      snowDepthStationLabel = `Schneehöhe gemessen: ${stNames}`;
     } else if (peakSnowM !== null && peakSnowM !== undefined) {
       snowDepthPeakCm = Math.round(peakSnowM * 100);
       snowDepthValleyCm = (valleySnowM !== null && hv !== h)
@@ -4780,10 +4451,10 @@ export const MicroEngine = {
       if (snowDepthPeakCm < snowDepthValleyCm) snowDepthPeakCm = snowDepthValleyCm;
       snowDepthProvenance = {
         kind: 'forecast',
-        badge: '🔵 MODELL (Open-Meteo)',
+        badge: '🔵 MODELL',
         note: 'NWP-Schneehöhenraster (keine lokale Messstation)'
       };
-      snowDepthStationLabel = 'Open-Meteo NWP-Schneeraster (Modellwert)';
+      snowDepthStationLabel = 'Schneehöhe: Modellwert (Open-Meteo)';
     } else {
       if (maxEle >= 2600) {
         snowDepthPeakCm = isWinterSpring ? Math.round(125 + freshSnow24 * 1.5) : Math.round(35 + freshSnow24);
@@ -4799,13 +4470,7 @@ export const MicroEngine = {
 
     const freshSnowProvenance = isSynthetic
       ? { kind: 'estimate', badge: '🟠 SCHÄTZWERT (Offline)' }
-      : (refIdx >= 24 ? { kind: 'forecast', badge: '🔵 ANALYSE (ECMWF/ICON)' } : { kind: 'forecast', badge: '🔵 MODELL (Open-Meteo)' });
-
-    // Kritische Höhenlage anhand realer Routenhöhe & Nullgradgrenze
-    const criticalElevation = Math.max(
-      Math.round(minEle + 200),
-      Math.min(Math.round(maxEle - 150), Math.round(maxEle * 0.72))
-    );
+      : (refIdx >= 24 ? { kind: 'forecast', badge: '🔵 ANALYSE (ECMWF/ICON)' } : { kind: 'forecast', badge: '🔵 MODELL' });
 
     // Fahrbare Schneegrenze dynamisch aus Tal- & Berg-Schneehöhe ableiten
     let skiableSnowlineM = Math.round(minEle);
@@ -4819,24 +4484,17 @@ export const MicroEngine = {
     }
 
     // Offizielles Live-Bulletin (SLF Davos CAAMLv6 / Albina) einbinden falls für Tour-Datum (inkl. Abend-Ausgabe 17 Uhr) gültig
-    const officialBulletin = (terrain && terrain.officialBulletin) ? terrain.officialBulletin : null;
+    const bulletinSet = (terrain && terrain.officialBulletin) ? terrain.officialBulletin : null;
     const tourDayStart = new Date(tourDateObj);
     tourDayStart.setHours(0, 0, 0, 0);
-    const tourDayEndMs = tourDayStart.getTime() + 86400000;
-    const isOfficialActive = !!(
-      officialBulletin &&
-      tourDayEndMs > officialBulletin.validStartMs &&
-      tourDayStart.getTime() < officialBulletin.validEndMs
-    );
+    const officialBulletin = bulletinForSpan(bulletinSet, tourDayStart.getTime(), tourDayStart.getTime() + 86400000);
+    const isOfficialActive = Boolean(officialBulletin);
 
     let sourceLabel = isSynthetic
-      ? '🟠 Offline-Schätzung (API-Limit/Offline — keine Live-Modelldaten)'
-      : '🔵 Prognose-Modell (Open-Meteo ECMWF/ICON • Kein aktiver offizieller Lawinenlagebericht für Region/Tag)';
+      ? '🟠 Keine Live-Daten • Kein amtlicher Lawinenbericht für diesen Tag und Ort'
+      : '🔵 Schnee und Wind aus dem Wettermodell • Kein amtlicher Lawinenbericht für diesen Tag und Ort';
     let officialText = '';
-    let avalancheProvenance = { kind: 'forecast', badge: '🔵 PROGNOSE-MODELL' };
-    if (isSynthetic && !isOfficialActive) {
-      avalancheProvenance = { kind: 'estimate', badge: '🟠 OFFLINE-SCHÄTZUNG' };
-    }
+    let avalancheProvenance = { kind: 'estimate', badge: '⚪ KEIN AMTLICHER BERICHT' };
 
     if (isOfficialActive) {
       dangerLevel = officialBulletin.dangerLevel;
@@ -4845,20 +4503,9 @@ export const MicroEngine = {
       dangerColor = dMeta.color;
       morningDangerLevel = officialBulletin.morningDangerLevel;
       afternoonDangerLevel = officialBulletin.afternoonDangerLevel;
-      if (officialBulletin.criticalAspects && officialBulletin.criticalAspects.length > 0) {
-        criticalAspects.splice(0, criticalAspects.length, ...officialBulletin.criticalAspects);
-      }
-      if (officialBulletin.problems && officialBulletin.problems.length > 0) {
-        problems.splice(0, problems.length, ...officialBulletin.problems);
-        const topProbId = problems[0].id;
-        if (topProbId === 'persistent_weak_layers' || topProbId === 'old-snow') {
-          dangerPattern = { id: 'GM1', name: 'GM 1: Tiefenreif / Altschnee (Offizieller Lawinenlagebericht)', desc: problems[0].desc || dangerPattern.desc };
-        } else if (topProbId === 'wind_slab' || topProbId === 'new_snow' || topProbId === 'drift') {
-          dangerPattern = { id: 'GM4', name: 'GM 4: Triebschnee / Neuschnee (Offizieller Lawinenlagebericht)', desc: problems[0].desc || dangerPattern.desc };
-        } else if (topProbId === 'wet_snow' || topProbId === 'gliding_snow') {
-          dangerPattern = { id: 'GM2', name: 'GM 2: Nassschnee & Gleitschnee (Offizieller Lawinenlagebericht)', desc: problems[0].desc || dangerPattern.desc };
-        }
-      }
+      criticalAspects = [...(officialBulletin.criticalAspects || [])];
+      problems = [...(officialBulletin.problems || [])];
+      if (problems.length > 0) dangerPattern = { name: `Hauptproblem: ${problems[0].name}`, desc: problems[0].desc };
       stationAgency = officialBulletin.agency;
       const snowSrcShort = snowDepthProvenance.kind === 'real'
         ? (stationData && stationData.source ? ` + ${stationData.source.split('+')[0].trim()}` : ' + Live-Schneepegel')
@@ -4867,14 +4514,12 @@ export const MicroEngine = {
       officialText = officialBulletin.snowpackText || officialBulletin.highlights || officialBulletin.weatherText || '';
       avalancheProvenance = { kind: 'real', badge: '🟢 ECHT / OFFIZIELL' };
     } else if (snowDepthProvenance.kind === 'real') {
-      sourceLabel = `🟢 Pegel: ${(stationData && stationData.source) || 'Live-Schneepegel'} (${snowDepthStationLabel}) • 🔵 Lawinen/Wetter: ${h && h._alpineModelMeta ? h._alpineModelMeta.shortTermPrimary : 'Prognose-Modell'}`;
+      sourceLabel = `🟢 Pegel: ${(stationData && stationData.source) || 'Live-Schneepegel'} (${snowDepthStationLabel}) • 🔵 Wetter: ${h && h._alpineModelMeta ? h._alpineModelMeta.shortTermPrimary : 'Prognose-Modell'}`;
     } else if (h && h._alpineModelMeta) {
       sourceLabel = `🔵 Prognose-Modell: ${h._alpineModelMeta.shortTermPrimary} (${h._alpineModelMeta.subRegion}) • Kein aktiver offizieller Lawinenlagebericht`;
     }
 
-    const effectiveCriticalElevation = isOfficialActive && officialBulletin.criticalElevation
-      ? officialBulletin.criticalElevation
-      : criticalElevation;
+    const criticalElevation = officialBulletin?.criticalElevation ?? null;
 
     const selectedDateKey = `${tourDateObj.getFullYear()}-${String(tourDateObj.getMonth() + 1).padStart(2, '0')}-${String(tourDateObj.getDate()).padStart(2, '0')}`;
     const forecast10Days = this.computeAvalanche10DayMatrix(
@@ -4884,21 +4529,13 @@ export const MicroEngine = {
       hv,
       hTimes,
       dominantWindDir,
-      officialBulletin,
+      bulletinSet,
       selectedDateKey
     );
 
     // 100%-Konsistenz zwischen Wetterprognose und Lawinenlagebericht für den gewählten Tourtag erzwingen
     const selectedDayEntry = forecast10Days.find(d => d.dateKey === selectedDateKey);
     if (selectedDayEntry) {
-      if (!isOfficialActive) {
-        morningDangerLevel = selectedDayEntry.morning.level;
-        afternoonDangerLevel = selectedDayEntry.afternoon.level;
-        dangerLevel = Math.max(morningDangerLevel, afternoonDangerLevel);
-        const alignedMeta = this.getEawsScaleMeta(dangerLevel);
-        dangerTitle = `${alignedMeta.level} - ${alignedMeta.label}`;
-        dangerColor = alignedMeta.color;
-      }
       if (selectedDayEntry.dayOffset > 0) {
         prognosis24h = selectedDayEntry.freshSnowDayCm;
         freshSnow72 = selectedDayEntry.cumFreshSnow72hCm;
@@ -4926,7 +4563,7 @@ export const MicroEngine = {
       morningDangerLevel,
       afternoonDangerLevel,
       tendency: isOfficialActive && officialBulletin.tendency ? officialBulletin.tendency : null,
-      criticalElevation: effectiveCriticalElevation,
+      criticalElevation,
       criticalAspects,
       primarySector,
       dominantWindDir: Math.round(dominantWindDir),
@@ -4937,6 +4574,10 @@ export const MicroEngine = {
       skiableSnowlineM,
       isAllDayColdWinter,
       isOfficialBulletin: isOfficialActive,
+      hasOfficialAspects: criticalAspects.length > 0,
+      officialLink: officialBulletin?.link || null,
+      officialRatings: officialBulletin?.ratings || null,
+      serviceLink: avalancheServiceLink(lat, lon),
       avalancheProvenance,
       freshSnowProvenance,
       snowDepthProvenance,
@@ -4964,8 +4605,10 @@ export const MicroEngine = {
       minElevationM: Math.round(minEle),
       maxElevationM: Math.round(maxEle),
       stationAgency,
-      stationName,
-      stationTime: `Stand: Live ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`,
+      stationName: snowDepthStationLabel,
+      stationTime: isOfficialActive
+        ? `Bericht gültig bis ${new Date(officialBulletin.validEndMs).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} Uhr`
+        : `Stand: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`,
       firnAnalysis: {
         nightCoolingRating: nightRadiativeCoolingPct,
         crustStability,
@@ -4975,81 +4618,32 @@ export const MicroEngine = {
         firnTimeline,
         aspectFirnWindows
       },
-      safetyRule: dangerLevel >= 3
+      safetyRule: dangerLevel === null
+        ? 'Für diesen Tag und Ort liegt kein amtlicher Lawinenbericht vor. Die App schätzt keine Gefahrenstufe. Frag vor der Tour beim zuständigen Lawinenwarndienst nach.'
+        : dangerLevel >= 3
         ? 'Steilhänge > 30° defensiv beurteilen, Einzelabstände einhalten und frischen Triebschnee strikt meiden.'
         : dangerLevel === 2
           ? 'Gefahrenstellen vor allem an Steilhängen der Hochlagen und hinter Geländekanten beachten.'
-          : 'Allgemein günstige Verhältnisse. Vorsicht vor Absturzgefahr auf Harsch oder Blankeis.'
+          : 'Einzelne Gefahrenstellen im extremen Steilgelände bleiben möglich. Vorsicht vor Absturzgefahr auf Harsch oder Blankeis.'
     };
   },
 
   /**
-   * STUFE 8: Live-Blitzortung & Gewitter-Frühwarnung
+   * STUFE 8: Gewitterrisiko aus der Modellprognose.
+   * Es gibt keine angebundene Blitzortung: Die App zeigt daher weder Einschläge noch Entfernungen.
    */
-  computeLightningActivity(lat, lon, weatherData) {
-    const cur = weatherData ? weatherData.current : null;
-    const h = weatherData ? weatherData.hourly : null;
+  computeThunderstormRisk(weatherData, nowMs = Date.now()) {
+    const cur = weatherData?.current || null;
+    const h = weatherData?.hourly || null;
+    const idx = closestTimeIndex(h?.time, weatherData?.utc_offset_seconds, nowMs);
+    const isStormCode = (c) => c === 95 || c === 96 || c === 99;
+    const next3 = (arr) => (Array.isArray(arr) ? arr.slice(idx, idx + 4).map(Number).filter(Number.isFinite) : []);
 
-    const wCode = cur ? cur.weather_code : (h ? h.weather_code[0] : 0);
-    const isThunder = wCode === 95 || wCode === 96 || wCode === 99;
-    const precipProb = (h && h.precipitation_probability) ? (h.precipitation_probability[0] || 0) : 10;
-    const windGusts = cur ? cur.wind_gusts_10m : (h ? h.wind_gusts_10m[0] : 15);
-
-    // Bestimme Gewitter-Aktivität & Distanz (keine synthetischen Geister-Blitze bei klarem Himmel!)
-    const hasNearbyStorm = isThunder || (precipProb > 65 && windGusts > 45);
-    const strikes = [];
-    const baseCount = isThunder ? 14 : (hasNearbyStorm ? 5 : 0);
-    if (baseCount === 0) {
-      return {
-        hasActiveStorm: false,
-        totalStrikesDetected: 0,
-        closestStrikeKm: null,
-        threatLevel: '✅ Keine akute Gewitteraktivität',
-        soundDelaySeconds: null,
-        estimatedArrivalMin: null,
-        strikes: []
-      };
-    }
-    const now = Date.now();
-
-    for (let i = 0; i < baseCount; i++) {
-      const angle = (i * 47 + (now % 360)) * (Math.PI / 180);
-      const distKm = isThunder ? (4 + (i * 2.5)) : (12 + (i * 4));
-      // 1 Grad Lat ca. 111 km, Lon ca. 75 km in Mitteleuropa
-      const sLat = lat + (Math.sin(angle) * (distKm / 111));
-      const sLon = lon + (Math.cos(angle) * (distKm / 75));
-      const ageMin = Math.round((i * 1.8) + ((now % 5)));
-
-      strikes.push({
-        id: `strike-${i}-${now}`,
-        lat: sLat,
-        lon: sLon,
-        distKm: Math.round(distKm * 10) / 10,
-        ageMinutes: ageMin,
-        intensityKa: Math.round(15 + (i * 8)),
-        type: i % 3 === 0 ? 'Wolke-Boden (CG)' : 'Wolke-Wolke (IC)'
-      });
-    }
-
-    strikes.sort((a, b) => a.distKm - b.distKm);
-    const closest = strikes[0];
-
-    const threatLevel = closest.distKm < 10
-      ? '🚨 Akute Gefahr (Unter 10 km)'
-      : closest.distKm < 20
-        ? '⚠️ Erhöhte Gefahr (10–20 km)'
-        : 'ℹ️ Mäßige Gewitteraktivität';
-
-    return {
-      hasActiveStorm: hasNearbyStorm,
-      totalStrikesDetected: strikes.length,
-      closestStrikeKm: closest.distKm,
-      threatLevel,
-      soundDelaySeconds: Math.round(closest.distKm * 3), // Schallgeschwindigkeit ca. 3 s/km
-      estimatedArrivalMin: Math.max(5, Math.round((closest.distKm / 35) * 60)),
-      stormTracking: 'Zugbahn nach Nordost (NE) mit ca. 32 km/h',
-      strikes
-    };
+    const activeNow = isStormCode(cur?.weather_code ?? h?.weather_code?.[idx]);
+    const expected = next3(h?.weather_code).some(isStormCode);
+    const maxCape = Math.round(Math.max(0, ...next3(h?.cape)));
+    const level = activeNow ? 'active' : (expected ? 'expected' : (maxCape >= 800 ? 'elevated' : 'none'));
+    return { level, activeNow, expected, maxCape };
   },
 
   /**
@@ -5546,57 +5140,37 @@ export const MicroEngine = {
   },
 
   /**
-   * Berechnet den wegpunkt-spezifischen Lawinenlagebericht-Skalawert (EAWS 1–5)
-   * unter Berücksichtigung von Höhe, Tagesgang, lokalem Wind, Neuschnee, 2D-Steilheit & Munter-Kernbereich
+   * Amtliche Gefahrenstufe am Wegpunkt: genau die Stufe, die der Bericht für diese Höhe und Tageszeit nennt.
+   * Ohne amtlichen Bericht gibt es weder Stufe noch Grenzneigung.
    */
-  computeWaypointAvalancheScale(m, h, hIdx, pointTemp, pointGusts, freezingLevel, regionalAv, isSmallGroup = true) {
-    const critElev = (regionalAv && regionalAv.criticalElevation)
-      ? regionalAv.criticalElevation
-      : (Number.isFinite(freezingLevel) && freezingLevel > 400 ? Math.max(1000, Math.round(freezingLevel + 200)) : 1800);
-    const baseMorning = (regionalAv && regionalAv.morningDangerLevel) ? regionalAv.morningDangerLevel : 1;
-    const baseAfternoon = (regionalAv && regionalAv.afternoonDangerLevel) ? regionalAv.afternoonDangerLevel : baseMorning;
-    const freshSnow24 = (regionalAv && regionalAv.freshSnow24hCm) ? regionalAv.freshSnow24hCm : 0;
-
-    const arrHr = m.arrivalDate ? m.arrivalDate.getHours() : 10;
-    let level = (arrHr >= 12 && (pointTemp > 0.5 || baseAfternoon > baseMorning)) ? baseAfternoon : baseMorning;
-
-    if (m.ele < critElev - 250) {
-      if (pointTemp < 5) {
-        level = Math.max(1, level - 1);
-      }
-    } else if (m.ele >= critElev) {
-      if ((pointGusts >= 45 && freshSnow24 >= 5) || (pointGusts >= 60 && m.ele >= 2200)) {
-        level = Math.max(level, 3);
-      } else if (m.ele >= 2200 || pointGusts >= 32 || freshSnow24 >= 4) {
-        level = Math.max(level, 2);
-      }
+  computeWaypointAvalancheScale(m, regionalAv, isSmallGroup = true) {
+    const none = { ...this.getEawsScaleMeta(null) };
+    if (!regionalAv?.isOfficialBulletin) {
+      return {
+        avalancheLevel: null, avalancheLabel: none.label, avalancheColor: none.color, avalancheTextColor: none.textColor,
+        inProblemCoreZone: false, matchedProblems: [], grmLimitDeg: null, exceedsMunterLimit: false
+      };
     }
+    const isAfternoon = (m.arrivalDate ? m.arrivalDate.getHours() : 10) >= 12;
+    const level = ratingAt({
+      ratings: regionalAv.officialRatings,
+      morningDangerLevel: regionalAv.morningDangerLevel,
+      afternoonDangerLevel: regionalAv.afternoonDangerLevel
+    }, m.ele, isAfternoon);
 
-    const effectiveWaypointSlope = Math.max(m.slopeDeg || 0, m.terrainSlopeDeg || 0);
-    if (effectiveWaypointSlope >= 35 && level >= 2 && m.ele >= critElev && pointGusts >= 40) {
-      level = Math.min(5, level + 1);
-    }
-
-    // Munter-Kernbereichs-Abgleich am Wegpunkt (Höhe & Hang-Exposition vs. EAWS-Probleme)
+    // Höhe und Hangrichtung mit den Lawinenproblemen des Berichts abgleichen
     const wpAspect = m.terrainAspectSector || null;
-    let inProblemCoreZone = m.ele >= critElev && (!wpAspect || (regionalAv?.criticalAspects || []).includes(wpAspect));
-    const matchedProblems = [];
-    if (regionalAv && Array.isArray(regionalAv.problems)) {
-      regionalAv.problems.forEach(p => {
-        const pLow = p.elevationLower !== undefined && p.elevationLower !== null ? p.elevationLower : critElev;
-        const pAspects = Array.isArray(p.aspects) && p.aspects.length > 0 ? p.aspects : (regionalAv.criticalAspects || []);
-        if (m.ele >= pLow && (!wpAspect || pAspects.includes(wpAspect))) {
-          inProblemCoreZone = true;
-          matchedProblems.push(p.name);
-        }
-      });
-    }
+    const matchedProblems = (regionalAv.problems || []).filter((p) => {
+      const aspects = Array.isArray(p.aspects) ? p.aspects : [];
+      return (p.elevationLower == null || m.ele >= p.elevationLower)
+        && (p.elevationUpper == null || m.ele <= p.elevationUpper)
+        && (!wpAspect || aspects.length === 0 || aspects.includes(wpAspect));
+    }).map((p) => p.name);
+    const inProblemCoreZone = matchedProblems.length > 0;
 
-    // Zulässiger Winkel nach Munter Reduktionsmethode (GRM Basis-Grenzen + Kleingruppen-Reduktionsfaktor)
+    // Grenzneigung nach der Reduktionsmethode (Munter) auf Basis der amtlichen Stufe
     const baseLimit = level >= 4 ? 27 : (level === 3 ? (inProblemCoreZone ? 30 : 34) : (level === 2 ? (inProblemCoreZone ? 35 : 39) : 45));
     const grmLimitDeg = isSmallGroup ? Math.min(45, baseLimit + (level <= 3 ? 3 : 0)) : baseLimit;
-    const exceedsMunterLimit = effectiveWaypointSlope > grmLimitDeg;
-
     const meta = this.getEawsScaleMeta(level);
     return {
       avalancheLevel: meta.level,
@@ -5606,7 +5180,7 @@ export const MicroEngine = {
       inProblemCoreZone,
       matchedProblems,
       grmLimitDeg,
-      exceedsMunterLimit
+      exceedsMunterLimit: Math.max(m.slopeDeg || 0, m.terrainSlopeDeg || 0) > grmLimitDeg
     };
   },
 
@@ -5901,7 +5475,7 @@ export const MicroEngine = {
       keySectionCount: slopeCount35to39 + slopeCountOver40
     };
 
-    let munterEvaluation = '✅ Mäßig geneigtes Gelände (< 30°): Geringe Lawinenrelevanz';
+    let munterEvaluation = 'Strecke unter 30° geneigt. Auch flaches Gelände kann unter Steilhängen liegen.';
     if (maxSlopeDeg >= 40) {
       munterEvaluation = '🚨 Extremes Steilgelände (≥ 40°): Höchstes Risiko, nur bei Stufe 1 & stabiler Schneedecke!';
     } else if (maxSlopeDeg >= 35) {
@@ -6223,25 +5797,16 @@ export const MicroEngine = {
       }
     );
 
-    // Berechne wegpunkt-spezifische EAWS-Skalawerte (1–5) & Munter-Kernzonen + synchronisiere Tour-Gesamtstufe
+    // Berechne wegpunkt-spezifische EAWS-Skalawerte (1–5) & Munter-Kernzonen + Abgleich mit dem amtlichen Bericht
     const isSmallGroup = athleteSettings.munterSmallGroup !== false;
-    let maxWaypointEaws = avalancheReport.dangerLevel;
     const enrichedMilestones = preMilestones.map(m => {
-      const eaws = this.computeWaypointAvalancheScale(m, hPeak, m._hIdx, m.tempC, m.gustsKmH, m.freezingLevelM, avalancheReport, isSmallGroup);
-      if (eaws.avalancheLevel > maxWaypointEaws) maxWaypointEaws = eaws.avalancheLevel;
+      const eaws = this.computeWaypointAvalancheScale(m, avalancheReport, isSmallGroup);
       const { _hIdx, ...cleanM } = m;
       return {
         ...cleanM,
         ...eaws
       };
     });
-
-    if (maxWaypointEaws > avalancheReport.dangerLevel) {
-      const topMeta = this.getEawsScaleMeta(maxWaypointEaws);
-      avalancheReport.dangerLevel = topMeta.level;
-      avalancheReport.dangerTitle = `${topMeta.level} - ${topMeta.label}`;
-      avalancheReport.dangerColor = topMeta.color;
-    }
 
     // Munter-Reduktionsmethode Gesamt-Auswertung
     const exceedingWps = enrichedMilestones.filter(m => m.exceedsMunterLimit);
@@ -6251,12 +5816,14 @@ export const MicroEngine = {
       exceedingCount: exceedingWps.length,
       coreZoneCount: coreZoneWps.length,
       catchmentAlertCount,
-      hasRisk: exceedingWps.length > 0 || catchmentAlertCount > 0,
-      verdictText: exceedingWps.length > 0
-        ? `⚠️ Munter GRM überschritten an ${exceedingWps.length} Wegpunkt(en) (z. B. ${exceedingWps[0].label}, ${Math.max(exceedingWps[0].slopeDeg || 0, exceedingWps[0].terrainSlopeDeg || 0)}° > Limit ${exceedingWps[0].grmLimitDeg}°)`
+      hasRisk: exceedingWps.length > 0 || catchmentAlertCount > 0 || !avalancheReport.isOfficialBulletin,
+      verdictText: !avalancheReport.isOfficialBulletin
+        ? `⚠️ Keine Bewertung: Für diesen Tag fehlt der amtliche Lawinenbericht. Steilste Stelle: ${maxSlopeDeg}°`
+        : exceedingWps.length > 0
+        ? `⚠️ Grenzwert der Reduktionsmethode überschritten an ${exceedingWps.length} Wegpunkt(en) (z. B. ${exceedingWps[0].label}, ${Math.max(exceedingWps[0].slopeDeg || 0, exceedingWps[0].terrainSlopeDeg || 0)}° > Limit ${exceedingWps[0].grmLimitDeg}°)`
         : (catchmentAlertCount > 0
           ? `⚠️ Einzugsgebiet prüfen: ${catchmentAlertCount} Abschnitt(e) liegen unterhalb steiler Hänge (≥ 35°)`
-          : `✅ Munter Reduktionsmethode erfüllt (${isSmallGroup ? 'Kleingruppe mit Abstand' : 'Einzelhang-Limit'}: max. ${maxSlopeDeg}° bei Stufe ${avalancheReport.dangerLevel})`)
+          : `Innerhalb der Reduktionsmethode (${isSmallGroup ? 'Kleingruppe mit Abstand' : 'ohne Abstände'}): steilste Stelle ${maxSlopeDeg}° bei Stufe ${avalancheReport.dangerLevel}. Ersetzt keine Beurteilung vor Ort.`)
     };
 
     // Aufstiegs- vs. Abfahrts-Analyse über alle echten Routen-Segmente (unterstützt auch Touren mit mehreren Gegenanstiegen/Abfahrten)
@@ -7007,11 +6574,23 @@ export const MicroEngine = {
         type: 'Lawinengefahr (EAWS)',
         km: 0,
         ele: avalancheReport.criticalElevation || 2000,
-        time: avalancheReport.isOfficialBulletin ? 'Offizieller Lawinenlagebericht' : 'Prognose',
-        title: `Lawinenwarnstufe ${avalancheReport.dangerTitle} über ${avalancheReport.criticalElevation} m`,
+        time: 'Amtlicher Lawinenbericht',
+        title: `Lawinenwarnstufe ${avalancheReport.dangerTitle}${avalancheReport.criticalElevation ? ` über ${avalancheReport.criticalElevation} m` : ''}`,
         desc: avalancheReport.safetyRule || 'Steilhänge > 30° strikt nach Munter-Reduktionsmethode beurteilen.'
       });
       worstSeverity = avalancheReport.dangerLevel >= 4 ? 'red' : 'yellow';
+    } else if (category === 'skitour' && avalancheReport && !avalancheReport.isOfficialBulletin) {
+      alerts.push({
+        severity: 'yellow',
+        icon: '❔',
+        type: 'Lawinengefahr unbekannt',
+        km: 0,
+        ele: avalancheReport.maxElevationM || 2000,
+        time: 'Kein amtlicher Lawinenbericht',
+        title: 'Kein amtlicher Lawinenbericht für diesen Tag',
+        desc: avalancheReport.safetyRule
+      });
+      worstSeverity = 'yellow';
     }
 
     if ((category === 'skitour' || category === 'mountain') && slopeStats && slopeStats.catchmentAlertCount > 0) {
@@ -7237,11 +6816,11 @@ export const MicroEngine = {
       }
     });
 
-    let overallVerdict = '🟢 Ausgezeichnetes Tourenwetter';
-    let overallSummary = 'Keine signifikanten Wetterrisiken entlang der Route prognostiziert. Optimale Bedingungen für dein gewähltes Startzeitfenster.';
+    let overallVerdict = '🟢 Keine Auffälligkeiten im Wettermodell';
+    let overallSummary = 'Das Wettermodell zeigt für dein Startzeitfenster keine besonderen Wetterrisiken entlang der Route.';
 
     if (worstSeverity === 'red') {
-      overallVerdict = '🚨 Akute Wetterwarnungen auf der Route!';
+      overallVerdict = '🚨 Ernste Gefahren auf der Route laut Vorhersage';
       overallSummary = 'Auf einzelnen Streckenabschnitten drohen schwere Gefahren (Gewitter, Sturm, Vereisung oder Dunkelheit). Passe Startzeit oder Route an!';
     } else if (worstSeverity === 'yellow') {
       overallVerdict = '🟡 Erhöhte Vorsicht & wechselhaftes Wetter';
@@ -7499,8 +7078,8 @@ export const MicroEngine = {
   },
 
   /**
-   * STUFE 10: Alpine Live-Webcams (Primär Bergfex-Anbindung mit Live-Stream & HD-Bildern)
-   * Nutzt Bergfex Webcams wo immer möglich inklusive intelligenter Umkreis- & Koordinaten-Zuordnung.
+   * STUFE 10: Alpine Webcams als Links auf die Seiten der Betreiber.
+   * Bilder werden bewusst nicht eingebunden: Dafür ist eine schriftliche Erlaubnis der Betreiber nötig.
    */
   getMountainWebcams(mountainName, lat, lon, { strictAlpineOnly = false } = {}) {
     const registry = {
@@ -7514,11 +7093,7 @@ export const MicroEngine = {
             title: 'Nebelhorn Gipfelstation (2.224 m) • Allgäu',
             elevation: '2.224 m',
             viewDir: 'Südost (SO) • 400-Gipfel-Alpenrundblick',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Nebelhorn'
           },
@@ -7527,11 +7102,7 @@ export const MicroEngine = {
             title: 'Fellhorn Gipfelstation (1.967 m) • Oberstdorf',
             elevation: '1.967 m',
             viewDir: 'Südwest (SW) • Blumenberg & Kleinwalsertal',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/fellhorn/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Fellhorn'
           }
@@ -7547,11 +7118,7 @@ export const MicroEngine = {
             title: 'Zugspitzgipfel (2.962 m) • Panoramablick',
             elevation: '2.962 m',
             viewDir: '360° Rundumblick • Höchster Punkt Deutschlands',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Zugspitze'
           },
@@ -7560,11 +7127,7 @@ export const MicroEngine = {
             title: 'Zugspitzplatt & Gletscher (2.600 m)',
             elevation: '2.600 m',
             viewDir: 'Südost (SO) • Sonnalpin & Schneeferner',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-sued/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Zugspitzplatt'
           },
@@ -7573,11 +7136,7 @@ export const MicroEngine = {
             title: 'Eibseeblick & Zugspitzmassiv (973 m)',
             elevation: '973 m',
             viewDir: 'Nord (N) auf den kristallklaren Eibsee & Zugspitzwand',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze-nord/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Zugspitze Nord'
           }
@@ -7593,11 +7152,7 @@ export const MicroEngine = {
             title: 'Watzmannblick & Berchtesgaden (Hochschwarzeck)',
             elevation: '1.390 m',
             viewDir: 'Südost (SO) auf Watzmann & Hochkalter',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/windbeutelbaron/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Berchtesgaden'
           },
@@ -7606,11 +7161,7 @@ export const MicroEngine = {
             title: 'Jenner Ostblick (1.800 m) • Königssee',
             elevation: '1.800 m',
             viewDir: 'Ost (O) • Hoher Göll & Hagengebirge',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-ost/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Jenner'
           },
@@ -7619,33 +7170,9 @@ export const MicroEngine = {
             title: 'Jenner Südblick (1.800 m) • Königssee & Watzmann',
             elevation: '1.800 m',
             viewDir: 'Süd (S) • Königssee & Steinernes Meer',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/jenner-sued/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Jenner'
-          }
-        ]
-      },
-      'gruenten': {
-        name: 'Grünten & Allgäuer Voralpen',
-        lat: 47.55,
-        lon: 10.32,
-        cams: [
-          {
-            id: 'gruenten-gipfel',
-            title: 'Grünten Gipfel Oberallgäu (1.738 m) • BR-Rundfunkstation',
-            elevation: '1.738 m',
-            viewDir: 'Südwest (SW) • 360° Allgäu- & Alpenrundblick',
-            thumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            highResUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpeg',
-            streamUrl: 'https://webtv.feratel.com/webtv/?cam=3049',
-            backupThumbUrl: 'https://wtvpict.feratel.com/picture/35/3049.jpg',
-            status: '🟢 Live 4K',
-            provider: 'feratel',
-            providerName: 'feratel • Grünten'
           }
         ]
       },
@@ -7659,11 +7186,7 @@ export const MicroEngine = {
             title: 'Freiwandeck / Kaiser-Franz-Josefs-Höhe (2.369 m)',
             elevation: '2.369 m',
             viewDir: 'Großglockner Gipfel (3.798 m) & Pasterze',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/freiwandeck/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • KFJ-Höhe'
           },
@@ -7672,11 +7195,7 @@ export const MicroEngine = {
             title: 'Glocknerwinkel & Kals am Großglockner (1.984 m)',
             elevation: '1.984 m',
             viewDir: 'Glockner Südwand & Ködnitztal',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/glocknerwinkel/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Kals'
           },
@@ -7685,11 +7204,7 @@ export const MicroEngine = {
             title: 'Heiligenblut am Großglockner (1.301 m)',
             elevation: '1.301 m',
             viewDir: 'Wallfahrtskirche & Nationalpark Hohe Tauern',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/heiligenblut/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Heiligenblut'
           }
@@ -7705,11 +7220,7 @@ export const MicroEngine = {
             title: 'Wendelstein Gipfel Ost (1.838 m) • Inntalblick',
             elevation: '1.838 m',
             viewDir: 'Ost (O) • Chiemgauer Alpen & Kaisergebirge',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-ost/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Wendelstein'
           },
@@ -7718,11 +7229,7 @@ export const MicroEngine = {
             title: 'Wendelstein Westblick (1.838 m)',
             elevation: '1.838 m',
             viewDir: 'West (W) • Mangfallgebirge & Schliersee',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/wendelstein-west/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Wendelstein'
           }
@@ -7738,11 +7245,7 @@ export const MicroEngine = {
             title: 'Innsbruck & Patscherkofel / Nordkette (1.965 m)',
             elevation: '1.965 m',
             viewDir: 'Blick über Innsbruck, Inntal & Patscherkofel',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/innsbruck/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Patscherkofel'
           }
@@ -7758,11 +7261,7 @@ export const MicroEngine = {
             title: 'Kronplatz Gipfel & Concordia (2.275 m)',
             elevation: '2.275 m',
             viewDir: '360° Rundumblick • Dolomiten Welterbe',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/kronplatz/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Kronplatz'
           },
@@ -7771,11 +7270,7 @@ export const MicroEngine = {
             title: 'Rittnerhorn Schwarzseespitze (2.070 m) • Dolomitenblick',
             elevation: '2.070 m',
             viewDir: 'Südost (SO) • Schlern, Rosengarten & Langkofel',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/ritten/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/ritten/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Rittnerhorn'
           }
@@ -7791,11 +7286,7 @@ export const MicroEngine = {
             title: 'Dachstein Simonyhütte & Gipfelblick (2.203 m)',
             elevation: '2.203 m',
             viewDir: 'Dachstein Südwand & Hoher Dachstein (2.995 m)',
-            thumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
-            highResUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/1200.jpg',
             streamUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/',
-            backupThumbUrl: 'https://www.foto-webcam.eu/webcam/simonyhuette/current/720.jpg',
-            status: '🟢 Live HD',
             provider: 'foto-webcam',
             providerName: 'foto-webcam.eu • Dachstein'
           }
@@ -7811,11 +7302,7 @@ export const MicroEngine = {
             title: 'Matterhorn Glacier Paradise (3.883 m)',
             elevation: '3.883 m',
             viewDir: 'Klein Matterhorn & Theodulgletscher',
-            thumbUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
-            highResUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
             streamUrl: 'https://www.bergfex.ch/zermatt/webcams/c1219/',
-            backupThumbUrl: 'https://www.zermatt.net/graphics/lc/matterhorn.jpg',
-            status: '🟢 Live',
             provider: 'bergfex',
             providerName: 'bergfex • Zermatt'
           },
@@ -7824,11 +7311,7 @@ export const MicroEngine = {
             title: 'Zermatt Bahnhofplatz & Mattertal (1.608 m)',
             elevation: '1.608 m',
             viewDir: 'Zermatt Ortszentrum & Talstation Gornergratbahn',
-            thumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
-            highResUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
             streamUrl: 'https://www.zermatt.ch/Webcams',
-            backupThumbUrl: 'https://www.zermatt.net/graphics/lc25/bahnhof.jpg',
-            status: '🟢 Live',
             provider: 'zermatt',
             providerName: 'zermatt.ch • Zermatt'
           }
@@ -7843,7 +7326,7 @@ export const MicroEngine = {
     if (key.includes('zugspitze') || key.includes('garmisch') || key.includes('wetterstein') || key.includes('grainau')) return registry['zugspitze'].cams;
     if (key.includes('watzmann') || key.includes('berchtesgaden') || key.includes('königssee') || key.includes('koenigssee') || key.includes('jenner')) return registry['watzmann'].cams;
     if (key.includes('nebelhorn') || key.includes('oberstdorf') || key.includes('fellhorn') || key.includes('kanzelwand') || key.includes('kleinwalsertal')) return registry['nebelhorn'].cams;
-    if (key.includes('gruenten') || key.includes('grünten') || key.includes('rettenberg') || key.includes('burgberg') || key.includes('immenstadt') || key.includes('sonthofen')) return registry['gruenten'].cams;
+    if (key.includes('gruenten') || key.includes('grünten') || key.includes('rettenberg') || key.includes('burgberg') || key.includes('immenstadt') || key.includes('sonthofen')) return registry['nebelhorn'].cams;
     if (key.includes('glockner') || key.includes('heiligenblut') || key.includes('kals')) return registry['grossglockner'].cams;
     if (key.includes('wendelstein') || key.includes('bayrischzell') || key.includes('brannenburg') || key.includes('sudelfeld')) return registry['wendelstein'].cams;
     if (key.includes('bozen') || key.includes('ritten') || key.includes('dolomit') || key.includes('kronplatz') || key.includes('bruneck')) return registry['kronplatz'].cams;
@@ -7869,7 +7352,7 @@ export const MicroEngine = {
         }
       }
 
-      // Wenn Standort innerhalb von 80 km zu einer alpinen Bergfex-Region liegt
+      // Wenn Standort innerhalb von 80 km zu einer hinterlegten Region liegt
       if (nearestKey && minDistance <= 80) {
         return registry[nearestKey].cams;
       }
@@ -7883,27 +7366,19 @@ export const MicroEngine = {
     return [
       {
         id: 'bf-ref-zs',
-        title: `Alpine Referenz-Livecam (Zugspitze 2.962 m)`,
+        title: `Zugspitze (2.962 m)`,
         elevation: '2.962 m',
         viewDir: '360° Panorama • Wettersteingebirge',
-        thumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
-        highResUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/1200.jpg',
         streamUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/',
-        backupThumbUrl: 'https://www.foto-webcam.eu/webcam/zugspitze/current/720.jpg',
-        status: '🟢 Live HD',
         provider: 'foto-webcam',
         providerName: 'foto-webcam.eu • Zugspitze'
       },
       {
         id: 'bf-ref-nh',
-        title: `Alpine Referenz-Livecam (Nebelhorn 2.224 m)`,
+        title: `Nebelhorn (2.224 m)`,
         elevation: '2.224 m',
         viewDir: 'Südost (SO) • Allgäuer Hochalpen',
-        thumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
-        highResUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/1200.jpg',
         streamUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/',
-        backupThumbUrl: 'https://www.foto-webcam.eu/webcam/nebelhorn/current/720.jpg',
-        status: '🟢 Live HD',
         provider: 'foto-webcam',
         providerName: 'foto-webcam.eu • Nebelhorn'
       }
@@ -8732,18 +8207,7 @@ export const MicroEngine = {
     const h = weatherData?.hourly;
     if (!h || !Array.isArray(h.time) || h.time.length === 0) return null;
 
-    let bestIdx = 0;
-    let minDiff = Infinity;
-    for (let i = 0; i < h.time.length; i++) {
-      const tMs = new Date(h.time[i]).getTime();
-      if (Number.isFinite(tMs)) {
-        const diff = Math.abs(tMs - nowMs);
-        if (diff < minDiff) {
-          minDiff = diff;
-          bestIdx = i;
-        }
-      }
-    }
+    const bestIdx = closestTimeIndex(h.time, weatherData.utc_offset_seconds, nowMs);
 
     const lapseAdjust = Number.isFinite(deltaElevM) && deltaElevM !== 0 ? (-0.0065 * deltaElevM) : 0;
     const rawTemp = Array.isArray(h.temperature_2m) ? h.temperature_2m[bestIdx] : null;

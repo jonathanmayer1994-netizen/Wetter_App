@@ -352,3 +352,21 @@ html[data-device-profile="duo-book"] .notif-modal-card {
   border-radius: 999px;
   cursor: pointer;
 }
+
+/* ============================================================================
+ * KARTE auf dem Innendisplay quer: passt samt Zeitleiste in 626 px Höhe
+ * ============================================================================ */
+@media (min-width: 769px) {
+  html[data-device-profile^="duo-"] #tab-map .fullscreen-map-wrapper {
+    height: calc(100dvh - 172px);
+    min-height: 0;
+  }
+
+  html[data-device-profile^="duo-"] #tab-map .ms-zoom-pill {
+    display: none;
+  }
+
+  html[data-device-profile^="duo-"] #tab-map .map-legend-card {
+    right: 72px;
+  }
+}

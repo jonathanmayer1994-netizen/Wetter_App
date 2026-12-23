@@ -1,7 +1,7 @@
 {
   "name": "Best Weather",
   "short_name": "Best Weather",
-  "description": "Ultra-präzise Wetter App für iPhone, iPad & Mac mit 10m Alpin-Engine, 24h & 10-Tage Vorhersage und Live-Radar",
+  "description": "Wetter-App mit 24-Stunden- und 10-Tage-Vorhersage, Höhenkorrektur für Berge und Radar",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

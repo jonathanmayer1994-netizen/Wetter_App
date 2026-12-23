@@ -161,6 +161,41 @@ export async function handleRequest(request, env, deps = {}) {
     );
   }
 
+  if (url.pathname === '/v1/proxy/metno' && request.method === 'GET') {
+    const lat = Number(url.searchParams.get('lat'));
+    const lon = Number(url.searchParams.get('lon'));
+    const altRaw = url.searchParams.get('altitude');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return jsonResponse({ error: 'Invalid lat/lon' }, 400, cors);
+    }
+    const rLat = lat.toFixed(2);
+    const rLon = lon.toFixed(2);
+    const altPart = altRaw !== null && Number.isFinite(Number(altRaw)) ? `&altitude=${Math.max(-450, Math.min(9000, Math.round(Number(altRaw))))}` : '';
+    const cacheKey = `metno:${rLat},${rLon}:${altPart || 'auto'}`;
+    if (env?.WEATHER_CACHE) {
+      const cached = await env.WEATHER_CACHE.get(cacheKey, 'json');
+      if (cached) {
+        return jsonResponse(cached, 200, { ...cors, 'X-BW-Cache': 'HIT', 'Cache-Control': 'public, max-age=1800' });
+      }
+    }
+    const fetchImpl = deps.fetchImpl || fetch;
+    const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${rLat}&lon=${rLon}${altPart}`;
+    const metRes = await fetchImpl(metUrl, {
+      headers: {
+        'User-Agent': env?.METNO_USER_AGENT || 'BestWeather/2.69.0 (https://github.com/jonathanmayer1994-netizen/Wetter_App)',
+        Accept: 'application/json'
+      }
+    });
+    if (!metRes.ok) {
+      return jsonResponse({ error: `MET Norway HTTP ${metRes.status}` }, metRes.status >= 500 ? 502 : metRes.status, cors);
+    }
+    const data = await metRes.json();
+    if (env?.WEATHER_CACHE) {
+      await env.WEATHER_CACHE.put(cacheKey, JSON.stringify(data), { expirationTtl: 1800 });
+    }
+    return jsonResponse(data, 200, { ...cors, 'X-BW-Cache': 'MISS', 'Cache-Control': 'public, max-age=1800' });
+  }
+
   if (!url.pathname.startsWith('/v1/devices/me')) {
     return jsonResponse({ error: 'Not found' }, 404, cors);
   }

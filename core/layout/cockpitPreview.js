@@ -57,11 +57,11 @@ function mountDetailsGauges() {
 
   const card = document.createElement('section');
   card.className = 'gc-gauges-card';
-  card.setAttribute('aria-label', 'Live-Messinstrumente');
+  card.setAttribute('aria-label', 'Aktuelle Werte');
   card.innerHTML = `
     <div class="gc-gauges-head">
-      <span>Live-Instrumente</span>
-      <span style="color:#7dd3fc;">Echtzeit</span>
+      <span>Aktuelle Werte</span>
+      <span style="color:#7dd3fc;">Messung &amp; Modell</span>
     </div>
     <div class="gc-gauges-grid">
       <div class="gc-gauge-item">

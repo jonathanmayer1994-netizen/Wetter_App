@@ -7,7 +7,6 @@
 import { state } from '../core/state.js';
 import { AlpineStorage } from '../storage.js';
 import { escapeHtml } from '../httpClient.js';
-import { resolvePostcodeForLocation } from './search.js';
 
 function isSameFavorite(a, b) {
   if (!a || !b) return false;
@@ -19,19 +18,6 @@ function isSameFavorite(a, b) {
     return Math.abs(aLat - bLat) < 0.02 && Math.abs(aLon - bLon) < 0.02;
   }
   return Boolean(a.name && b.name && a.name.toLowerCase() === b.name.toLowerCase());
-}
-
-async function enrichFavoritePostcodeIfMissing(fav) {
-  if (!fav || fav.isMountain || fav.postcode) return;
-  const lat = Number(fav.lat ?? fav.latitude);
-  const lon = Number(fav.lon ?? fav.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-  const plz = await resolvePostcodeForLocation(lat, lon);
-  if (plz) {
-    fav.postcode = plz;
-    persistFavorites(state.favorites);
-    renderFavoritesTab();
-  }
 }
 
 const STORAGE_KEY = 'best_weather_favorites_v4';
@@ -144,7 +130,6 @@ export function toggleFavoriteLocation(loc) {
       isMountain: !!loc.isMountain
     };
     state.favorites.push(changedFav);
-    enrichFavoritePostcodeIfMissing(changedFav);
   }
 
   persistFavorites(state.favorites);

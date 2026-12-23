@@ -1,6 +1,6 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "2.68.3",
+  "version": "2.69.0",
   "description": "Ultra-High Precision Alpine Weather & Urban Climate Platform",
   "type": "module",
   "scripts": {

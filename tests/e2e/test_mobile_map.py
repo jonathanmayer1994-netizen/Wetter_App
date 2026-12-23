@@ -12,6 +12,7 @@ def run_mobile_tests():
     Handler = http.server.SimpleHTTPRequestHandler
     Handler.log_message = lambda *args: None
     
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # sonst brechen parallele Modul-Ladevorgänge ab
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     port = httpd.server_address[1]
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)

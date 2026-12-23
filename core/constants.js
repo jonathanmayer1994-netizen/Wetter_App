@@ -134,59 +134,57 @@ export const REGIONAL_STATIONS = [
   { name: 'Berlin', lat: 52.520, lon: 13.405, elevation: 34, isMountain: false }
 ];
 
+const OFM_ATTRIBUTION = [
+  { text: 'OpenFreeMap', url: 'https://openfreemap.org/' },
+  { text: '© OpenMapTiles', url: 'https://www.openmaptiles.org/' },
+  { text: '© OpenStreetMap', url: 'https://www.openstreetmap.org/copyright' }
+];
+
+/**
+ * vector: Farbwelt der OpenFreeMap-Karte, relief: eigene Schummerung aus Terrarium-Höhen,
+ * url: fertige Bildkacheln. Schlüssel bleiben stabil, weil sie in den Einstellungen gespeichert sind.
+ */
 export const BASE_LAYERS = {
   'osm-standard': {
-    name: 'Standard (OSM)',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    fallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    options: {
-      maxNativeZoom: 19,
-      maxZoom: 20,
-      subdomains: ['a', 'b', 'c'],
-      attribution: '© OpenStreetMap-Mitwirkende'
-    },
+    name: 'Standard',
+    vector: 'light',
+    labels: 'light',
+    relief: 'tint',
+    maxZoom: 20,
+    attribution: OFM_ATTRIBUTION,
     isDark: false
   },
   'osm-outdoor': {
-    name: 'Topo (OSM Alpinrelief)',
+    name: 'Topo (OpenTopoMap)',
     url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-    fallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-    hillshadeUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
-    options: {
-      subdomains: ['a', 'b', 'c'],
-      maxNativeZoom: 17,
-      maxZoom: 20,
-      attribution: '© OpenStreetMap, SRTM | Kartendarstellung: © OpenTopoMap (CC-BY-SA)'
-    },
-    labelsUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-    labelsFallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    options: { subdomains: ['a', 'b', 'c'], maxNativeZoom: 17 },
+    maxZoom: 20,
+    attribution: [
+      { text: '© OpenStreetMap, SRTM', url: 'https://www.openstreetmap.org/copyright' },
+      { text: '© OpenTopoMap (CC-BY-SA)', url: 'https://opentopomap.org/' }
+    ],
     isDark: false
   },
   'osm-dark': {
     name: 'Alpin-Dunkel (3D Relief)',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    fallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}',
-    hillshadeUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}',
-    topReliefUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
-    options: {
-      maxNativeZoom: 16,
-      maxZoom: 20,
-      attribution: '© Esri, HERE, Garmin, © OpenStreetMap'
-    },
-    labelsUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    labelsFallbackUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    vector: 'dark',
+    labels: 'dark',
+    relief: 'tint',
+    topRelief: true,
+    maxZoom: 20,
+    attribution: OFM_ATTRIBUTION,
     isDark: true
   },
   'satellite': {
-    name: 'Satellit (HD Luftbild)',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    fallbackUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: {
-      maxNativeZoom: 18,
-      maxZoom: 20,
-      attribution: '© Esri World Imagery, © OpenStreetMap'
-    },
-    labelsUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    name: 'Satellit (Sentinel-2)',
+    url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2017_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
+    options: { maxNativeZoom: 14 },
+    labels: 'overlay',
+    maxZoom: 20,
+    attribution: [
+      { text: 'EOxCloudless © EOX, Copernicus 2017 (CC BY 4.0)', url: 'https://cloudless.eox.at' },
+      ...OFM_ATTRIBUTION
+    ],
     isDark: false
   }
 };

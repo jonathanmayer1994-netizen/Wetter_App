@@ -82,11 +82,6 @@
       const backBtn = e.target.closest?.('.networks-back-btn');
       if (backBtn && typeof window.switchTab === 'function') {
         window.switchTab('tab-overview');
-        return;
-      }
-      const officialLink = e.target.closest?.('#webcam-official-link');
-      if (officialLink && officialLink.getAttribute('href') === '#') {
-        e.preventDefault();
       }
     });
   });

@@ -57,7 +57,7 @@ export function renderVerificationDashboard() {
   const { groundTruthStation, liveDelta, modelEvaluation, history24h, orographicInsights, userReport } = data;
 
   // 1. Station-Info-Text
-  let stationDesc = 'Satelliten- & Radar-Nowcast Reanalyse';
+  let stationDesc = 'Kein Vergleich mit einer Messstation';
   if (groundTruthStation) {
     const prefix = data.verified
       ? `📍 Verifiziert mit ${escapeHtml(groundTruthStation.network)}`
@@ -181,7 +181,7 @@ export function renderVerificationDashboard() {
               Du hast <b>${escapeHtml(reportCond.label)}</b> vor Ort gemeldet
             </div>
             <div class="vcc-sub">
-              Echtzeit-Kompensation für <b>${escapeHtml(locName)}</b>${elevText} aktiv. Alpine Prognosemodelle und Nowcast-Parameter wurden unmittelbar kalibriert.
+              Deine Meldung für <b>${escapeHtml(locName)}</b>${elevText} ist auf diesem Gerät berücksichtigt.
             </div>
           </div>
         </div>
@@ -196,7 +196,7 @@ export function renderVerificationDashboard() {
     crowdFeedbackCardHtml = `
       <div class="vcb-hint-row" id="vcb-hint-row">
         <span class="vcb-hint-icon">💡</span>
-        <span class="vcb-hint-text">Tippe auf deine aktuelle Wetterlage, um die Vorhersage für alle Tourengeher in Echtzeit zu kalibrieren.</span>
+        <span class="vcb-hint-text">Stimmt die Anzeige nicht? Tippe auf das Wetter vor Ort. Deine Meldung passt nur die Anzeige auf diesem Gerät an.</span>
       </div>
       <div class="vcb-feedback-msg" id="vcb-feedback-msg" style="display:none;" role="status"></div>
     `;
@@ -212,7 +212,7 @@ export function renderVerificationDashboard() {
           <div class="vs-summary-text">
             <div class="vs-headline">
               <span class="vs-title">PROGNOSE VS. REALITÄT (IST-ABGLEICH)</span>
-              <span class="card-tag vfy-live-tag">🟢 KI-Kalibriert</span>
+              <span class="card-tag vfy-live-tag">Abgleich</span>
             </div>
             <div class="vs-metrics-pill">
               <span class="vs-stat-num">Real <b>${liveDelta.actualTemp !== null ? formatTemp(liveDelta.actualTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</b> vs. Modell <b>${liveDelta.forecastTemp !== null ? formatTemp(liveDelta.forecastTemp, { decimals: 1, unit: state.unit, withUnit: false }) : '--°'}</b></span>
@@ -342,7 +342,7 @@ export function renderVerificationDashboard() {
         <!-- Ausklappbare Experten-Details (Kalman-Decay & Formeln) -->
         <details class="vfy-expert-details">
           <summary class="ved-summary">
-            <span>🔬 Details zur adaptiven KI-Kalibrierung &amp; Kalman-Filterung</span>
+            <span>🔬 So funktioniert der Abgleich</span>
             <span class="ved-arrow">▾</span>
           </summary>
           <div class="ved-content">
@@ -536,7 +536,7 @@ export function setupCrowdGroundTruthControls() {
 
       // 3. Sofortige mikroklimatische Kalibrierung in ActualEngine & State
       if (state.weatherData && state.weatherData.current) {
-        ActualEngine.applyUserGroundTruthAdjustment(state.weatherData.current, state.weatherData.hourly, report);
+        ActualEngine.applyUserGroundTruthAdjustment(state.weatherData.current, state.weatherData.hourly, report, state.weatherData.utc_offset_seconds);
       }
 
       // 4. Accordion-Zustand offen halten & Dashboard re-rendern

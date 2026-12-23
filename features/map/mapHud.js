@@ -17,6 +17,7 @@ import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { WeatherCanvasEngine } from './mapCanvas.js';
 import { ViewportDemStore, ViewportForecastGridStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
+import { RADAR_ATTRIBUTION } from '../../core/dwdRadar.js';
 
 export function formatCleanLocationName(loc) {
   const raw = loc && loc.name ? String(loc.name).trim() : 'Standort';
@@ -65,6 +66,18 @@ export function getWindCardinalName(deg) {
   return cards[idx];
 }
 
+/** Pflichtangaben der Datenquellen als Links. */
+export function renderAttributionLinks(el, entries) {
+  el.replaceChildren(...entries.flatMap(({ text, url }, i) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = text;
+    return i ? [document.createTextNode(' · '), a] : [a];
+  }));
+}
+
 export function updateMapAttribution() {
   const attrEl = document.querySelector('.ms-map-attribution');
   if (!attrEl) return;
@@ -72,33 +85,32 @@ export function updateMapAttribution() {
   const baseKey = (state.map && state.map.activeBase && BASE_LAYERS[state.map.activeBase])
     ? state.map.activeBase
     : 'osm-dark';
-  const baseAttr = (BASE_LAYERS[baseKey].options && BASE_LAYERS[baseKey].options.attribution)
-    ? BASE_LAYERS[baseKey].options.attribution
-    : '© OpenStreetMap';
   const overlay = (state.map && state.map.activeOverlay) || 'precip';
-  const overlayAttr = (overlay === 'precip' || overlay === 'rainviewer-radar')
-    ? 'Radar: RainViewer · NWP: Open-Meteo/DWD · DEM: AWS Terrarium'
-    : 'NWP: Open-Meteo/DWD · DEM: AWS Terrarium';
+  const entries = [
+    ...BASE_LAYERS[baseKey].attribution,
+    ...(overlay === 'precip' ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
+    { text: 'Open-Meteo', url: 'https://open-meteo.com/' },
+    { text: 'Höhen: Terrain Tiles', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' }
+  ];
 
   attrEl.setAttribute('aria-hidden', 'false');
-  attrEl.innerText = `${baseAttr} | ${overlayAttr}`;
+  renderAttributionLinks(attrEl, entries);
 }
 
 export function syncMapHudControls() {
   const activeOverlay = (state.map && state.map.activeOverlay) || 'precip';
 
   const subMap = {
-    'precip': state.map && state.map.precipPhaseEnabled === false ? 'Niederschlag (Intensität)' : 'Niederschlag & Niederschlagstyp',
-    'rainviewer-radar': 'Niederschlag & Niederschlagstyp',
+    'precip': state.map && state.map.precipPhaseEnabled === false ? 'Niederschlag (Intensität)' : 'Regen, Schnee & Mix',
     'wind': 'Wind & Böen (Alpinfeld)',
     'clouds': 'Bewölkung & Hochnebel',
     'temp': 'Temperatur & 0°C-Grenze',
     'pressure': 'Luftdruck QNH & Isobaren',
-    'lightning': 'Blitze & Konvektion (CAPE)',
+    'lightning': 'Gewitterrisiko (Modellprognose)',
     'pollen': 'Pollenflug & Wind-Drift'
   };
   const subEl = document.getElementById('map-overlay-subtitle');
-  if (subEl) subEl.innerText = subMap[activeOverlay] || 'Niederschlag & Niederschlagstyp';
+  if (subEl) subEl.innerText = subMap[activeOverlay] || 'Regen, Schnee & Mix';
 
   const fabLight = document.getElementById('ms-fab-lightning');
   if (fabLight) {
@@ -148,7 +160,7 @@ export function updateMapLayerPill() {
   const overlayMap = {
     'precip': { icon: '🌧️', name: '48h Radar' },
     'wind': { icon: '💨', name: 'Wind' },
-    'lightning': { icon: '⚡', name: 'Blitze' },
+    'lightning': { icon: '⚡', name: 'Gewitter' },
     'clouds': { icon: '☁️', name: 'Wolken' },
     'temp': { icon: '🌡️', name: 'Temperatur' },
     'pressure': { icon: '⏲️', name: 'Luftdruck' },
@@ -857,6 +869,12 @@ export function promoteInspectedPointToPrimary() {
   }, { addToRecents: false });
 }
 
+/** Gewitter laut Wettermodell (WMO-Code oder labile Schichtung mit Schauer) — keine Blitzmessung. */
+export function isModelThunderstorm(st) {
+  const cape = Number(st?.cape) || 0;
+  return (st?.weatherCode >= 95 && st?.weatherCode <= 99) || (cape >= 500 && (Number(st?.precip) || 0) >= 0.8);
+}
+
 export function updateThunderstormAlertBox(frame, overlay, stations) {
   const box = document.getElementById('thunderstorm-alert-box');
   if (!box) return;
@@ -868,89 +886,41 @@ export function updateThunderstormAlertBox(frame, overlay, stations) {
   }
 
   const refLoc = (state.map && state.map.inspectedPoint) || state.currentLocation;
-  const lat = (refLoc && refLoc.lat !== undefined) ? refLoc.lat : 47.7267;
-  const lon = (refLoc && refLoc.lon !== undefined) ? refLoc.lon : 10.3168;
-  const isFuture = !!(frame && !frame.isLive && frame.minuteOffset > 20);
+  const lat = refLoc?.lat ?? 47.7267;
+  const lon = refLoc?.lon ?? 10.3168;
+  const minutes = Math.round(Number(frame?.minuteOffset) || 0);
+  const nearby = (stations || []).filter(s => Math.hypot(s.lat - lat, (s.lon - lon) * 0.68) * 111 <= 50);
 
-  let nearestKm = null;
-  let maxCape = 0;
+  // Prognose für den gewählten Ort gilt nur, solange die Zeitleiste auf "jetzt" steht
+  const own = Math.abs(minutes) <= 20 && !(state.map && state.map.inspectedPoint)
+    ? MicroEngine.computeThunderstormRisk(state.weatherData)
+    : { level: 'none', maxCape: 0 };
+  const maxCape = Math.round(Math.max(own.maxCape, 0, ...nearby.map(s => Number(s.cape) || 0)));
+  let level = own.level;
+  if (level !== 'active' && nearby.some(isModelThunderstorm)) level = 'expected';
+  else if (level === 'none' && maxCape >= 800) level = 'elevated';
 
-  if (!isFuture && MicroEngine && MicroEngine.computeLightningActivity) {
-    const storm = MicroEngine.computeLightningActivity(lat, lon, state.weatherData);
-    if (storm && Array.isArray(storm.strikes) && storm.strikes.length > 0) {
-      nearestKm = Math.min(...storm.strikes.map(s => Number(s.distKm) || 99));
-    }
-  } else if (stations && stations.length) {
-    for (let i = 0; i < stations.length; i++) {
-      const s = stations[i];
-      if ((s.cape || 0) > maxCape) maxCape = s.cape || 0;
-      const isStorm = (s.weatherCode >= 95) || ((s.cape || 0) >= 550 && (s.precip || 0) >= 1.2) || ((s.precip || 0) >= 3.5 && (s.temperature || 0) >= 15);
-      if (isStorm) {
-        const dKm = Math.hypot(s.lat - lat, (s.lon - lon) * 0.68) * 111.0;
-        if (nearestKm === null || dKm < nearestKm) nearestKm = dKm;
-      }
-    }
-  }
-
-  if (nearestKm === null && maxCape < 450) {
-    if (overlay === 'lightning') {
-      box.style.display = 'block';
-      const threat = document.getElementById('tab-threat-level');
-      const distEl = document.getElementById('tab-dist-val');
-      const delayEl = document.getElementById('tab-delay-val');
-      const etaEl = document.getElementById('tab-eta-val');
-      const advice = document.getElementById('tab-advice');
-      if (threat) threat.innerText = 'Ruhige Lage • Keine Blitze';
-      if (distEl) distEl.innerText = '> 50 km';
-      if (delayEl) delayEl.innerText = '--';
-      if (etaEl) etaEl.innerText = 'Kein Gewitterzug';
-      if (advice) advice.innerText = 'Aktuell keine akute elektrische Konvektion im Sichtbereich.';
-    } else {
-      box.style.display = 'none';
-    }
+  if (level === 'none' && overlay !== 'lightning') {
+    box.style.display = 'none';
     return;
   }
 
-  if (nearestKm === null) {
-    box.style.display = 'block';
-    const threat = document.getElementById('tab-threat-level');
-    const distEl = document.getElementById('tab-dist-val');
-    const delayEl = document.getElementById('tab-delay-val');
-    const etaEl = document.getElementById('tab-eta-val');
-    const advice = document.getElementById('tab-advice');
-    if (threat) threat.innerText = maxCape >= 800 ? `⚡ Konvektionspotenzial (CAPE ${maxCape} J/kg)` : '⚡ Erhöhte Konvektion (kein Nahblitz gemessen)';
-    if (distEl) distEl.innerText = '--';
-    if (delayEl) delayEl.innerText = '--';
-    if (etaEl) etaEl.innerText = 'Kein bestätigter Gewitterzug';
-    if (advice) advice.innerText = 'Erhöhte Labilität erkannt – Radar & Blitzlage im Auge behalten.';
-    return;
-  }
-
-  const distVal = Math.max(0.5, Math.round(nearestKm * 10) / 10);
-  const delaySec = Math.round(distVal * 3); // Schall ~340 m/s ≈ 3 Sek./km
-  const avgWind = (stations && stations[0] && stations[0].windSpeed) ? Math.max(15, stations[0].windSpeed) : 28;
-  const etaMin = Math.max(1, Math.round((distVal / avgWind) * 60));
+  const texts = {
+    active: ['🚨 Gewitter laut Modell am Ort', '⚠️ Grate, Gipfel und Klettersteige meiden und Schutz suchen.'],
+    expected: ['⚡ Gewitter im Umkreis möglich', '⚠️ Entwicklung beobachten und Schutzmöglichkeiten einplanen.'],
+    elevated: ['⚡ Erhöhtes Gewitterpotenzial', 'Labile Schichtung: Himmel und amtliche Warnungen im Auge behalten.'],
+    none: ['Kein Gewitter in der Prognose', 'Modellprognose ohne Gewähr. Bei Donner immer sofort Schutz suchen.']
+  }[level];
+  const when = minutes > 20
+    ? (minutes < 120 ? `in ${minutes} Min.` : `in ${Math.round(minutes / 60)} Std.`)
+    : (minutes < -20 ? `vor ${Math.abs(minutes)} Min.` : 'jetzt bis +3 Std.');
 
   box.style.display = 'block';
-  const threat = document.getElementById('tab-threat-level');
-  const distEl = document.getElementById('tab-dist-val');
-  const delayEl = document.getElementById('tab-delay-val');
-  const etaEl = document.getElementById('tab-eta-val');
-  const advice = document.getElementById('tab-advice');
-
-  if (threat) {
-    threat.innerText = distVal <= 12
-      ? '🚨 Akute Gewittergefahr!'
-      : (maxCape >= 800 ? `⚡ Starke Konvektion (CAPE ${maxCape} J/kg)` : '⚡ Gewitterzelle im Umfeld');
-  }
-  if (distEl) distEl.innerText = `${distVal} km`;
-  if (delayEl) delayEl.innerText = `${delaySec} Sek.`;
-  if (etaEl) etaEl.innerText = distVal <= 3 ? 'Direkt vor Ort!' : `ca. ${etaMin} Min.`;
-  if (advice) {
-    advice.innerText = distVal <= 15
-      ? '⚠️ Grate, Gipfel und Klettersteige unverzüglich verlassen!'
-      : '⚠️ Gewitterentwicklung beobachten & Schutzmöglichkeiten einplanen.';
-  }
+  const setText = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
+  setText('tab-threat-level', texts[0]);
+  setText('tab-when-val', when);
+  setText('tab-cape-val', `${maxCape} J/kg`);
+  setText('tab-advice', texts[1]);
 }
 
 export function updateMapLegend(overlay = state.map.activeOverlay) {
@@ -959,7 +929,7 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
   const legendLabels = document.getElementById('map-legend-labels');
   if (!legendTitle || !legendBar || !legendLabels) return;
 
-  if (overlay === 'precip' || overlay === 'rainviewer-radar') {
+  if (overlay === 'precip') {
     legendTitle.innerHTML = `
       <div class="legend-title-row">
         <span>📡 48h Radar · mm/h</span>
@@ -998,8 +968,9 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
     legendBar.style.background = 'transparent';
     legendBar.style.height = 'auto';
     legendLabels.innerHTML = `
-      <div style="display:flex; justify-content:space-between; width:100%; font-size:9px; color:#94a3b8;">
-        <span>Ohne Farbe = <strong style="color:#cbd5e1;">Trocken</strong></span>
+      <div class="legend-note-row">
+        <span class="legend-note-item"><span class="legend-stratus-swatch" aria-hidden="true"></span>Hochnebel (Modell)</span>
+        <span class="legend-note-item">Ohne Farbe = <strong>Trocken</strong></span>
       </div>
     `;
   } else {
@@ -1028,13 +999,13 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
       `;
     }
   } else if (overlay === 'lightning') {
-    legendTitle.innerText = '⚡ Live-Blitzortung & Gewitterpotenzial (CAPE):';
-    legendBar.style.background = 'linear-gradient(90deg, #ff3b30, #ff9500, #ffd166, #64d2ff)';
+    legendTitle.innerText = '⚡ Gewitterpotenzial CAPE (Modellprognose, keine Blitzmessung):';
+    legendBar.style.background = 'linear-gradient(90deg, #64d2ff, #ffd166, #ff9500, #ff3b30)';
     legendLabels.innerHTML = `
-      <span style="color:#ff3b30;">🚨 &lt; 5 Min. / Hoch</span>
-      <span style="color:#ff9500;">⚡ 5–15 Min.</span>
-      <span style="color:#ffd166;">⚡ 15–30 Min.</span>
-      <span style="color:#64d2ff;">⚡ &gt; 30 Min.</span>
+      <span style="color:#64d2ff;">&lt; 300 Gering</span>
+      <span style="color:#ffd166;">500</span>
+      <span style="color:#ff9500;">1000</span>
+      <span style="color:#ff3b30;">&gt; 2000 J/kg Hoch</span>
     `;
   } else if (overlay === 'clouds') {
     legendTitle.innerText = '☁️ 48h Bewölkungsgrad (Wolkenfelder & Inversion):';
@@ -1066,7 +1037,7 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
     legendTitle.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
         <span>🌿 Pollenflug &amp; Wind-Drift</span>
-        <span style="font-size:9px; color:#94a3b8; font-weight:600;">CAMS / Open-Meteo</span>
+        <span style="font-size:11px; color:#94a3b8; font-weight:600;">CAMS / Open-Meteo</span>
       </div>
     `;
     legendBar.style.background = 'linear-gradient(90deg, rgba(52,211,153,0.45), #facc15, #f97316, #ec4899)';

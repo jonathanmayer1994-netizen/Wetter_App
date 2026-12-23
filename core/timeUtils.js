@@ -94,3 +94,40 @@ export function toLocationClockHM(epochMs, utcOffsetSeconds = 0) {
   const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
+
+/**
+ * Index of the hourly slot closest to `nowMs`. Open-Meteo returns wall-clock times of the
+ * forecast location, so they must be read with that location's UTC offset. Without an offset
+ * the strings are read in the device time zone (location and device in the same zone).
+ * @param {Array<string|number>} times
+ * @param {number|null|undefined} utcOffsetSeconds
+ * @param {number} [nowMs]
+ * @param {number} [limit] only look at the first `limit` entries
+ * @returns {number}
+ */
+export function closestTimeIndex(times, utcOffsetSeconds, nowMs = Date.now(), limit = Infinity) {
+  if (!Array.isArray(times)) return 0;
+  const n = Math.min(times.length, limit);
+  let bestIdx = 0;
+  let minDiff = Infinity;
+  for (let i = 0; i < n; i++) {
+    const diff = Math.abs(locationTimeMs(times[i], utcOffsetSeconds) - nowMs);
+    if (diff < minDiff) {
+      minDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/**
+ * Epoch ms of an Open-Meteo time string, falling back to the device zone if the offset is unknown.
+ * @param {string|number} rawTime
+ * @param {number|null|undefined} utcOffsetSeconds
+ * @returns {number}
+ */
+export function locationTimeMs(rawTime, utcOffsetSeconds) {
+  return typeof utcOffsetSeconds === 'number' && Number.isFinite(utcOffsetSeconds)
+    ? parseOpenMeteoTimeMs(rawTime, utcOffsetSeconds)
+    : new Date(rawTime).getTime();
+}
