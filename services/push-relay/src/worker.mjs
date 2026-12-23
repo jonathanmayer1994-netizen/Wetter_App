@@ -76,16 +76,18 @@ function safeParseJson(raw, fallback = {}) {
   }
 }
 
-async function fetchClusterWeatherCached(lat, lon, tz, env, fetchImpl = fetch) {
-  const cacheKey = `wx:${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${tz || 'Europe/Berlin'}`;
+async function fetchClusterWeatherCached(lat, lon, tz, env, fetchImpl = fetch, elevationM = null) {
+  const elevBucket = Number.isFinite(elevationM) ? `:z${Math.round(elevationM / 100) * 100}` : '';
+  const cacheKey = `wx:${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${tz || 'Europe/Berlin'}${elevBucket}`;
   if (env?.WEATHER_CACHE) {
     const cached = await env.WEATHER_CACHE.get(cacheKey, 'json');
     if (cached) return { data: cached, fromCache: true };
   }
   const hourlyParams = 'temperature_2m,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,freezing_level_height,sunshine_duration,uv_index,cape';
   const dailyParams = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,uv_index_max,snowfall_sum';
+  const elevParam = Number.isFinite(elevationM) ? `&elevation=${Math.round(elevationM)}` : '';
   const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}${elevParam}` +
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m` +
     `&hourly=${hourlyParams}` +
     `&minutely_15=precipitation,rain,weather_code&forecast_minutely_15=8` +
@@ -334,12 +336,14 @@ export async function handleRequest(request, env, deps = {}) {
 }
 
 export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), deps = {}) {
-  const maxClusters = Math.max(1, Math.min(20, Number(env.MAX_CLUSTERS_PER_CRON) || 20));
+  const maxClusters = Math.max(1, Math.min(25, Number(env.MAX_CLUSTERS_PER_CRON) || 20));
   const staleCutoffSec = nowSec - 180 * 24 * 3600;
+  const rateLimitCutoffSec = nowSec - 24 * 3600;
   const nowMs = nowSec * 1000;
 
-  // Cleanup expired inactive devices (> 180 days)
+  // Cleanup expired inactive devices (> 180 days) & stale rate-limit buckets (> 24h)
   await env.DB.prepare('DELETE FROM devices WHERE updated_at < ?').bind(staleCutoffSec).run();
+  await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(rateLimitCutoffSec).run();
 
   const { results: clusters } = await env.DB.prepare(
     'SELECT lat_rounded, lon_rounded, tz, MIN(last_checked_at) AS oldest ' +
@@ -402,7 +406,7 @@ export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), 
               if (typeof commitFn === 'function') commitFn();
               stateDirty = true;
               sentCount++;
-            } else if (res?.gone) {
+            } else if (res?.gone || res?.unregistered) {
               goneHit = true;
               break;
             }

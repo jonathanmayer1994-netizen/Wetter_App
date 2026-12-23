@@ -1273,7 +1273,7 @@ export const ViewportForecastGridStore = {
         temperature: temp,
         relativeHumidity: rh,
         freezingLevelHeight: freeze,
-        wetBulbC: MicroEngine.computeWetBulbTemp(temp, rh),
+        wetBulbC: MicroEngine.computeWetBulbTemp(temp, rh, Math.round((pressureMsl || 1013.25) * Math.pow(1 - Math.min(8000, Math.max(0, pt.elev || 0)) / 44330, 5.255))),
         cloudCover,
         cloudCoverLow,
         pressureMsl,

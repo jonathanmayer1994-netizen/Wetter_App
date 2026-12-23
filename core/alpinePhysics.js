@@ -60,7 +60,10 @@ export function calculateWetBulbSnowLevel(h, hourIdx = 0, peakElevation = 2000) 
   const pSurface = (h.surface_pressure && typeof h.surface_pressure[hourIdx] === 'number') ? h.surface_pressure[hourIdx] : 1013.25;
   if (t2m !== null) {
     const tw2m = computeWetBulbTemp(t2m, rh2m, pSurface);
-    layerPoints.push({ z: Math.min(600, Math.round(peakElevation * 0.35)), t: t2m, rh: rh2m, tw: tw2m });
+    // Open-Meteo is queried with elevation = terrain.elevation (peakElevation),
+    // so t2m/pSurface sit at peakElevation (not an assumed valley floor).
+    const anchorZ = Number.isFinite(peakElevation) && peakElevation > 0 ? Math.round(peakElevation) : 500;
+    layerPoints.push({ z: anchorZ, t: t2m, rh: rh2m, tw: tw2m });
   }
 
   for (const lvl of levels) {
@@ -78,8 +81,9 @@ export function calculateWetBulbSnowLevel(h, hourIdx = 0, peakElevation = 2000) 
   if (layerPoints.length < 2) {
     const surfaceT = t2m !== null ? t2m : 10;
     const surfaceTw = computeWetBulbTemp(surfaceT, rh2m, pSurface);
+    const anchorZ = Number.isFinite(peakElevation) && peakElevation > 0 ? Math.round(peakElevation) : 500;
     const snowDeltaZ = ((surfaceTw - 1.0) / 0.65) * 100;
-    const estSnowLevel = Math.max(300, Math.round((peakElevation * 0.35) + snowDeltaZ));
+    const estSnowLevel = Math.max(300, Math.round(anchorZ + snowDeltaZ));
     return {
       snowLevelMeters: estSnowLevel,
       freezingLevelMeters: dryFreezingLevel,

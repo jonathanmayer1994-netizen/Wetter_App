@@ -340,7 +340,7 @@ export function getLocationWeatherForFrame(frame) {
       freezingLevelM: Math.max(0, freezingLvl),
       temp: t,
       relativeHumidity: rh,
-      wetBulbC: MicroEngine.computeWetBulbTemp(t, rh),
+      wetBulbC: MicroEngine.computeWetBulbTemp(t, rh, Math.round(1013.25 * Math.pow(1 - Math.min(8000, Math.max(0, elev)) / 44330, 5.255))),
       snowRatio: radarSample ? radarSample.snowRatio : 0,
       precipPhase: precip >= 0.04 ? (radarSample ? radarSample.phase : 'rain') : 'dry',
       radarDbz: radarSample ? radarSample.dbz : 0,

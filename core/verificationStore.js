@@ -9,7 +9,9 @@ import { AlpineStorage } from '../storage.js';
 const FORECAST_PREFIX = 'bw_vfy_fc_';
 const ACTUAL_PREFIX = 'bw_vfy_act_';
 const CROWD_PREFIX = 'bw_vfy_crowd_';
+const LOCATION_INDEX_KEY = 'bw_vfy_locations_v1';
 const MAX_HOURS_HISTORY = 72; // 3 Tage rollierendes Archiv
+const MAX_CACHED_LOCATIONS = 15; // Begrenzt localStorage-Wachstum via LRU
 
 export const CROWD_CONDITIONS = {
   clear: { key: 'clear', label: 'Sonnig', icon: '☀️', wmo: 0, desc: 'Wolkenlos / Klar' },
@@ -49,11 +51,36 @@ export const VerificationStore = {
   },
 
   /**
+   * Hält maximal MAX_CACHED_LOCATIONS Standorte im lokalen VerificationStore (LRU-Eviction)
+   */
+  touchAndPruneLocations(locKey) {
+    let idx = AlpineStorage.safeGetItem(LOCATION_INDEX_KEY, {});
+    if (typeof idx !== 'object' || idx === null) idx = {};
+    idx[locKey] = Date.now();
+    const entries = Object.entries(idx).sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0));
+    if (entries.length > MAX_CACHED_LOCATIONS) {
+      const keep = {};
+      entries.forEach(([k, ts], i) => {
+        if (i < MAX_CACHED_LOCATIONS) {
+          keep[k] = ts;
+        } else {
+          AlpineStorage.safeRemoveItem(`${FORECAST_PREFIX}${k}`);
+          AlpineStorage.safeRemoveItem(`${ACTUAL_PREFIX}${k}`);
+          AlpineStorage.safeRemoveItem(`${CROWD_PREFIX}${k}`);
+        }
+      });
+      idx = keep;
+    }
+    AlpineStorage.safeSetItem(LOCATION_INDEX_KEY, idx);
+  },
+
+  /**
    * Speichert Vorhersage-Snapshots (was die Modelle für diese Stunden berechnet haben)
    */
   saveForecastSnapshots(lat, lon, elevation, hourlyData, modelBreakdown = null, utcOffsetSeconds = null) {
     if (!hourlyData || !Array.isArray(hourlyData.time)) return;
     const locKey = this.getLocationKey(lat, lon);
+    this.touchAndPruneLocations(locKey);
     const storeKey = `${FORECAST_PREFIX}${locKey}`;
 
     let store = AlpineStorage.safeGetItem(storeKey, {});

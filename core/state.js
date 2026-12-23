@@ -32,7 +32,7 @@ export const state = {
     }
   })(),
   activeTab: 'tab-overview',
-  activeAspect: { tilt: 45, azimuth: 0, isAuto: false },
+  activeAspect: { tilt: 45, azimuth: 0, isAuto: true },
   selectedAltitudeHour: 0,
   favorites: [],
   overviewHourlyMode: 'highres',

@@ -62,24 +62,7 @@ export function validateLocation(raw) {
  */
 export function validateCurrentWeather(cur) {
   if (!cur || typeof cur !== 'object') {
-    return {
-      temperature_2m: 12.0,
-      apparent_temperature: 11.5,
-      relative_humidity_2m: 60,
-      is_day: 1,
-      precipitation: 0,
-      rain: 0,
-      showers: 0,
-      snowfall: 0,
-      weather_code: 0,
-      cloud_cover: 30,
-      pressure_msl: 1013.2,
-      surface_pressure: 955.0,
-      wind_speed_10m: 12.0,
-      wind_direction_10m: 240,
-      wind_gusts_10m: 18.0,
-      uv_index: 3.0
-    };
+    return null;
   }
 
   const num = (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb;

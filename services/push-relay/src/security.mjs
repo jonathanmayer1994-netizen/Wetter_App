@@ -155,6 +155,21 @@ export function validateDeviceRegistration(body) {
     ...(locName ? { locName } : {})
   };
 
+  const elevationRaw = Number(body.elevationM ?? body.elevation);
+  const elevationM = Number.isFinite(elevationRaw) ? Math.max(-450, Math.min(9000, Math.round(elevationRaw))) : null;
+  const isMountain = body.isMountain === true || (elevationM !== null && elevationM >= 1100);
+  const isoCountry = typeof body.isoCountry === 'string' && /^[A-Z]{2}$/.test(body.isoCountry.toUpperCase())
+    ? body.isoCountry.toUpperCase()
+    : null;
+  const allowedAllergens = new Set(['alder', 'birch', 'grass', 'mugwort', 'ragweed', 'olive']);
+  let pollenProfile = null;
+  if (body.pollenProfile && typeof body.pollenProfile === 'object') {
+    const rawList = Array.isArray(body.pollenProfile.allergens) ? body.pollenProfile.allergens : [];
+    const allergens = [...new Set(rawList.filter(a => typeof a === 'string' && allowedAllergens.has(a)))];
+    const sensitivity = body.pollenProfile.sensitivity === 'sensitive' ? 'sensitive' : 'normal';
+    pollenProfile = { enabled: Boolean(body.pollenProfile.enabled), allergens, sensitivity };
+  }
+
   return {
     ok: true,
     data: {
@@ -163,8 +178,12 @@ export function validateDeviceRegistration(body) {
       apnsEnv,
       latRounded,
       lonRounded,
+      elevationM,
+      isMountain,
+      isoCountry,
       tz,
-      rules
+      rules,
+      pollenProfile
     }
   };
 }

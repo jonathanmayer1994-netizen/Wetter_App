@@ -1272,7 +1272,7 @@ export const WeatherCanvasEngine = {
       const stTemp = st.temperature !== undefined ? st.temperature : 8;
       const stRh = st.relativeHumidity !== undefined ? st.relativeHumidity : 84;
       const stElev = st.elevation !== undefined ? st.elevation : 520;
-      const tw = st.wetBulbC !== undefined ? st.wetBulbC : MicroEngine.computeWetBulbTemp(stTemp, stRh);
+      const tw = st.wetBulbC !== undefined ? st.wetBulbC : MicroEngine.computeWetBulbTemp(stTemp, stRh, Math.round(1013.25 * Math.pow(1 - Math.min(8000, Math.max(0, stElev)) / 44330, 5.255)));
       const twMsl = tw + (stElev / 100) * 0.56;
       const freezeLvl = st.freezingLevelHeight !== undefined ? st.freezingLevelHeight : Math.round(stElev + (stTemp / 0.65) * 100);
       const rate = Math.max(st.precip || 0, (st.snow || 0) * 0.85);

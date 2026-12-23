@@ -25,6 +25,7 @@ export const OFFICIAL_KNOWN_ELEVATIONS = {
   'brocken': { elevation: 1141, isMountain: true, country: 'Deutschland' },
   'nebelhorn': { elevation: 2224, isMountain: true, country: 'Deutschland' },
   'gruenten': { elevation: 1738, isMountain: true, country: 'Deutschland' },
+  'grünten': { elevation: 1738, isMountain: true, country: 'Deutschland' },
 
   // Städte & Flachland
   'münchen': { elevation: 520, isMountain: false, country: 'Deutschland' },
@@ -108,8 +109,8 @@ export const REGIONAL_STATIONS = [
   { name: 'Imst (Tirol)', lat: 47.243, lon: 10.740, elevation: 827, isMountain: false },
   { name: 'St. Anton (Arlberg)', lat: 47.131, lon: 10.268, elevation: 1304, isMountain: true },
   { name: 'Feldkirch', lat: 47.236, lon: 9.594, elevation: 459, isMountain: false },
-  { name: 'Matterhorn', lat: 45.976, lon: 7.749, elevation: 4478, isMountain: true },
-  { name: 'Zermatt', lat: 46.020, lon: 7.749, elevation: 1620, isMountain: false },
+  { name: 'Matterhorn', lat: 45.976, lon: 7.6586, elevation: 4478, isMountain: true },
+  { name: 'Zermatt', lat: 46.020, lon: 7.749, elevation: 1608, isMountain: false },
   { name: 'Jungfraujoch', lat: 46.547, lon: 7.985, elevation: 3463, isMountain: true },
   { name: 'Mont Blanc', lat: 45.832, lon: 6.865, elevation: 4808, isMountain: true },
   { name: 'Feldberg', lat: 47.874, lon: 8.004, elevation: 1493, isMountain: true },
@@ -124,7 +125,7 @@ export const REGIONAL_STATIONS = [
   { name: 'Ulm', lat: 48.399, lon: 9.991, elevation: 479, isMountain: false },
   { name: 'Regensburg', lat: 49.013, lon: 12.101, elevation: 337, isMountain: false },
   { name: 'Passau', lat: 48.574, lon: 13.457, elevation: 312, isMountain: false },
-  { name: 'Stuttgart', lat: 48.775, lon: 9.182, elevation: 245, isMountain: false },
+  { name: 'Stuttgart', lat: 48.775, lon: 9.182, elevation: 247, isMountain: false },
   { name: 'Nürnberg', lat: 49.452, lon: 11.076, elevation: 309, isMountain: false },
   { name: 'Frankfurt', lat: 50.110, lon: 8.682, elevation: 112, isMountain: false },
   { name: 'Köln', lat: 50.937, lon: 6.960, elevation: 53, isMountain: false },
