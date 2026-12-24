@@ -140,7 +140,6 @@ export function calculatePressureLapseRate(h, hourIdx = 0, targetElevation = nul
   const t500 = (h.temperature_500hPa && typeof h.temperature_500hPa[hourIdx] === 'number') ? h.temperature_500hPa[hourIdx] : null;
   const t2m = (h.temperature_2m && typeof h.temperature_2m[hourIdx] === 'number') ? h.temperature_2m[hourIdx] : null;
 
-  const z1000 = (h.geopotential_height_1000hPa && typeof h.geopotential_height_1000hPa[hourIdx] === 'number') ? h.geopotential_height_1000hPa[hourIdx] : 180;
   const z925 = (h.geopotential_height_925hPa && typeof h.geopotential_height_925hPa[hourIdx] === 'number') ? h.geopotential_height_925hPa[hourIdx] : 830;
   const z850 = (h.geopotential_height_850hPa && typeof h.geopotential_height_850hPa[hourIdx] === 'number') ? h.geopotential_height_850hPa[hourIdx] : 1457;
   const z700 = (h.geopotential_height_700hPa && typeof h.geopotential_height_700hPa[hourIdx] === 'number') ? h.geopotential_height_700hPa[hourIdx] : 3012;

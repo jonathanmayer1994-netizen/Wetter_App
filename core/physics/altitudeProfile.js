@@ -68,9 +68,9 @@ export function computeAltitudeProfileFull({ weatherData, peakElevation }) {
       .sort((a, b) => a.z - b.z);
 
     for (const step of steps) {
-      let t = 0;
-      let w = 0;
-      let d = 250;
+      let t;
+      let w;
+      let d;
       const defaultWind = (h.wind_speed_10m && typeof h.wind_speed_10m[i] === 'number' && Number.isFinite(h.wind_speed_10m[i])) ? h.wind_speed_10m[i] : 10;
       const defaultTemp = (h.temperature_2m && typeof h.temperature_2m[i] === 'number' && Number.isFinite(h.temperature_2m[i])) ? h.temperature_2m[i] : 10;
       const defaultDir = (h.wind_direction_10m && typeof h.wind_direction_10m[i] === 'number' && Number.isFinite(h.wind_direction_10m[i])) ? h.wind_direction_10m[i] : 210;

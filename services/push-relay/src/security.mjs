@@ -90,7 +90,7 @@ export function validateDeviceRegistration(body) {
     return { ok: false, error: 'platform must be apns or webpush' };
   }
 
-  let pushTarget = '';
+  let pushTarget;
   let apnsEnv = null;
   if (platform === 'apns') {
     const tok = String(body.pushTarget || '').trim();

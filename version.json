@@ -1,5 +1,5 @@
 {
-  "version": "2.69.0",
-  "build": "20261223-1945",
-  "notes": "Neues App-Icon, amtliche Wetterwarnungen, Tour-Ampel, amtliche Lawinenberichte, neue Karten und Quellenangaben."
+  "version": "2.69.1",
+  "build": "20261223-2130",
+  "notes": "Dezentere Tour-Ampel mit Hinweis zum Hochgebirge, vollständige Quellen und Lizenzen, bessere Bedienungshilfen."
 }

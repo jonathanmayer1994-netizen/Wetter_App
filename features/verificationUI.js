@@ -157,7 +157,7 @@ export function renderVerificationDashboard() {
     `;
   }).join('');
 
-  let crowdFeedbackCardHtml = '';
+  let crowdFeedbackCardHtml;
   if (userReport) {
     const reportCond = CROWD_CONDITIONS[userReport.condition] || { label: userReport.label || userReport.condition, icon: userReport.icon || '📍', desc: '' };
     const ageMin = userReport.ageMinutes !== undefined ? userReport.ageMinutes : 0;

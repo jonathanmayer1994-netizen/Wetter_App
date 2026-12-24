@@ -113,7 +113,6 @@ export default defineConfig(({ mode }) => {
     define: {
       __APP_TARGET__: JSON.stringify(isIos ? 'ios' : 'web'),
       __ENABLE_WEB_SW__: JSON.stringify(!isIos),
-      __ENABLE_GITLAB_LEGACY__: JSON.stringify(!isIos),
       __APP_VERSION__: JSON.stringify(pkg.version)
     },
     plugins: [bestWeatherTargetPlugin(isIos)],
@@ -131,7 +130,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       target: 'safari15',
       cssMinify: 'lightningcss',
-      sourcemap: isIos ? false : 'hidden',
+      sourcemap: false, // Source-Maps würden den lesbaren Quellcode mit veröffentlichen
       rollupOptions: {
         input: {
           main: path.resolve('index.html'),

@@ -2,7 +2,6 @@
  * BEST WEATHER — Reactive State Store (Task 8b)
  */
 
-import { dispatcher, ACTIONS } from './dispatcher.js';
 import { OFFICIAL_KNOWN_ELEVATIONS, DEFAULT_FALLBACK_LOCATION } from './constants.js';
 import { AlpineStorage } from '../storage.js';
 import { DEFAULT_POLLEN_PROFILE, normalizePollenProfile } from './pollenEngine.js';
@@ -25,7 +24,6 @@ export const state = {
   actualVerification: null,
   airQuality: null,
   warnings: [],
-  provenance: [],
   errors: {},
   unit: (() => {
     try {

@@ -140,7 +140,7 @@ export function updateMapSolarTransition(targetTimeMs) {
     }
   }
 
-  let zoom = 9;
+  let zoom;
   try {
     zoom = map.getZoom();
   } catch (e) {

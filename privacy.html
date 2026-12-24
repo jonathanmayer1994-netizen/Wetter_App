@@ -334,6 +334,59 @@
       padding-top: 4px;
     }
 
+    .contact-form {
+      display: grid;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .contact-form[hidden] {
+      display: none;
+    }
+    .contact-form label {
+      margin-top: 6px;
+      font-size: 0.87rem;
+      font-weight: 600;
+    }
+    .contact-form input,
+    .contact-form select,
+    .contact-form textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 12px;
+      background: #0f1a30;
+      color: var(--text);
+      font: inherit;
+      font-size: 16px; /* kleiner zoomt iOS beim Antippen hinein */
+    }
+    .contact-form textarea {
+      resize: vertical;
+    }
+    .contact-form [aria-invalid="true"] {
+      border-color: var(--warn);
+    }
+    .contact-form :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .contact-actions .pill-btn {
+      min-height: 44px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .contact-status {
+      min-height: 1.4em;
+      margin: 6px 0 0;
+      font-size: 0.87rem;
+    }
+
     @media (max-width: 600px) {
       .sticky-top-bar {
         padding: calc(env(safe-area-inset-top, 10px) + 8px) 12px 10px;
@@ -417,27 +470,42 @@
             Zur Darstellung aktueller Vorhersagen, Karten und Lawinenberichte stellt die App HTTPS-Anfragen direkt von Ihrem Endgerät an spezialisierte Datenanbieter. Dabei werden technisch bedingt Ihre IP-Adresse sowie bei Abfragen für einen Ort die jeweiligen Ziel-Koordinaten bzw. Suchbegriffe an den jeweiligen Anbieter übermittelt (Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO):
           </p>
           <ul>
-            <li><strong>Wetter-, Radar-, Luftqualitäts- &amp; Höhendaten:</strong> Open-Meteo (<code>api.open-meteo.com</code>, <code>air-quality-api.open-meteo.com</code>, CC&nbsp;BY&nbsp;4.0), Bright Sky mit Daten des Deutschen Wetterdienstes (<code>api.brightsky.dev</code>), GeoSphere Austria (<code>dataset.api.hub.geosphere.at</code>), MeteoSchweiz über die Bundes-Geodaten-Infrastruktur (<code>data.geo.admin.ch</code>), Terrain Tiles bei Amazon Web Services (<code>elevation-tiles-prod.s3.amazonaws.com</code>) sowie als Ersatz bei einem Ausfall MET Norway (<code>api.met.no</code>). Für das Radar lädt die App immer denselben Gesamtausschnitt; dabei werden keine Koordinaten übermittelt.</li>
+            <li><strong>Wetter-, Radar-, Luftqualitäts- &amp; Höhendaten:</strong> Open-Meteo (<code>api.open-meteo.com</code>, <code>air-quality-api.open-meteo.com</code>, CC&nbsp;BY&nbsp;4.0), Bright Sky mit Daten des Deutschen Wetterdienstes (<code>api.brightsky.dev</code>), GeoSphere Austria (<code>dataset.api.hub.geosphere.at</code>), MeteoSchweiz über die Bundes-Geodaten-Infrastruktur (<code>data.geo.admin.ch</code>), Terrain Tiles bei Amazon Web Services (<code>elevation-tiles-prod.s3.amazonaws.com</code>, übermittelt wird der angezeigte Kartenausschnitt) sowie als Ersatz bei einem Ausfall MET Norway (<code>api.met.no</code>). Für das Radar lädt die App immer denselben Gesamtausschnitt; dabei werden keine Koordinaten übermittelt.</li>
             <li><strong>Ortssuche:</strong> Ihr Suchbegriff geht an Open-Meteo Geocoding (<code>geocoding-api.open-meteo.com</code>).</li>
             <li><strong>Ortsname zum GPS-Standort:</strong> Nur wenn Sie Ihren GPS-Standort verwenden, gehen dessen auf drei Nachkommastellen (ca.&nbsp;100&nbsp;m) gerundete Koordinaten an BigDataCloud (<code>api.bigdatacloud.net</code>). Gesuchte Orte und Favoriten werden dorthin nicht übermittelt.</li>
             <li><strong>Kartenmaterial:</strong> OpenFreeMap (<code>tiles.openfreemap.org</code>, © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende, ODbL), OpenTopoMap (<code>tile.opentopomap.org</code>, CC&nbsp;BY-SA&nbsp;3.0) und EOX IT Services GmbH (<code>tiles.maps.eox.at</code>, Sentinel-2-Satellitenbild, CC&nbsp;BY&nbsp;4.0). Übermittelt wird der angezeigte Kartenausschnitt.</li>
-            <li><strong>Lawinenberichte:</strong> Europäische Lawinenwarndienste (<code>regions.avalanches.org</code>, <code>static.avalanche.report</code>, <code>*.lawinen-warnung.eu</code>, <code>bollettini.aineva.it</code>) und WSL-Institut für Schnee- und Lawinenforschung SLF (<code>aws.slf.ch</code>). Abgerufen werden Berichte ganzer Regionen, nicht Ihr genauer Standort. Für Orte in den USA lädt die App die landesweite Übersicht von Avalanche.org (<code>api.avalanche.org</code>). Für Orte in Norwegen gehen die Koordinaten des Ortes an den norwegischen Lawinenwarndienst (<code>api01.nve.no</code>).</li>
+            <li><strong>Lawinenberichte:</strong> Europäische Lawinenwarndienste (<code>regions.avalanches.org</code>, <code>static.avalanche.report</code>, <code>*.lawinen-warnung.eu</code>, <code>bollettini.aineva.it</code>) und WSL-Institut für Schnee- und Lawinenforschung SLF (<code>aws.slf.ch</code>). Abgerufen werden Berichte ganzer Regionen, nicht Ihr genauer Standort. Für Orte in den USA zeigt die App nur einen Link zu Avalanche.org und ruft dort nichts ab. Für Orte in Norwegen gehen die Koordinaten des Ortes an den norwegischen Lawinenwarndienst (<code>api01.nve.no</code>).</li>
             <li><strong>Amtliche Wetterwarnungen:</strong> Für den gewählten Ort und für bis zu sechs Punkte einer Tour gehen auf drei Nachkommastellen (ca.&nbsp;100&nbsp;m) gerundete Koordinaten an den zuständigen Dienst: Bright Sky mit Daten des Deutschen Wetterdienstes (<code>api.brightsky.dev</code>), GeoSphere Austria (<code>warnungen.zamg.at</code>), MET Norway (<code>api.met.no</code>), National Weather Service (<code>api.weather.gov</code>) oder Environment and Climate Change Canada (<code>api.weather.gc.ca</code>). In Grenzgebieten können zwei Dienste gefragt werden. Für die Schweiz, Italien, Frankreich und Slowenien lädt die iOS-App die landesweite Liste von MeteoAlarm (<code>feeds.meteoalarm.org</code>), ohne Koordinaten zu übermitteln.</li>
             <li><strong>Webcams:</strong> Die App zeigt nur Links. Erst wenn Sie einen Link antippen, öffnet sich die Seite des Betreibers im Browser. Dort gilt dessen Datenschutzerklärung.</li>
           </ul>
         </div>
 
         <div class="legal-subcard">
-          <h3>1.4a Datenübermittlung in Drittländer (Art. 44 ff. DSGVO)</h3>
+          <h3>1.4a Hosting der Web-Version (GitHub Pages)</h3>
           <p>
-            Einzelne eingebundene Infrastruktur- und Kartendienste (z.&nbsp;B. AWS Terrain Tiles, bei Orten in Nordamerika der National Weather Service, Avalanche.org und Environment and Climate Change Canada, die optionale Online-Dokumentation über GitHub Pages sowie in der Web-Version bei freiwilliger Nutzung des Push-Relays Cloudflare&nbsp;Inc.) betreiben Server oder CDN-Knoten in den USA bzw. außerhalb des Europäischen Wirtschaftsraums (EWR). Soweit dabei technisch bedingt Ihre IP-Adresse, angefragte Kartenkachel-Koordinaten bzw. beim aktivierten Push-Relay die Web-Push-Subscription und auf ca.&nbsp;1,1&nbsp;km gerundete Koordinaten in die USA übermittelt werden, stützt sich dies auf entsprechende Zertifizierungen nach dem EU-US Data Privacy Framework (DPF), Standardvertragsklauseln der EU-Kommission sowie für den konkret von Ihnen ausgelösten Datenabruf bzw. Benachrichtigungsdienst auf Art. 49 Abs. 1 lit. b bzw. lit. a DSGVO.
+            Die Web-Version und diese Seite werden über GitHub Pages ausgeliefert (GitHub, Inc., USA). Beim Aufruf verarbeitet GitHub Ihre IP-Adresse und speichert sie aus Sicherheitsgründen in Protokollen. Rechtsgrundlage ist Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO (sichere und zuverlässige Bereitstellung der Web-Version). Näheres steht in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">Datenschutzerklärung von GitHub</a>. Die iOS-App enthält alle Programmdateien selbst und lädt sie nicht von dort.
+          </p>
+        </div>
+
+        <div class="legal-subcard">
+          <h3>1.4b Datenübermittlung in Drittländer (Art. 44 ff. DSGVO)</h3>
+          <p>
+            Einige der genannten Dienste haben ihren Sitz außerhalb des Europäischen Wirtschaftsraums oder können Daten dort verarbeiten. Betroffen sind Ihre IP-Adresse und die jeweils abgefragten Koordinaten, Kartenausschnitte oder Suchbegriffe:
+          </p>
+          <ul>
+            <li><strong>Schweiz</strong> (Open-Meteo, SLF, MeteoSchweiz): Die EU-Kommission hat das Datenschutzniveau als angemessen anerkannt (Art.&nbsp;45 DSGVO).</li>
+            <li><strong>USA</strong> (Amazon Web Services für Terrain Tiles; nur in der Web-Version GitHub und bei aktiviertem Push-Relay Cloudflare; bei Orten in den USA der National Weather Service): Für Unternehmen, die nach dem EU-US Data Privacy Framework zertifiziert sind, gilt der Angemessenheitsbeschluss der EU-Kommission (Art.&nbsp;45 DSGVO). Für Behörden wie den National Weather Service gilt er nicht.</li>
+            <li><strong>Kanada</strong> (Environment and Climate Change Canada, nur bei Orten in Kanada) und <strong>Australien</strong> (BigDataCloud, nur bei Verwendung Ihres GPS-Standorts).</li>
+          </ul>
+          <p>
+            Soweit kein Angemessenheitsbeschluss greift, erfolgt die Übermittlung nur für den von Ihnen ausgelösten Abruf und ist dafür erforderlich (Art.&nbsp;49 Abs.&nbsp;1 lit.&nbsp;b DSGVO). In diesen Ländern kann das Datenschutzniveau niedriger sein als in der EU. Wenn Sie einen Ort suchen, statt den GPS-Standort zu verwenden, wird BigDataCloud nicht abgefragt.
           </p>
         </div>
 
         <div class="legal-subcard">
           <h3>1.5 Lokale Speicherung auf dem Endgerät (§ 25 Abs. 2 Nr. 2 TDDDG)</h3>
           <p>
-            Ihre Einstellungen (z. B. bevorzugter Ort, Favoriten, konfigurierte Offline-Haltedauer von 24h/48h/7d, Mitteilungspräferenzen) sowie geladene Wetter- und Kartendaten für den Offline-Modus werden ausschließlich lokal auf Ihrem Endgerät gespeichert (<code>localStorage</code> und <code>IndexedDB</code>). Das Speichern und Auslesen erfolgt ausschließlich, um die von Ihnen ausdrücklich gewünschte App-Funktionalität und Offline-Nutzung bereitzustellen, und ist gemäß <strong>§ 25 Abs. 2 Nr. 2 TDDDG</strong> unbedingt erforderlich. Tracking- oder Werbe-Cookies werden nicht eingesetzt. Sie können diesen lokalen Speicher jederzeit in den App-Einstellungen unter „Offline Modus“ oder durch Deinstallation der App vollständig löschen.
+            Ihre Einstellungen (z. B. bevorzugter Ort, Favoriten, konfigurierte Offline-Haltedauer von 24h/48h/7d, Mitteilungspräferenzen) sowie geladene Wetter- und Kartendaten für den Offline-Modus werden ausschließlich lokal auf Ihrem Endgerät gespeichert (<code>localStorage</code>, <code>IndexedDB</code> und in der Web-Version zusätzlich der <code>Cache Storage</code> des Browsers). Das Speichern und Auslesen erfolgt ausschließlich, um die von Ihnen ausdrücklich gewünschte App-Funktionalität und Offline-Nutzung bereitzustellen, und ist gemäß <strong>§ 25 Abs. 2 Nr. 2 TDDDG</strong> unbedingt erforderlich. Tracking- oder Werbe-Cookies werden nicht eingesetzt. Sie können diesen lokalen Speicher jederzeit in den App-Einstellungen unter „Offline Modus“ oder durch Deinstallation der App vollständig löschen.
           </p>
         </div>
 
@@ -447,7 +515,7 @@
             <strong>iOS-App:</strong> Wenn Sie Mitteilungen aktivieren, erzeugt die App sie ausschließlich lokal auf Ihrem Gerät über das Apple-Mitteilungssystem. Warnungen werden geprüft, solange die App geöffnet ist und Wetterdaten lädt. Die tägliche Erinnerung plant das Gerät selbst. Es werden dafür weder Standort noch Geräte-Token an einen Server übermittelt.
           </p>
           <p>
-            <strong>Nur Web-Version:</strong> Sofern Sie optional den <strong>Best Weather Push-Relay-Dienst</strong> (betrieben als Auftragsverarbeiter auf Infrastruktur von Cloudflare&nbsp;Inc., Cloudflare Workers, D1 &amp; KV) für Hintergrund-Benachrichtigungen über Web-Push aktivieren, werden ausschließlich folgende minimalen technischen Daten gespeichert: ein kryptografischer Hash Ihres lokal erzeugten Geräte-Geheimnisses (<code>SHA-256</code>), die Web-Push-Subscription, <strong>auf 0,01° (ca. 1,1&nbsp;km) gerundete</strong> Koordinaten, Ihre Zeitzone sowie Ihre gewählten Warnregeln. Es werden weder Nutzerkonten noch Namen, E-Mail-Adressen oder präzise GPS-Standorte auf dem Relay gespeichert. Inaktive Registrierungen werden nach 180&nbsp;Tagen automatisch gelöscht; bei Deaktivierung in der App erfolgt eine sofortige Löschung auf dem Server (<code>DELETE /v1/devices/me</code>). In der separaten Web-PWA-Version im Browser kann optional eine selbst eingerichtete Web-Push-Anbindung (z.&nbsp;B. über <code>gitlab.com</code>) genutzt werden. Sie können Benachrichtigungen jederzeit in den iOS-Systemeinstellungen oder direkt in den App-Einstellungen deaktivieren.
+            <strong>Nur Web-Version:</strong> Sofern Sie optional den <strong>Best Weather Push-Relay-Dienst</strong> (betrieben als Auftragsverarbeiter auf Infrastruktur von Cloudflare&nbsp;Inc., Cloudflare Workers, D1 &amp; KV) für Hintergrund-Benachrichtigungen über Web-Push aktivieren, werden ausschließlich folgende minimalen technischen Daten gespeichert: ein kryptografischer Hash Ihres lokal erzeugten Geräte-Geheimnisses (<code>SHA-256</code>), die Web-Push-Subscription, <strong>auf 0,01° (ca. 1,1&nbsp;km) gerundete</strong> Koordinaten, Ihre Zeitzone sowie Ihre gewählten Warnregeln. Es werden weder Nutzerkonten noch Namen, E-Mail-Adressen oder präzise GPS-Standorte auf dem Relay gespeichert. Inaktive Registrierungen werden nach 180&nbsp;Tagen automatisch gelöscht; bei Deaktivierung in der App erfolgt eine sofortige Löschung auf dem Server (<code>DELETE /v1/devices/me</code>). Sie können Benachrichtigungen jederzeit in den iOS-Systemeinstellungen oder direkt in den App-Einstellungen deaktivieren.
           </p>
         </div>
 
@@ -459,7 +527,14 @@
         </div>
 
         <div class="legal-subcard">
-          <h3>1.8 Ihre Rechte als betroffene Person &amp; Beschwerderecht</h3>
+          <h3>1.8 Kontaktaufnahme</h3>
+          <p>
+            Wenn Sie uns per E-Mail schreiben, verarbeiten wir Ihre E-Mail-Adresse und den Inhalt Ihrer Nachricht, um Ihre Anfrage zu beantworten (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO, bei Anfragen zu Ihren Datenschutzrechten Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;c DSGVO). Wir löschen die Nachrichten, sobald sie nicht mehr benötigt werden und keine gesetzlichen Pflichten entgegenstehen. Das Kontaktformular im Impressum erstellt die E-Mail nur auf Ihrem Gerät. Übermittelt wird erst etwas, wenn Sie die E-Mail in Ihrem E-Mail-Programm absenden.
+          </p>
+        </div>
+
+        <div class="legal-subcard">
+          <h3>1.9 Ihre Rechte als betroffene Person &amp; Beschwerderecht</h3>
           <p>
             Sie haben nach der DSGVO jederzeit das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) sowie Widerspruch gegen die Verarbeitung (Art. 21 DSGVO) und das Recht auf Widerruf erteilter Einwilligungen (Art. 7 Abs. 3 DSGVO). Da Best Weather keine Nutzerkonten führt, liegen personenbezogene App-Daten grundsätzlich nur lokal auf Ihrem Gerät vor und können dort von Ihnen selbst gelöscht werden. Soweit Sie das optionale Push-Relay aktiviert haben, können Sie Ihre gespeicherte Push-Registrierung jederzeit unmittelbar in der App entfernen (<code>DELETE /v1/devices/me</code>) oder sich per E-Mail an den Verantwortlichen wenden.
           </p>
@@ -517,6 +592,34 @@
           </div>
           <a class="pill-btn" href="mailto:support@hardcore-coiner.com?subject=Best%20Weather%20Support">E-Mail ↗</a>
         </div>
+
+        <div class="legal-subcard" id="kontakt">
+          <h3>Kontaktformular</h3>
+          <p>Aus Ihren Angaben entsteht eine fertige E-Mail an support@hardcore-coiner.com. Sie schicken sie mit Ihrem eigenen E-Mail-Programm ab. Die App selbst übermittelt und speichert nichts.</p>
+          <form id="contact-form" class="contact-form" hidden>
+            <label for="contact-topic">Thema</label>
+            <select id="contact-topic">
+              <option>Frage zur App</option>
+              <option>Fehler melden</option>
+              <option>Datenschutz</option>
+              <option>Rechtliches und Lizenzen</option>
+              <option>Sonstiges</option>
+            </select>
+            <label for="contact-name">Name (freiwillig)</label>
+            <input id="contact-name" type="text" maxlength="80" autocomplete="name">
+            <label for="contact-message">Nachricht</label>
+            <textarea id="contact-message" rows="6" maxlength="1500" required aria-describedby="contact-status"></textarea>
+            <div class="contact-actions">
+              <a id="contact-send" class="pill-btn pill-btn-primary" href="mailto:support@hardcore-coiner.com">E-Mail erstellen</a>
+              <button id="contact-copy" class="pill-btn" type="button">Text kopieren</button>
+            </div>
+            <p id="contact-status" class="contact-status" role="status"></p>
+          </form>
+        </div>
+
+        <div class="legal-subcard">
+          <p>© 2026 Jonathan Mayer. Alle Rechte vorbehalten. Ausgenommen sind Daten und Software Dritter. Sie stehen in der App unter „Datenquellen“.</p>
+        </div>
       </div>
     </section>
 
@@ -524,5 +627,6 @@
       <a id="privacy-bottom-back-btn" class="pill-btn pill-btn-primary" href="./index.html?settingsSection=settings-sec-legal">&larr; Zurück zu Datenschutz &amp; Einstellungen</a>
     </div>
   </main>
+  <script type="module" src="./core/contactForm.js"></script>
 </body>
 </html>

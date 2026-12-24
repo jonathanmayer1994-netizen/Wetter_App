@@ -44,11 +44,9 @@ import {
   ratingAt
 } from './core/avalancheRegions.js';
 import {
-  US_AVALANCHE_URL, isInNorwayBox, isInUsAvalancheBox, nveUrl, parseNveWarnings, parseUsMapLayer
+  isInNorwayBox, nveUrl, parseNveWarnings
 } from './core/avalancheServices.js';
 
-const EARTH_CIRCUMFERENCE_M = 40075016.686;
-const TILE_SIZE = 256;
 
 /** Magnus-Formel; null, wenn der Taupunkt fehlt. */
 function relativeHumidityFromDewPoint(tempC, dewPointC) {
@@ -813,8 +811,8 @@ export const MicroEngine = {
     const cosH = (Math.cos(90.833 * rad) / (Math.cos(latRad) * Math.cos(declRad))) - Math.tan(latRad) * Math.tan(declRad);
 
     const tzOffsetMin = -refNoon.getTimezoneOffset(); // Minuten ostwärts von UTC (z. B. +60 MEZ, +120 MESZ)
-    let sunriseLocalMin = 7 * 60 + 15;
-    let sunsetLocalMin = 17 * 60;
+    let sunriseLocalMin;
+    let sunsetLocalMin;
     if (cosH > -1 && cosH < 1) {
       const hourAngleDeg = Math.acos(cosH) * deg;
       const solarNoonUtcMin = 720 - 4 * (Number(lon) || 10) - eotMin;
@@ -1312,7 +1310,7 @@ export const MicroEngine = {
       if (distKm > 130) continue;
 
       const elevDiff = Math.abs(targetElevation - st.elevation);
-      let elevCost = 0;
+      let elevCost;
       if (elevDiff <= 200) {
         // Ähnliche Höhe (±200 m) stark bevorzugen
         elevCost = elevDiff * 0.02;
@@ -1584,7 +1582,7 @@ export const MicroEngine = {
           const toUtcHourKey = (tsStr, offSec = null) => {
             if (!tsStr) return null;
             const s = String(tsStr);
-            const hasZone = /[Z+\-]\d{2}:?\d{2}$/.test(s);
+            const hasZone = /[Z+-]\d{2}:?\d{2}$/.test(s);
             const ms = (!hasZone && typeof offSec === 'number' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s))
               ? (Date.parse(`${s.slice(0, 16)}:00Z`) - offSec * 1000)
               : new Date(s).getTime();
@@ -1708,17 +1706,13 @@ export const MicroEngine = {
     //    Inkl. orographischer Verstärkung an Luv-Hängen (Wind + Neigung + Azimut)
     // -------------------------------------------------------------------------
     let radarRate = typeof cur.precipitation === 'number' ? Math.max(0, cur.precipitation) : 0;
-    let hasStationPrecip = false;
     if (stationData && stationData.current) {
       if (typeof stationData.current.precipitation_60 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_60);
-        hasStationPrecip = true;
       } else if (typeof stationData.current.precipitation_30 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_30 * 2);
-        hasStationPrecip = true;
       } else if (typeof stationData.current.precipitation_10 === 'number') {
         radarRate = Math.max(0, stationData.current.precipitation_10 * 6);
-        hasStationPrecip = true;
       }
     }
 
@@ -1953,7 +1947,6 @@ export const MicroEngine = {
     const levels = [1000, 925, 850, 700, 600, 500];
     const points = [];
 
-    const t2m = (h.temperature_2m && typeof h.temperature_2m[hourIdx] === 'number') ? h.temperature_2m[hourIdx] : null;
     const rh2m = (h.relative_humidity_2m && typeof h.relative_humidity_2m[hourIdx] === 'number') ? h.relative_humidity_2m[hourIdx] : 75;
 
     for (const lvl of levels) {
@@ -2132,9 +2125,9 @@ export const MicroEngine = {
       };
     }
 
-    let slr = 10;
-    let density = 100;
-    let quality = 'Normaler Alpinschnee';
+    let slr;
+    let density;
+    let quality;
 
     if (microTemp > 0.5 && localWetBulb <= 0.8) {
       slr = 6.0;
@@ -2318,9 +2311,9 @@ export const MicroEngine = {
     const defaultWindDir = (h && h.wind_direction_10m && typeof h.wind_direction_10m[idx] === 'number') ? h.wind_direction_10m[idx] : 180;
     const defaultTemp = (h && h.temperature_2m && typeof h.temperature_2m[idx] === 'number') ? h.temperature_2m[idx] : 10;
 
-    let freeAirTemp = defaultTemp;
-    let freeAirWindSpeed = defaultWindSpeed;
-    let freeAirWindDir = defaultWindDir;
+    let freeAirTemp;
+    let freeAirWindSpeed;
+    let freeAirWindDir;
 
     if (layerStack.length >= 2) {
       if (terrain.elevation < layerStack[0].z) {
@@ -2769,7 +2762,7 @@ export const MicroEngine = {
       let minDiff = Infinity;
       for (let i = 0; i < h.time.length; i++) {
         const s = String(h.time[i] || '');
-        const tMs = (utcOff !== null && !/[Z+\-]\d{2}:?\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s))
+        const tMs = (utcOff !== null && !/[Z+-]\d{2}:?\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s))
           ? (Date.parse(`${s.slice(0, 16)}:00Z`) - utcOff * 1000)
           : new Date(s).getTime();
         const diff = Math.abs(tMs - nowMs);
@@ -2847,7 +2840,6 @@ export const MicroEngine = {
       const wReg = regKey ? strategy.weights.regional : 0;
       const wEc = strategy.weights.ecmwf;
       const wGfs = strategy.weights.gfs;
-      const wTotal = (wReg + wEc + wGfs) || 1;
 
       const blendMetric = (entries, fallback) => {
         if (entries.length === 0) return fallback;
@@ -3646,11 +3638,8 @@ export const MicroEngine = {
           return { ...current, microRegionId, upcoming };
         }
       }
-      // 3. Norwegen (NVE / Varsom) und USA (avalanche.org)
+      // 3. Norwegen (NVE / Varsom)
       if (isInNorwayBox(lat, lon)) return parseNveWarnings(await tryJson(nveUrl(lat, lon, nowMs)), nowMs);
-      if (isInUsAvalancheBox(lat, lon)) {
-        return parseUsMapLayer(await tryJson(US_AVALANCHE_URL, 8000, { persist: false }), lat, lon, nowMs);
-      }
     } catch (err) {
       console.warn('Amtlicher Lawinenbericht nicht abrufbar:', err);
     }
@@ -4012,7 +4001,6 @@ export const MicroEngine = {
 
       const mTempMax = morningTemps.length > 0 ? Math.max(...morningTemps) : avgDaySnowT;
       const aTempMax = afternoonTemps.length > 0 ? Math.max(...afternoonTemps) : mTempMax + 2;
-      const mGustMax = morningGusts.length > 0 ? Math.max(...morningGusts) : 20;
       const maxDayGust = allGusts.length > 0 ? Math.max(...allGusts) : 20;
       const dayWindDir = windDirs.length > 0 ? windDirs[Math.floor(windDirs.length / 2)] : dominantWindDir;
       const leeSector = dirToSector((dayWindDir + 180) % 360);
@@ -4252,9 +4240,9 @@ export const MicroEngine = {
     let afternoonDangerLevel = null;
 
     // Dichte & Schneequalitäts-Klassifikation nach Physik
-    let densityKgM3 = 85;
-    let qualityClass = 'Alpinpulver (trocken)';
-    let qualityIcon = '❄️';
+    let densityKgM3;
+    let qualityClass;
+    let qualityIcon;
     if (avgSnowTemp < -7) {
       densityKgM3 = 45;
       qualityClass = 'Wildschnee / Flaumpulver';
@@ -4343,9 +4331,9 @@ export const MicroEngine = {
         ? dayTempByHour[hr]
         : curTemp + Math.sin(((hr - 9) / 14) * Math.PI) * 3.5;
 
-      let state = 'frozen';
-      let stateLabel = 'Gefroren (Harscheisen)';
-      let stateColor = '#38bdf8';
+      let state;
+      let stateLabel;
+      let stateColor;
 
       if (isAllDayColdWinter) {
         if (hrT <= -5) {
@@ -4416,8 +4404,8 @@ export const MicroEngine = {
     const minEle = (terrain && terrain.minElevation !== undefined) ? terrain.minElevation : Math.round(elevation * 0.55);
     const maxEle = (terrain && terrain.maxElevation !== undefined) ? terrain.maxElevation : elevation;
 
-    let snowDepthPeakCm = 0;
-    let snowDepthValleyCm = 0;
+    let snowDepthPeakCm;
+    let snowDepthValleyCm;
     const isSynthetic = !!(h && h._isSynthetic);
     const stationData = (terrain && terrain.snowStationData) ? terrain.snowStationData : null;
     const peakSnowM = (!isSynthetic && h && h.snow_depth && h.snow_depth[nowIdx] !== undefined) ? h.snow_depth[nowIdx] : ((!isSynthetic && h && h.snow_depth && h.snow_depth[0] !== undefined) ? h.snow_depth[0] : null);
@@ -4473,7 +4461,7 @@ export const MicroEngine = {
       : (refIdx >= 24 ? { kind: 'forecast', badge: '🔵 ANALYSE (ECMWF/ICON)' } : { kind: 'forecast', badge: '🔵 MODELL' });
 
     // Fahrbare Schneegrenze dynamisch aus Tal- & Berg-Schneehöhe ableiten
-    let skiableSnowlineM = Math.round(minEle);
+    let skiableSnowlineM;
     if (snowDepthValleyCm >= 12) {
       skiableSnowlineM = Math.round(minEle);
     } else if (snowDepthPeakCm >= 15 && snowDepthPeakCm > snowDepthValleyCm) {
@@ -5328,7 +5316,7 @@ export const MicroEngine = {
           slopeDistUnder30 += distKm;
         }
 
-        let segHours = 0;
+        let segHours;
         if (category === 'bike') {
           // Stufenlose Rad-Physik inkl. Steigung, Gefälle, Sub-Disziplin (Rennrad / Gravel / E-Bike) & realem Relativwind
           const isEbike = sportType === 'e_bike';
@@ -5638,9 +5626,9 @@ export const MicroEngine = {
       const relAngle = ((pointDir - courseBearing + 540) % 360) - 180;
       const absRelAngle = Math.abs(relAngle);
 
-      let relWindType = 'crosswind';
-      let relWindKmH = 0;
-      let relWindBadge = '';
+      let relWindType;
+      let relWindKmH;
+      let relWindBadge;
 
       if (absRelAngle <= 45) {
         relWindType = 'headwind';
@@ -5801,7 +5789,8 @@ export const MicroEngine = {
     const isSmallGroup = athleteSettings.munterSmallGroup !== false;
     const enrichedMilestones = preMilestones.map(m => {
       const eaws = this.computeWaypointAvalancheScale(m, avalancheReport, isSmallGroup);
-      const { _hIdx, ...cleanM } = m;
+      const cleanM = { ...m };
+      delete cleanM._hIdx;
       return {
         ...cleanM,
         ...eaws
@@ -6948,9 +6937,9 @@ export const MicroEngine = {
       const relAngle = ((pointDir - courseBearing + 540) % 360) - 180;
       const absRelAngle = Math.abs(relAngle);
 
-      let relWindType = 'crosswind';
-      let relWindKmH = 0;
-      let relWindBadge = '';
+      let relWindType;
+      let relWindKmH;
+      let relWindBadge;
 
       if (absRelAngle <= 45) {
         relWindType = 'headwind';
@@ -7639,7 +7628,7 @@ export const MicroEngine = {
   async fetch48hRadarForecast(stations, fallbackWeather = null, forceRefresh = false) {
     if (!stations || stations.length === 0) return null;
 
-    const CACHE_TTL = 45 * 60 * 1000; // 45 Minuten TTL in L1 + kompaktem L2 localStorage
+    const CACHE_TTL = 60 * 60 * 1000; // 60 Minuten, die Modelle rechnen höchstens stündlich neu
 
     try {
       const lats = stations.map(s => s.lat.toFixed(3)).join(',');
@@ -7726,7 +7715,6 @@ export const MicroEngine = {
         const deltaElev = stElev - baseElev;
         // Meteorologischer Höhengradient: -0.65°C pro 100m
         const stTemp = Math.round((hourlyT - (deltaElev / 100) * 0.65) * 10) / 10;
-        const stPressure = Math.round((baseP - (deltaElev / 8.3)) * 10) / 10;
         const windMult = st.isMountain ? 1.85 : 1.0;
         const stWind = Math.round(hourlyWind * windMult);
         const stGusts = Math.round(stWind * (st.isMountain ? 1.6 : 1.35));

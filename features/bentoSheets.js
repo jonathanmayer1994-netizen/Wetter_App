@@ -7,7 +7,6 @@ import { state } from '../core/state.js';
 import { escapeHtml } from '../httpClient.js';
 import { formatTemp, formatTempDelta } from '../core/domUtils.js';
 import {
-  convertTemp,
   getTodayDailyIndex,
   getClosestHourlyIndex,
   getUvRiskMeta,

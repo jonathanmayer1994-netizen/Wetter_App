@@ -6,7 +6,6 @@
 
 import { state } from '../core/state.js';
 import { WeatherTourCache } from '../core/weatherTourCache.js';
-import { AlpineStorage } from '../storage.js';
 import { escapeHtml, resilientFetch } from '../httpClient.js';
 import { convertTempValue } from '../core/domUtils.js';
 import { ModalManager } from '../core/modalManager.js';
@@ -800,7 +799,7 @@ export function setupSportsTab() {
       timePresets.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const preset = btn.dataset.timePreset;
-      let tStr = '08:00';
+      let tStr;
       if (preset === 'now') {
         const now = new Date();
         tStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -3150,7 +3149,7 @@ export function renderSportsWaypointsTable(timeline) {
 
     let typeTag = '📍 Wegpunkt';
     let tagClass = 'tag-wpt';
-    let labelText = `km ${m.distFromStartKm.toFixed(1)}`;
+    let labelText;
     let nodeIcon = '📍';
     let nodeClass = 'node-wpt';
 
@@ -3896,6 +3895,11 @@ export function updateSportsScrubber(km, opts = {}) {
     routeSlider.value = totalDist > 0 ? (clampedKm / totalDist) * 100 : 0;
   }
 
+  const profileWrap = document.getElementById('smed-chart-wrap');
+  if (profileWrap) {
+    profileWrap.setAttribute('aria-valuenow', String(Math.round((clampedKm / totalDist) * 100)));
+  }
+
   const sliderTotal = document.getElementById('cockpit-slider-total');
   if (sliderTotal) {
     sliderTotal.innerText = `${totalDist.toFixed(1)} km`;
@@ -3932,6 +3936,7 @@ export function updateSportsScrubber(km, opts = {}) {
   if (cockpitBadge) {
     cockpitBadge.innerText = `📍 km ${closestPt.distFromStartKm.toFixed(1)} • ${Math.round(closestPt.ele)} Hm`;
   }
+  profileWrap?.setAttribute('aria-valuetext', `Kilometer ${closestPt.distFromStartKm.toFixed(1)}, ${Math.round(closestPt.ele)} Meter Höhe`);
 
   const arrStr = closestPt.arrivalDate ? closestPt.arrivalDate.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '--:--';
   const sliderHint = document.getElementById('cockpit-slider-hint');

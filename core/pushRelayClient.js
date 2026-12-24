@@ -220,7 +220,7 @@ async function relayFetchJson(baseUrl, path, init, fetchImpl = fetch) {
     ...init,
     cache: 'no-store'
   });
-  let data = null;
+  let data;
   try {
     data = await res.json();
   } catch {

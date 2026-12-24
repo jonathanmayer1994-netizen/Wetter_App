@@ -1,0 +1,33 @@
+Copyright (c) 2026 Jonathan Mayer. Alle Rechte vorbehalten. / All rights reserved.
+
+DEUTSCH
+
+Der Quellcode, die Texte, die Gestaltung und die Grafiken von "Best Weather" sind nicht frei
+nutzbar. Ohne vorherige schriftliche Erlaubnis des Rechteinhabers ist es nicht gestattet, sie ganz
+oder in Teilen zu kopieren, zu verändern, zu verbreiten, zu veröffentlichen, in andere Software zu
+übernehmen oder kommerziell zu nutzen.
+
+Dass der Quellcode öffentlich einsehbar ist, räumt keine weiteren Rechte ein. Unberührt bleiben
+gesetzlich zwingende Rechte und die Rechte, die GitHub-Nutzer nach den Nutzungsbedingungen von
+GitHub innerhalb von GitHub haben.
+
+Ausgenommen sind Bestandteile Dritter. Für sie gelten die Lizenzen der jeweiligen Rechteinhaber:
+- vendor/leaflet: BSD 2-Clause (vendor/leaflet/LICENSE)
+- vendor/protomaps-leaflet: BSD 3-Clause (vendor/protomaps-leaflet/LICENSE)
+- Beispieltouren in data/sample-tours.js, soweit dort genannt: (c) OpenStreetMap-Mitwirkende, ODbL 1.0
+- Wetter-, Karten-, Gelände- und Lawinendaten: siehe Seite "Datenquellen" in der App
+
+Anfragen: support@hardcore-coiner.com
+
+ENGLISH
+
+The source code, texts, design and graphics of "Best Weather" are proprietary. Without prior written
+permission of the copyright holder you may not copy, modify, distribute, publish, incorporate into
+other software or commercially use them, in whole or in part.
+
+Public visibility of the source code grants no further rights. Mandatory statutory rights and the
+rights GitHub users have within GitHub under the GitHub Terms of Service remain unaffected.
+
+Third-party components listed above are excluded and remain under their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, TO THE EXTENT PERMITTED BY LAW.

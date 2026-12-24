@@ -7,7 +7,7 @@ import { AlpineStorage } from '../storage.js';
 import { escapeHtml, resilientFetch } from '../httpClient.js';
 import { ModalManager } from '../core/modalManager.js';
 import { fetchNativeWarningFeed, hasNativeWarningFeed } from '../core/nativeBridge.js';
-import { WARNING_LEVELS, loadOfficialWarnings, warningsForSpan } from '../core/officialWarnings.js';
+import { WARNING_LEVELS, isAboveWarningArea, loadOfficialWarnings, warningsForSpan } from '../core/officialWarnings.js';
 import { assessOutdoorSafety } from '../core/outdoorSafety.js';
 
 const TTL_MS = 5 * 60000;
@@ -85,14 +85,18 @@ function spanText(w) {
   return from ? `ab ${from} Uhr` : (to ? `bis ${to} Uhr` : 'Zeitraum nicht angegeben');
 }
 
-export function describeWarningStatus(result) {
+const ALPINE_GAP_TEXT = 'Für das Hochgebirge gibt GeoSphere Austria keine Wetterwarnungen heraus, nur für besiedelte Gebiete.';
+
+export function describeWarningStatus(result, elevation = 0) {
   if (!result) return { text: 'Amtliche Warnungen werden geprüft …', tone: 'idle' };
   const count = result.warnings.length;
   const time = formatTime(result.checkedMs, { withDay: false });
   if (result.status === 'ok') {
     return count
       ? { text: `${count} amtliche ${count === 1 ? 'Warnung' : 'Warnungen'} · höchste Stufe ${WARNING_LEVELS[result.warnings[0].level].name}`, tone: 'active' }
-      : { text: `Keine amtliche Warnung · ${result.source}, ${time} Uhr`, tone: 'ok' };
+      : isAboveWarningArea(result, elevation)
+        ? { text: 'Hochgebirge: keine amtlichen Wetterwarnungen verfügbar', tone: 'idle' }
+        : { text: `Keine amtliche Warnung · ${result.source}, ${time} Uhr`, tone: 'ok' };
   }
   if (result.status === 'unsupported') return { text: `Amtliche Warnungen bei ${result.source} ansehen`, tone: 'idle' };
   return count
@@ -104,12 +108,13 @@ export function describeWarningStatus(result) {
 // Overview: status row, banner data and details
 // ---------------------------------------------------------------------------
 
-let current = { key: '', result: null };
+let current = { key: '', result: null, elevation: 0 };
 
 export async function refreshOfficialWarnings(loc, onChange) {
   if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lon))) return;
   const key = pointKey(loc.lat, loc.lon);
-  if (current.key !== key) current = { key, result: null };
+  if (current.key !== key) current = { key, result: null, elevation: 0 };
+  current.elevation = Number(loc.elevation) || 0;
   renderStatusRow();
   try {
     const result = await getOfficialWarnings(loc.lat, loc.lon);
@@ -126,7 +131,7 @@ export async function refreshOfficialWarnings(loc, onChange) {
 function renderStatusRow() {
   const row = document.getElementById('official-warnings-row');
   if (!row) return;
-  const { text, tone } = describeWarningStatus(current.result);
+  const { text, tone } = describeWarningStatus(current.result, current.elevation);
   row.textContent = text;
   row.dataset.tone = tone;
   row.disabled = !current.result;
@@ -170,8 +175,10 @@ function openWarningsModal(result) {
   const modal = document.getElementById('official-warnings-modal');
   const body = document.getElementById('ow-body');
   if (!modal || !body || !result) return;
+  const alpineGap = isAboveWarningArea(result, current.elevation);
   const intro = {
-    ok: result.warnings.length ? '' : `<p class="ow-empty">Für diesen Ort ist keine amtliche Wetterwarnung bekannt.</p>`,
+    ok: alpineGap ? `<p class="ow-empty">${ALPINE_GAP_TEXT} Prüfe zusätzlich den Bergwetterbericht.</p>`
+      : (result.warnings.length ? '' : '<p class="ow-empty">Für diesen Ort ist keine amtliche Wetterwarnung bekannt.</p>'),
     unavailable: `<p class="ow-empty">${result.warnings.length ? 'Die Warnungen konnten nicht vollständig aktualisiert werden.' : 'Die Warnungen konnten nicht geprüft werden.'} Das heißt nicht, dass keine Gefahr besteht. Bitte beim Dienst selbst nachsehen.</p>`,
     unsupported: '<p class="ow-empty">Für dieses Gebiet kann die App amtliche Warnungen nicht selbst anzeigen. Bitte beim Dienst selbst nachsehen.</p>'
   }[result.status];
@@ -219,6 +226,7 @@ export function mergeWarningResults(results) {
   return {
     ...base,
     warnings,
+    aboveWarningArea: results.some((r) => r.aboveWarningArea),
     source: failed ? base.source : [...new Set(results.map((r) => r.source))].join(', '),
     notice: results.find((r) => r.notice)?.notice || ''
   };
@@ -239,7 +247,10 @@ export function renderOutdoorTrafficLight(timeline, forecast) {
   route.timeline = timeline;
   paintTrafficLight(card, timeline, forecast);
 
-  Promise.all(points.map((p) => getOfficialWarnings(p.lat, p.lon))).then((results) => {
+  Promise.all(points.map(async (p) => {
+    const result = await getOfficialWarnings(p.lat, p.lon);
+    return { ...result, aboveWarningArea: isAboveWarningArea(result, p.ele) };
+  })).then((results) => {
     if (route.key !== key) return;
     route.result = mergeWarningResults(results);
     paintTrafficLight(card, route.timeline, forecast);
@@ -271,7 +282,8 @@ function paintTrafficLight(card, timeline, forecast) {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
   };
-  set('outdoor-light-title', pending ? 'Amtliche Warnungen werden geprüft …' : light.title);
+  set('outdoor-light-title', pending ? 'Tour-Check läuft …' : light.title);
+  set('outdoor-light-reason', pending ? '' : light.decisive);
   set('outdoor-light-summary', pending ? '' : light.summary);
   const list = document.getElementById('outdoor-light-list');
   if (!list) return;

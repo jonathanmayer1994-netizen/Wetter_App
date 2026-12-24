@@ -62,4 +62,5 @@ Das Skript prüft den sauberen Git-Stand in `Wetter_App`, führt Syntax-Checks +
 ---
 
 ## Lizenz
-MIT
+
+© 2026 Jonathan Mayer. Alle Rechte vorbehalten. Kopieren, Verändern und Weiterverwenden ist ohne schriftliche Erlaubnis nicht gestattet, Einzelheiten stehen in [LICENSE](LICENSE). Bestandteile Dritter behalten ihre eigenen Lizenzen.

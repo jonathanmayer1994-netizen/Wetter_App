@@ -100,7 +100,6 @@ html[data-device-profile="duo-inner"] #tab-overview .bento-grid {
 }
 
 /* Prevent modal sheets & dialogs from straddling the physical crease */
-html[data-device-profile="duo-inner"] .modal-content,
 html[data-device-profile="duo-inner"] .day-detail-modal,
 html[data-device-profile="duo-inner"] .notif-modal-card {
   max-width: min(440px, calc(var(--bw-pane-left, 440px) - 20px));
@@ -180,7 +179,6 @@ html[data-device-profile="duo-book"] .overview-col-right {
   min-width: 0;
 }
 
-html[data-device-profile="duo-book"] .modal-content,
 html[data-device-profile="duo-book"] .day-detail-modal,
 html[data-device-profile="duo-book"] .notif-modal-card {
   max-width: min(420px, calc(var(--bw-pane-left, 420px) - 20px));

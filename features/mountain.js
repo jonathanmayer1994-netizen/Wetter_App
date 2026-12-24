@@ -772,8 +772,8 @@ export function renderAltitudeChart() {
     else if (level.feltTemp > 14) feltColor = '#ff9f0a';
 
     // 0°C-Niveau Distanz
-    let freezingDiffText = '';
-    let freezingDiffClass = '';
+    let freezingDiffText;
+    let freezingDiffClass;
     if (level.freezingDiff > 0) {
       freezingDiffText = `+${level.freezingDiff.toLocaleString('de-DE')} m über 0°C`;
       freezingDiffClass = 'f-above-frost';
@@ -787,13 +787,6 @@ export function renderAltitudeChart() {
 
     const precipIcon = level.precipIcon || (level.precipType === 'Schnee' ? '❄️' : level.precipType === 'Schneeregen' ? '🌨️' : level.isAboveFreezing ? '💧' : '❄️');
     const precipType = level.precipType || (level.isAboveFreezing ? 'Regen' : 'Schnee');
-    const precipClass = level.precipType === 'Schnee'
-      ? 'precip-snow'
-      : level.precipType === 'Schneeregen'
-      ? 'precip-sleet'
-      : level.isAboveFreezing
-      ? 'precip-rain'
-      : 'precip-snow';
 
     card.innerHTML = `
       <!-- 1. KOMPAKTER HAUPTRIEGEL (SOFORT SICHTBAR) -->

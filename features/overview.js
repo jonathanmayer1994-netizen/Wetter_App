@@ -131,8 +131,8 @@ export function getHarmonizedHourlyCondition({
   const fogResolvedBySun = isDay && ((sunMinRaw >= 45) || (!hasRawFogCode && sunMinRaw >= 30));
   const isWmoFog = (hasRawFogCode || isFog) && !fogResolvedBySun;
 
-  let icon = isDay ? '☀️' : '🌙';
-  let label = isDay ? 'Sonnig' : 'Klar';
+  let icon;
+  let label;
 
   if (isThunder) {
     icon = '⛈️';
@@ -522,6 +522,10 @@ export function renderOverviewTab() {
     if (!provider.isFallback) srcLabel = `Open-Meteo · ${srcLabel}`;
     src.href = provider.url;
     src.title = `Wetterdaten: ${provider.name}`;
+    document.querySelectorAll('.forecast-credit-link').forEach((link) => {
+      link.href = provider.url;
+      link.textContent = provider.name;
+    });
     src.innerHTML = `${HERO_ICON_STATION_SVG}<span>${escapeHtml(srcLabel)}</span>`;
   }
   // Präzise Bestimmung von Niederschlagstyp (Schnee/Schneeregen/Regen) und Schneefallgrenze / 0°C-Niveau
@@ -543,7 +547,7 @@ export function renderOverviewTab() {
     (m && m.microWeather && m.microWeather.freezingLevelMeters) ??
     (w.hourly && w.hourly.freezing_level_height ? w.hourly.freezing_level_height[curHourIdx] : null);
 
-  let conditionLabel = code.label;
+  let conditionLabel;
   let precipType = null;
 
   if (isPrecip) {
@@ -895,7 +899,7 @@ export function setupHourlyGranularityToggle() {
 function parseForecastTimeMs(tsStr, utcOffsetSec = null) {
   if (!tsStr) return NaN;
   const s = String(tsStr);
-  const hasZone = /[Z+\-]\d{2}:?\d{2}$/.test(s);
+  const hasZone = /[Z+-]\d{2}:?\d{2}$/.test(s);
   if (!hasZone && typeof utcOffsetSec === 'number' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
     return Date.parse(`${s.slice(0, 16)}:00Z`) - utcOffsetSec * 1000;
   }
@@ -1621,7 +1625,7 @@ export function renderDayOverviewSVG({
   const sunsetAnchor = xSunset > W - padRight - 30 ? 'end' : 'middle';
 
   // Zeitachsen-Beschriftung (Desktop: präzise 3h-Intervalle, Mobile: 6h-Intervalle)
-  let timeAxisHtml = '';
+  let timeAxisHtml;
   if (isDesktop) {
     const hours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
     timeAxisHtml = hours.map(h => {
@@ -1986,8 +1990,6 @@ export function render10DayForecast(daily, hourly) {
     if (daily.temperature_2m_min[rawIdx] < gMin) gMin = daily.temperature_2m_min[rawIdx];
     if (daily.temperature_2m_max[rawIdx] > gMax) gMax = daily.temperature_2m_max[rawIdx];
   }
-  const totalRange = (gMax - gMin) || 1;
-  const curTemp = state.weatherData?.current ? state.weatherData.current.temperature_2m : null;
 
   for (let visibleIdx = 0; visibleIdx < count; visibleIdx++) {
     const i = visibleDayIndices[visibleIdx];
@@ -2083,7 +2085,6 @@ export function render10DayForecast(daily, hourly) {
     const sunDurSec = Math.max(totalDaySunSec, daily.sunshine_duration ? (daily.sunshine_duration[i] || 0) : 0);
     const sunHours = sunDurSec / 3600;
     const sunHoursFormatted = sunHours >= 10 ? Math.round(sunHours) + ' h' : sunHours.toFixed(1).replace('.', ',') + ' h';
-    const daylightHours = daylightSec > 0 ? (daylightSec / 3600) : 0;
     const sunQuotaPct = daylightSec > 0 ? Math.min(100, Math.round((sunDurSec / daylightSec) * 100)) : 0;
 
     // Mini sparkline for daylight hours (06:00 to 18:00 = 13 hours) — greift exakt auf dieselben hourlySunSecList zu
@@ -3219,7 +3220,7 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     }
   }
 
-  let rainTimingDesc = '';
+  let rainTimingDesc;
   if (rawSum > 0.05) {
     if (morningRainSum > 0.75 * rawSum && middayRainSum <= 0.2) {
       const endH = lastMorningRainHour >= 0 ? `${String(lastMorningRainHour + 1).padStart(2, '0')}:00` : '08:00';
@@ -3336,7 +3337,7 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     const hGust = hoursGusts[h] !== undefined ? Math.round(hoursGusts[h]) : hWind;
 
     let cardExtraClass = '';
-    let metricSpan = '';
+    let metricSpan;
 
     const globalHIdx = dayStartHourIdx + h;
     const modalPhaseMeta = MicroEngine.getPrecipPhaseMeta({
@@ -3431,8 +3432,8 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
     const sunHoursPart = isNightPart ? 0 : (partSunSec / 3600);
     const hasPartRain = (partPrecipSum >= 0.2) || (maxPop >= 60 && partPrecipSum > 0.05);
 
-    let partIcon = part.defaultIcon;
-    let partLabel = isNightPart ? 'Klar' : 'Heiter';
+    let partIcon;
+    let partLabel;
 
     if (hasPartRain) {
       if (!isNightPart && sunHoursPart >= 1.0) {
@@ -3480,7 +3481,7 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
       }
     }
 
-    let rainHtml = '';
+    let rainHtml;
     if (partPrecipSum > 0.05) {
       const midH = Math.floor((part.startH + part.endH) / 2);
       const globalMidIdx = dayStartHourIdx + midH;
@@ -3531,7 +3532,7 @@ export function openDayDetailModal(dayIndex, daily, hourly) {
 
   if (hoursVisibility.length) {
     const avgVisKm = Math.round(hoursVisibility.reduce((a, b) => a + b, 0) / hoursVisibility.length / 1000);
-    let visDesc = 'Normal';
+    let visDesc;
     if (avgVisKm >= 35) visDesc = 'Exzellente Fernsicht';
     else if (avgVisKm >= 15) visDesc = 'Gute Sichtweite';
     else if (avgVisKm >= 5) visDesc = 'Leichte Dunsttrübung';
@@ -3627,7 +3628,6 @@ export function generateOutdoorRecommendations(daily, hourly, dayIndex, loc) {
   const pop = daily.precipitation_probability_max ? daily.precipitation_probability_max[dayIndex] : 0;
   const maxT = Math.round(daily.temperature_2m_max[dayIndex]);
   const minT = Math.round(daily.temperature_2m_min[dayIndex]);
-  const isMountain = loc ? loc.isMountain : false;
 
   const hikeEl = document.getElementById('modal-rec-hike');
   const bikeEl = document.getElementById('modal-rec-bike');
@@ -3658,7 +3658,7 @@ export function generateOutdoorRecommendations(daily, hourly, dayIndex, loc) {
   }
 
   // Bekleidungsempfehlung (Zwiebelprinzip)
-  let layerAdvice = '';
+  let layerAdvice;
   if (maxT <= 5) {
     layerAdvice = `3-Lagen-System: Thermo-Funktionsunterwäsche, isolierende Fleece- oder Daunenschicht sowie winddichte Hardshell. Mütze und Handschuhe unerlässlich.`;
   } else if (maxT <= 14) {
@@ -3762,9 +3762,9 @@ export function getHumidityAndDewPoint(cur, hourly, curHourIdx) {
     : MicroEngine.computeDewPoint(temp, rh);
   const spread = Math.round((temp - dewPoint) * 10) / 10;
 
-  let riskShort = 'Normal';
-  let fogRisk = 'Gering (Trocken / Klar)';
-  let riskClass = 'text-green';
+  let riskShort;
+  let fogRisk;
+  let riskClass;
   if (spread <= 1.5) {
     riskShort = 'Hoch (Nebel-/Tau-Gefahr)';
     fogRisk = 'Sehr hoch (Nebel & Taubeschlag)';

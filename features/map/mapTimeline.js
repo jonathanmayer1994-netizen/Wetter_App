@@ -1089,7 +1089,7 @@ export function findFrameIndexForTarget(target) {
 
   const str = String(target).trim();
   if (str.includes('m') || str.startsWith('-')) {
-    const targetMin = parseInt(str.replace(/[^0-9\-]/g, ''), 10);
+    const targetMin = parseInt(str.replace(/[^0-9-]/g, ''), 10);
     if (!isNaN(targetMin)) {
       let bestIdx = 0, minDiff = Infinity;
       for (let i = 0; i < frames.length; i++) {
@@ -1141,7 +1141,7 @@ export function updateJumpButtonsActive(idx) {
     if (target === 'past' && (idx === 0 || curMinute === -60)) btn.classList.add('active');
     else if (target === 'now' && (idx === state.map.liveRadarIndex || curMinute === 0)) btn.classList.add('active');
     else if (target.includes('m') || target.startsWith('-')) {
-      if (curMinute === parseInt(target.replace(/[^0-9\-]/g, ''), 10)) btn.classList.add('active');
+      if (curMinute === parseInt(target.replace(/[^0-9-]/g, ''), 10)) btn.classList.add('active');
     } else if (target.includes('h')) {
       const h = parseInt(target.replace(/[^0-9]/g, ''), 10);
       if (curMinute === h * 60 || Math.round(frame.hoursFromNow) === h) btn.classList.add('active');

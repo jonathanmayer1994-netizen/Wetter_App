@@ -334,7 +334,7 @@ function writeL2Cache(cacheKey, data, ttlMs, staleTtlMs = DEFAULT_STALE_TTL_MS) 
   const effectiveStale = Math.max(ttlMs, staleTtlMs || DEFAULT_STALE_TTL_MS);
   const now = Date.now();
 
-  let serialized = '';
+  let serialized;
   try {
     serialized = JSON.stringify({
       k: cacheKey,

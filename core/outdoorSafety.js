@@ -28,7 +28,7 @@ function warningColor(w) {
  * @param {string} input.category 'bike' | 'mountain' | 'skitour'
  * @param {number} input.startMs
  * @param {number} input.endMs
- * @param {{status:string, warnings:object[], source:string, sourceUrl:string}|null} input.official
+ * @param {{status:string, warnings:object[], source:string, sourceUrl:string, aboveWarningArea?:boolean}|null} input.official
  * @param {object|null} input.avalanche report of microEngine.js
  * @param {boolean} [input.steepOverLimit] route exceeds the slope limit of the reduction method
  * @param {boolean} [input.snowOnRoute]
@@ -56,6 +56,8 @@ export function assessOutdoorSafety({
     });
   } else if (endMs > nowMs + WARNING_HORIZON_MS) {
     missing.push({ title: 'Für diesen Zeitraum gibt es noch keine vollständigen amtlichen Wetterwarnungen. Kurz vor der Tour erneut prüfen', url: official.sourceUrl, linkName: official.source });
+  } else if (official.aboveWarningArea) {
+    missing.push({ title: 'Für das Hochgebirge in Österreich gibt es keine amtlichen Wetterwarnungen. GeoSphere Austria warnt nur für besiedelte Gebiete', url: official.sourceUrl, linkName: official.source });
   } else if (!active.length) {
     add('Amtliche Wetterwarnung', 'green', `Keine Warnung für den Tourzeitraum (${official.source})`, official.sourceUrl);
   }
@@ -93,5 +95,6 @@ export function assessOutdoorSafety({
     grey: ['Keine Bewertung möglich', 'Es fehlen Angaben. Fehlende Daten bedeuten nicht, dass keine Gefahr besteht.'],
     green: ['Grün: keine Warnung bekannt', 'Alle Quellen wurden geprüft. Die Lage vor Ort musst du trotzdem selbst beurteilen.']
   }[color];
-  return { color, title: texts[0], summary: texts[1], reasons, missing };
+  const decisive = color === 'grey' ? missing[0]?.title : reasons.find((r) => r.color === color && color !== 'green')?.title;
+  return { color, title: texts[0], summary: texts[1], decisive: decisive || '', reasons, missing };
 }

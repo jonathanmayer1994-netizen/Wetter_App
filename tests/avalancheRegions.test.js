@@ -10,7 +10,7 @@ import {
   findMicroRegionId,
   ratingAt
 } from '../core/avalancheRegions.js';
-import { parseNveWarnings, parseUsMapLayer } from '../core/avalancheServices.js';
+import { parseNveWarnings } from '../core/avalancheServices.js';
 import { MicroEngine } from '../microEngine.js';
 import { clearPersistentHttpCache } from '../httpClient.js';
 
@@ -133,17 +133,8 @@ test('Norwegian warnings: expired and unrated days never become a level', () => 
   assert.equal(parseNveWarnings({}, now), null);
 });
 
-test('US map layer: only rated, current forecasts of the zone containing the point', () => {
-  const now = Date.parse('2026-12-23T18:00:00Z');
-  const zone = (props) => {
-    const f = square('x', 39, 40, -107, -106);
-    return { features: [{ ...f, id: 1, properties: { danger_level: 3, center: 'CAIC', timezone: 'America/Denver', start_date: '2026-12-23T07:00:00', end_date: '2026-12-24T07:00:00', link: 'https://avalanche.state.co.us/', ...props } }] };
-  };
-  assert.equal(parseUsMapLayer(zone({}), 39.6, -106.4, now).dangerLevel, 3);
-  assert.equal(parseUsMapLayer(zone({ danger_level: -1 }), 39.6, -106.4, now), null);
-  assert.equal(parseUsMapLayer(zone({ off_season: true }), 39.6, -106.4, now), null);
-  assert.equal(parseUsMapLayer(zone({ end_date: '2026-12-23T07:00:00' }), 39.6, -106.4, now), null);
-  assert.equal(parseUsMapLayer(zone({}), 42, -106.4, now), null);
+test('USA: only a link to Avalanche.org, no data without a licence', () => {
+  assert.match(avalancheServiceLink(39.6, -106.4).url, /^https:\/\/avalanche\.org\//);
 });
 
 test('Innsbruck gets the Tyrolean region, not the overlapping Bavarian bulletin', async () => {

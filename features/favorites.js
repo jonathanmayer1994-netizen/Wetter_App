@@ -111,15 +111,13 @@ export function setupFavorites(options = {}) {
 export function toggleFavoriteLocation(loc) {
   if (!loc || !loc.name) return false;
   const idx = state.favorites.findIndex(f => isSameFavorite(f, loc));
-  let changedFav = null;
   let isRemoved = false;
 
   if (idx >= 0) {
-    changedFav = state.favorites[idx];
     isRemoved = true;
     state.favorites.splice(idx, 1);
   } else {
-    changedFav = {
+    const changedFav = {
       name: loc.name,
       lat: loc.lat || loc.latitude,
       lon: loc.lon || loc.longitude,

@@ -14,12 +14,12 @@ import { validateLocation } from './core/contracts.js';
 import { getLocalDateKey } from './httpClient.js';
 
 // Domain Feature Modules (Task 1a)
-import { setupLocationTypeToggle, updateLocationHeaderUI, updateHeaderOfflineIndicator, updateAlpineSkyIllumination, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
+import { setupLocationTypeToggle, updateLocationHeaderUI, updateHeaderOfflineIndicator, renderOverviewTab, setupExpertModeToggle, renderMultiModelComparison, renderAirQualityAndUV, setupMeteogramControls, openDayDetailModal, convertTemp, setupHourlyGranularityToggle, getTodayDailyIndex } from './features/overview.js';
 import { setupWallSelector, setupAltitudeSlider, setupMountainControls, setupDialogEscapeHandler, renderAdaptiveTab2 } from './features/mountain.js';
 import { initLeafletMap, stopRadarAnimation, stopWindCanvas, resumeWindCanvasIfActive, updateMapLocation, updatePointWeatherCard, updateWeatherOverlay, enterMobileMapFullscreen, exitMobileMapFullscreen, ensureFreshMapRadar } from './features/map.js';
 import { setupGPXInspector, setupSportsTab, initSportsTour } from './features/sports.js';
 import { setupSearch, setupSpotlightAndQuickGps, updateNavigationWarningBadges, selectExactLocation, initSearchHandlers, triggerExactGps } from './features/search.js';
-import { setupFavorites, updateFavStarUI, renderFavoritesTab, initFavoritesHandlers, toggleFavoriteLocation, persistFavorites } from './features/favorites.js';
+import { setupFavorites, renderFavoritesTab, initFavoritesHandlers, toggleFavoriteLocation, persistFavorites } from './features/favorites.js';
 import { setupSourcesQuickNav, updateGeoRoutingNetworks } from './features/networks.js';
 import { ActualEngine } from './core/actualEngine.js';
 import { renderVerificationDashboard, setupVerificationUI, initVerificationHandlers } from './features/verificationUI.js';
@@ -109,7 +109,12 @@ export function switchTab(tabId, options = {}) {
   }
   state.activeTab = tabId;
   pushNativeNavState();
-  document.querySelectorAll('.tab-btn, .mbn-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.tab-btn, .mbn-btn').forEach(b => {
+    const isCurrent = b.dataset.tab === tabId;
+    b.classList.toggle('active', isCurrent);
+    if (isCurrent) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
 
   // On-Demand Virtual Hydration (Task 2a)

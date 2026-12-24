@@ -1,7 +1,8 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "2.69.0",
+  "version": "2.69.1",
   "description": "Ultra-High Precision Alpine Weather & Urban Climate Platform",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --mode web",
@@ -24,7 +25,7 @@
     "downscaling"
   ],
   "author": "Jona",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "web-push": "^3.6.7"
   },

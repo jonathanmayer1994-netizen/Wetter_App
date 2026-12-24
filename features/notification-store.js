@@ -86,7 +86,6 @@ export async function saveNotification(entry) {
     const db = await openNotifDB();
     await pruneOldRecords(db);
 
-    const isBriefing = entry.type === 'briefing' || String(entry.tag || '').includes('briefing');
     const tagStr = String(entry.tag || '');
     const hasSemanticTag = Boolean(tagStr && tagStr !== 'best-weather-alert');
     const recordId = entry.id || (hasSemanticTag ? tagStr : `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);

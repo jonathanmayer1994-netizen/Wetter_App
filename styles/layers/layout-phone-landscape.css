@@ -191,8 +191,7 @@ html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active {
 html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .desktop-header-dock,
 html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .main-tab-bar,
 html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .mobile-bottom-nav,
-html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #hero-hazard-alert,
-html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .spotlight-banner {
+html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active #hero-hazard-alert {
   display: none;
   opacity: 0;
   pointer-events: none;
@@ -282,11 +281,6 @@ html[data-device-profile="phone-landscape"] body.mobile-map-fullscreen-active .m
   flex-shrink: 0;
 }
 
-html[data-device-profile="phone-landscape"] .mountain-stats-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
 /* ============================================================================
  * 5. TAB 5: SETTINGS — ALWAYS FULL-WIDTH 1-COLUMN (pills on top, cards below!)
  * ============================================================================ */
@@ -325,7 +319,6 @@ html[data-device-profile="phone-landscape"] .settings-jump-pill {
 /* ============================================================================
  * 6. MODALS & SHEETS — WIDE & PERFECTLY CENTERED (never pinned left!)
  * ============================================================================ */
-html[data-device-profile="phone-landscape"] .modal-content,
 html[data-device-profile="phone-landscape"] .day-detail-modal,
 html[data-device-profile="phone-landscape"] .notif-modal-card {
   width: min(720px, calc(100vw - max(28px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));

@@ -6,7 +6,6 @@
  */
 
 import { VerificationStore } from './verificationStore.js';
-import { WMO_CODES } from './constants.js';
 import { closestTimeIndex } from './timeUtils.js';
 
 export const ActualEngine = {

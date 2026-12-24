@@ -29,9 +29,9 @@ test('GitHub Actions ci.yml enforces verify, e2e, and deploy-pages (no dead GitL
   assert.equal(fs.existsSync('.gitlab-ci.yml'), false, '.gitlab-ci.yml must be removed (Option A)');
   assert.equal(fs.existsSync('scripts/setup_gitlab.py'), false, 'scripts/setup_gitlab.py must be removed (Option A)');
   const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
-  assert.match(ci, /^  verify:/m);
-  assert.match(ci, /^  e2e:/m);
-  assert.match(ci, /^  deploy-pages:/m);
+  assert.match(ci, /^ {2}verify:/m);
+  assert.match(ci, /^ {2}e2e:/m);
+  assert.match(ci, /^ {2}deploy-pages:/m);
   assert.match(ci, /needs:\s*\[verify,\s*e2e\]/);
   assert.match(ci, /actions\/deploy-pages@v4/);
 });

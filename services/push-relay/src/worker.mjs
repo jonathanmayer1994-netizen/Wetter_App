@@ -182,7 +182,7 @@ export async function handleRequest(request, env, deps = {}) {
     const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${rLat}&lon=${rLon}${altPart}`;
     const metRes = await fetchImpl(metUrl, {
       headers: {
-        'User-Agent': env?.METNO_USER_AGENT || 'BestWeather/2.69.0 (https://github.com/jonathanmayer1994-netizen/Wetter_App)',
+        'User-Agent': env?.METNO_USER_AGENT || 'BestWeather/2.69.1 (https://github.com/jonathanmayer1994-netizen/Wetter_App)',
         Accept: 'application/json'
       }
     });

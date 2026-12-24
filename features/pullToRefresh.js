@@ -9,9 +9,7 @@ import { checkForAppUpdate } from '../core/appUpdater.js';
 let startX = 0;
 let startY = 0;
 let activeTouchId = null;
-let gestureTarget = null;
 let gestureActive = false;
-let directionLocked = null; // null | 'pull' | 'native'
 let isPulling = false;
 let pointerDown = false;
 let mouseStartX = 0;
@@ -105,15 +103,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       el = el.parentElement;
     }
     return true;
-  }
-
-  function resolveLiveTarget(candidate, fallbackTarget, x, y) {
-    if (candidate && candidate.isConnected) return candidate;
-    if (fallbackTarget && fallbackTarget.isConnected) return fallbackTarget;
-    if (typeof x === 'number' && typeof y === 'number' && document.elementFromPoint) {
-      return document.elementFromPoint(x, y);
-    }
-    return null;
   }
 
   function canPull(target = null) {
@@ -213,7 +202,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       try { navigator.vibrate(12); } catch (_) {}
     }
 
-    let weatherResult = null;
+    let weatherResult;
     try {
       const updatePromise = checkForAppUpdate({ reason: 'ptr' }).catch(() => null);
 
@@ -277,8 +266,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
         collapseIndicator();
       }
       gestureActive = false;
-      gestureTarget = null;
-      directionLocked = null;
       activeTouchId = null;
       isPulling = false;
       return;
@@ -288,8 +275,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     const currentPane = getActiveTabPane();
     if (!currentPane || (currentPane.id !== 'tab-overview' && currentPane.id !== 'tab-mountain')) {
       gestureActive = false;
-      gestureTarget = null;
-      directionLocked = null;
       activeTouchId = null;
       isPulling = false;
       activePaneEl = null;
@@ -297,8 +282,6 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     }
     if (!canPull(e.target)) {
       gestureActive = false;
-      gestureTarget = null;
-      directionLocked = null;
       activeTouchId = null;
       isPulling = false;
       activePaneEl = null;
@@ -308,9 +291,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     startX = t.clientX;
     startY = t.clientY;
     activeTouchId = t.identifier;
-    gestureTarget = e.target;
     gestureActive = true;
-    directionLocked = null;
     isPulling = false;
     activePaneEl = currentPane;
   }
@@ -329,9 +310,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
     if (!isPulling) {
       // Klares Wischen nach oben (Seiten-Scroll nach unten) oder Horizontal (24h Slider) -> nativ freigeben
       if (diffY <= -6 || (diffX >= 9 && diffX > Math.max(diffY, 0) * 1.15)) {
-        directionLocked = 'native';
         gestureActive = false;
-        gestureTarget = null;
         return;
       }
 
@@ -339,14 +318,11 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
       // bevor iOS UIScrollView die Geste als nativen Scroll kapert!
       if (diffY > 0 && (diffY >= diffX * 0.75 || diffX <= 3)) {
         if (!activePaneEl || (activePaneEl.scrollTop > 3) || (getScrollY() > 3)) {
-          directionLocked = 'native';
           gestureActive = false;
-          gestureTarget = null;
           return;
         }
         if (e.cancelable) e.preventDefault();
         if (diffY >= 3 && diffY > diffX * 0.95) {
-          directionLocked = 'pull';
           isPulling = true;
           armSuppressClick();
           beginVisualPull();
@@ -372,9 +348,7 @@ export function initPullToRefresh({ onRefreshWeather, onRefreshSync } = {}) {
   }
 
   async function finalizeTouchGesture(wasCancelled = false) {
-    gestureTarget = null;
     activeTouchId = null;
-    directionLocked = null;
     if (!gestureActive && !isPulling) return;
     gestureActive = false;
 

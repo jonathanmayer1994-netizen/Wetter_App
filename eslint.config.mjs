@@ -25,7 +25,6 @@ export default [
         L: 'readonly',
         __APP_TARGET__: 'readonly',
         __ENABLE_WEB_SW__: 'readonly',
-        __ENABLE_GITLAB_LEGACY__: 'readonly',
         __APP_VERSION__: 'readonly'
       }
     },

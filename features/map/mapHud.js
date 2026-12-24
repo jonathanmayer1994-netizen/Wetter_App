@@ -15,7 +15,7 @@ import { isMapCurrentlyDark } from '../mapSolar.js';
 import { escapeHtml, resilientFetch } from '../../httpClient.js';
 import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { WeatherCanvasEngine } from './mapCanvas.js';
-import { ViewportDemStore, ViewportForecastGridStore, PollenGridStore } from './mapStores.js';
+import { ViewportDemStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
 import { RADAR_ATTRIBUTION } from '../../core/dwdRadar.js';
 
@@ -654,7 +654,7 @@ export function updatePointWeatherCard(frame) {
     const rawMo = frame && frame.minuteOffset !== undefined ? Number(frame.minuteOffset) : undefined;
     const dispMo = (rawMo !== undefined && Number.isFinite(rawMo)) ? Math.round(rawMo) : undefined;
     if (frame && !frame.isLive && dispMo !== undefined && dispMo !== 0) {
-      let text = '';
+      let text;
       if (Math.abs(dispMo) < 60) text = dispMo > 0 ? `+${dispMo}m` : `${dispMo}m`;
       else if (dispMo % 60 === 0) text = dispMo > 0 ? `+${dispMo / 60}h` : `${dispMo / 60}h`;
       else {
@@ -941,13 +941,13 @@ export function updateMapLegend(overlay = state.map.activeOverlay) {
           <span class="legend-phase-tag rain">🌧️ Regen</span>
           <div class="legend-swatch-strip">
             <span class="legend-swatch-item" style="background:#68d4f6; color:#082f49;">&lt;0.2</span>
-            <span class="legend-swatch-item" style="background:#409cff; color:#eff6ff;">0.2</span>
+            <span class="legend-swatch-item" style="background:#409cff; color:#082f49;">0.2</span>
             <span class="legend-swatch-item" style="background:#1c5cf0; color:#eff6ff;">0.5</span>
             <span class="legend-swatch-item" style="background:#0e2acc; color:#eff6ff;">1.0</span>
-            <span class="legend-swatch-item" style="background:#14ae3a; color:#f0fdf4;">2.5</span>
+            <span class="legend-swatch-item" style="background:#14ae3a; color:#052e16;">2.5</span>
             <span class="legend-swatch-item" style="background:#a2e61c; color:#1a2e05;">5</span>
             <span class="legend-swatch-item" style="background:#fad214; color:#422006;">7.5</span>
-            <span class="legend-swatch-item" style="background:#f97316; color:#fff7ed;">10</span>
+            <span class="legend-swatch-item" style="background:#f97316; color:#431407;">10</span>
             <span class="legend-swatch-item" style="background:linear-gradient(90deg, #e02222 55%, #9e0e1a 100%); color:#fef2f2;">20+</span>
           </div>
         </div>

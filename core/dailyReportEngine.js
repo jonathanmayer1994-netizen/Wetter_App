@@ -86,7 +86,7 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
     }
   }
 
-  let sunPhrase = '';
+  let sunPhrase;
   const clouds = hourly.cloud_cover || [];
   const morningClouds = clouds.slice(hDayStart + 6, hDayStart + 12).filter(v => typeof v === 'number' && Number.isFinite(v));
   const afternoonClouds = clouds.slice(hDayStart + 12, hDayStart + 18).filter(v => typeof v === 'number' && Number.isFinite(v));
@@ -110,7 +110,7 @@ export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
   const precipSum = Math.round((daily.precipitation_sum?.[dIdx] || 0) * 10) / 10;
   const snowfallSum = Math.round((daily.snowfall_sum?.[dIdx] || 0) * 10) / 10;
 
-  let precipPhrase = '';
+  let precipPhrase;
   const isPrecipExpected = pop >= 25 || precipSum >= 0.5;
 
   if (isPrecipExpected) {

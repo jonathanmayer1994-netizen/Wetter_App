@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.69.0">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.69.1">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.69.0">
-  <link rel="manifest" href="manifest.json?v=2.69.0">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.69.1">
+  <link rel="manifest" href="manifest.json?v=2.69.1">
   <meta name="theme-color" content="#0b1329">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self';">
 
@@ -75,10 +75,10 @@
   <script src="./vendor/leaflet/leaflet.js" defer></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=2.69.0">
+  <link rel="stylesheet" href="style.css?v=2.69.1">
 
   <!-- Adaptive Edge-to-Edge Viewport Sync & Inline-Handler Replacements (CSP-safe) -->
-  <script src="./core/viewportSync.js?v=2.69.0"></script>
+  <script src="./core/viewportSync.js?v=2.69.1"></script>
 </head>
 
 <body class="weather-clear-day">
@@ -202,8 +202,8 @@
       </header>
 
       <!-- Main Navigation Tabs (Desktop Top / Tablet) — Unified Liquid Glass Icons -->
-      <nav class="main-tab-bar" id="main-tab-bar" aria-label="Hauptnavigation" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="tab-overview">
+      <nav class="main-tab-bar" id="main-tab-bar" aria-label="Hauptnavigation">
+        <button type="button" class="tab-btn active" data-tab="tab-overview" aria-current="page">
           <span class="tab-icon" aria-hidden="true">
             <svg class="nav-svg nav-svg-inactive" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v1.6M5.3 5.3l1.1 1.1M18.7 5.3l-1.1 1.1M19.5 11.5h1.5"/><path d="M15.8 11.2A3.8 3.8 0 0 0 9.4 8.5"/><path d="M7.2 18.6h9.1a3.4 3.4 0 0 0 .35-6.78A4.8 4.8 0 0 0 7.1 10.9a3.9 3.9 0 0 0 .1 7.7Z"/></svg>
             <svg class="nav-svg nav-svg-active" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2.4v1.7M5.2 5.2l1.2 1.2M18.8 5.2l-1.2 1.2M19.4 11.4h1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12.6" cy="10.2" r="3.4" fill="currentColor" opacity="0.55"/><path d="M7 18.9h9.5a3.5 3.5 0 0 0 .35-6.98A4.9 4.9 0 0 0 7 11a4 4 0 0 0 0 7.9Z" fill="currentColor"/></svg>
@@ -327,7 +327,7 @@
                 </div>
               </div>
               <div class="hourly-nowcast-banner" id="hourly-nowcast-banner" style="display:none;"></div>
-              <div class="hourly-scroll-container" id="hourly-forecast-list">
+              <div class="hourly-scroll-container" id="hourly-forecast-list" role="region" tabindex="0" aria-label="Stündliche Vorhersage, seitlich scrollbar">
                 <!-- Dynamisch befüllt -->
               </div>
               <div class="hourly-best-window" id="hourly-best-window" style="display:none;"></div>
@@ -1074,7 +1074,7 @@
               </div>
               <span class="card-tag">Tagesgang Innenstadt</span>
             </div>
-            <div class="city-timeline-scroll" id="city-timeline-list">
+            <div class="city-timeline-scroll" id="city-timeline-list" role="region" tabindex="0" aria-label="Tagesverlauf, scrollbar">
               <!-- Dynamisch durch renderCityPanel befüllt -->
             </div>
           </section>
@@ -1194,7 +1194,7 @@
           </div>
           <div class="aq-pollen-strip" id="aq-pollen-strip" style="display:none;"></div>
         </section>
-
+        <p class="forecast-credit">Wetterdaten: <a class="forecast-credit-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
       </div>
 
       <!-- =================================================================== -->
@@ -1232,12 +1232,12 @@
                     <span class="srp-title">Hausberg ballern</span>
                   </button>
                   <button type="button" class="sports-route-preset" data-tour="skitour-ponten"
-                    title="Skitour-Demo: Ponten (2.029 m)">
+                    title="Skitour-Demo: Ponten (2.036 m)">
                     <span class="srp-icon">⛷️</span>
                     <span class="srp-title">Skitour: Ponten</span>
                   </button>
                   <button type="button" class="sports-route-preset" data-tour="allgaeu-radtour"
-                    title="Rad-Demo: Allgäu Runde scheppern (123,8 km)">
+                    title="Rad-Demo: Allgäu Runde scheppern (119 km)">
                     <span class="srp-icon">🚴</span>
                     <span class="srp-title">Allgäu Runde scheppern</span>
                   </button>
@@ -1315,16 +1315,17 @@
           </section>
 
           <!-- 2B. TOUR-AMPEL: AMTLICHE WARNUNGEN, LAWINENBERICHT, WETTERMODELL -->
-          <section class="glass-card outdoor-light-card" id="outdoor-light-card" data-color="grey" style="display: none;" aria-labelledby="outdoor-light-title">
-            <div class="outdoor-light-head">
-              <span class="outdoor-light-lamp" aria-hidden="true"></span>
-              <div aria-live="polite">
-                <h2 id="outdoor-light-title">Amtliche Warnungen werden geprüft …</h2>
-                <p id="outdoor-light-summary"></p>
-              </div>
-            </div>
+          <details class="outdoor-light-card" id="outdoor-light-card" data-color="grey" style="display: none;">
+            <summary>
+              <span class="ol-dot" aria-hidden="true"></span>
+              <span class="outdoor-light-head" aria-live="polite">
+                <span id="outdoor-light-title">Tour-Check läuft …</span>
+                <span id="outdoor-light-reason"></span>
+              </span>
+            </summary>
+            <p id="outdoor-light-summary"></p>
             <ul class="outdoor-light-list" id="outdoor-light-list"></ul>
-          </section>
+          </details>
 
           <!-- 3. INTEGRIERTES STRECKEN- & HÖHENWETTER COCKPIT -->
           <section class="glass-card sports-cockpit-card" id="sports-cockpit-card">
@@ -1799,7 +1800,7 @@
                   </div>
                 </div>
                 <div class="smed-chart-wrap" id="smed-chart-wrap" role="slider"
-                  aria-label="Interaktives Höhenprofil der Tour" tabindex="0">
+                  aria-label="Position auf der Tour im Höhenprofil" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
                   <canvas id="sports-map-elevation-canvas" class="sports-map-elevation-canvas"></canvas>
                   <div class="smed-crosshair-line" id="smed-crosshair-line" style="display: none;"></div>
                   <div class="smed-crosshair-dot" id="smed-crosshair-dot" style="display: none;"></div>
@@ -2155,7 +2156,7 @@
               <!-- Dynamisch befüllt mit Warnungen vor Gewitter, Sturmböen, Frost etc. -->
             </div>
           </section>
-
+        <p class="forecast-credit">Wetterdaten: <a class="forecast-credit-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
         </div>
       </div>
 
@@ -2572,7 +2573,7 @@
                 </div>
                 <div class="radar-top-actions">
                   <div class="ms-callout-badge" id="ms-timeline-callout">
-                    <span class="mscb-solar-pill" id="mscb-solar-pill" title="Sonnenstand">☀️</span>
+                    <span class="mscb-solar-pill" id="mscb-solar-pill" role="img" aria-label="Sonnenstand" title="Sonnenstand">☀️</span>
                     <span class="mscb-kind is-live" id="mscb-kind">Messung</span>
                   </div>
                   <button type="button" id="radar-player-toggle-btn" class="radar-player-toggle-btn"
@@ -2875,7 +2876,7 @@
                   <div class="sr-desc">Live-Verbindungsqualität zu Wetter-APIs &amp; Messnetzen</div>
                 </div>
                 <button type="button" class="network-telemetry-pill" id="network-telemetry-pill"
-                  title="Verbindungsqualität &amp; Latenz (Tippen für Diagnose)" aria-label="Netzwerkstatus">
+                  title="Verbindungsqualität &amp; Latenz (Tippen für Diagnose)" aria-label="Bereit, Netzwerkstatus anzeigen">
                   <span class="ntp-dot" id="ntp-dot"></span>
                   <span class="ntp-text" id="ntp-text">Bereit</span>
                 </button>
@@ -3326,9 +3327,9 @@
               <div class="networks-grid">
                 <div class="network-item">
                   <div class="net-head"><span class="net-name">Open-Meteo</span></div>
-                  <p class="net-desc">Vorhersage für 10 Tage, 15-Minuten-Werte, Schneehöhe, Geländehöhe und Ortssuche. Open-Meteo bündelt unter anderem ICON (DWD), IFS (ECMWF), GFS (NOAA) und AROME (Météo-France).</p>
+                  <p class="net-desc">Vorhersage für 10 Tage, 15-Minuten-Werte, Schneehöhe, Geländehöhe und Ortssuche (Ortsnamen: GeoNames). Open-Meteo bündelt unter anderem ICON (DWD), IFS (ECMWF), GFS (NOAA) und AROME (Météo-France).</p>
                   <div class="net-foot">
-                    <span class="net-update">CC BY 4.0</span>
+                    <span class="net-update"><a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3336,7 +3337,7 @@
                   <div class="net-head"><span class="net-name">Deutscher Wetterdienst über Bright Sky</span></div>
                   <p class="net-desc">Messwerte deutscher Stationen. Fällt Open-Meteo aus, liefert Bright Sky auch die Ersatzvorhersage (MOSMIX).</p>
                   <div class="net-foot">
-                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://brightsky.dev/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3344,7 +3345,7 @@
                   <div class="net-head"><span class="net-name">GeoSphere Austria</span></div>
                   <p class="net-desc">Messwerte österreichischer Stationen (TAWES) und das 1-km-Kurzfristmodell für Österreich.</p>
                   <div class="net-foot">
-                    <span class="net-update">CC BY 4.0</span>
+                    <span class="net-update"><a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://data.hub.geosphere.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3360,7 +3361,7 @@
                   <div class="net-head"><span class="net-name">MET Norway</span></div>
                   <p class="net-desc">Ersatzvorhersage, wenn Open-Meteo nicht erreichbar ist und der Deutsche Wetterdienst den Ort nicht abdeckt.</p>
                   <div class="net-foot">
-                    <span class="net-update">Data from MET Norway, CC BY 4.0</span>
+                    <span class="net-update">Data from MET Norway, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://api.met.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3380,15 +3381,15 @@
                   <div class="net-head"><span class="net-name">Deutscher Wetterdienst</span></div>
                   <p class="net-desc">Warnungen für Gemeinden in Deutschland, Abruf über Bright Sky.</p>
                   <div class="net-foot">
-                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://www.dwd.de/warnungen" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
                 <div class="network-item">
                   <div class="net-head"><span class="net-name">GeoSphere Austria</span></div>
-                  <p class="net-desc">Warnungen für Gemeinden in Österreich.</p>
+                  <p class="net-desc">Warnungen für Gemeinden in Österreich. Sie gelten nur für besiedelte Gebiete und nicht für das Hochgebirge.</p>
                   <div class="net-foot">
-                    <span class="net-update">GeoSphere Austria, CC BY 4.0</span>
+                    <span class="net-update">GeoSphere Austria, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://warnungen.zamg.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3420,7 +3421,7 @@
                   <div class="net-head"><span class="net-name">MET Norway</span></div>
                   <p class="net-desc">Warnungen für Norwegen.</p>
                   <div class="net-foot">
-                    <span class="net-update">Data from MET Norway, CC BY 4.0</span>
+                    <span class="net-update">Data from MET Norway, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://www.met.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3448,7 +3449,7 @@
                   <div class="net-head"><span class="net-name">DWD-Radarkomposit RV</span></div>
                   <p class="net-desc">Gemessener Niederschlag im 1-km-Raster alle 5 Minuten und Kurzfristvorhersage bis 2 Stunden, für Deutschland und angrenzende Gebiete. Abruf über Bright Sky.</p>
                   <div class="net-foot">
-                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, CC BY 4.0</span>
+                    <span class="net-update">Datenbasis: Deutscher Wetterdienst, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://www.dwd.de/opendata" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3456,7 +3457,7 @@
                   <div class="net-head"><span class="net-name">Niederschlag bis 48 Stunden</span></div>
                   <p class="net-desc">Stündliche Modellwerte für ausgewählte Orte, dazwischen berechnet. Das ist eine Vorhersage und keine Messung.</p>
                   <div class="net-foot">
-                    <span class="net-update">Open-Meteo, CC BY 4.0</span>
+                    <span class="net-update">Open-Meteo, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3464,7 +3465,7 @@
                   <div class="net-head"><span class="net-name">Gewitterrisiko</span></div>
                   <p class="net-desc">Aus Wettercode und Gewitterenergie (CAPE) der Vorhersage berechnet. Die App zeigt keine gemessenen Blitze.</p>
                   <div class="net-foot">
-                    <span class="net-update">Open-Meteo, CC BY 4.0</span>
+                    <span class="net-update">Open-Meteo, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3484,7 +3485,7 @@
                   <div class="net-head"><span class="net-name">Lawinenwarndienste Bayern und Österreich</span></div>
                   <p class="net-desc">Amtliche Berichte der Lawinenwarndienste Bayern, Tirol, Vorarlberg, Salzburg, Kärnten, Steiermark, Oberösterreich und Niederösterreich. Den Herausgeber und den Link zum Original zeigt die App beim Bericht. Ohne gültigen Bericht zeigt sie keine Gefahrenstufe.</p>
                   <div class="net-foot">
-                    <span class="net-update">Lawinenwarndienste der Länder, CC BY 4.0</span>
+                    <span class="net-update">Lawinenwarndienste der Länder, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://www.avalanches.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3492,7 +3493,7 @@
                   <div class="net-head"><span class="net-name">Lawinen.report</span></div>
                   <p class="net-desc">Amtlicher Bericht für Tirol, Südtirol und das Trentino.</p>
                   <div class="net-foot">
-                    <span class="net-update">Lawinenwarndienste der Euregio, CC BY 4.0</span>
+                    <span class="net-update">Lawinenwarndienste der Euregio, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://lawinen.report/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3500,7 +3501,7 @@
                   <div class="net-head"><span class="net-name">AINEVA</span></div>
                   <p class="net-desc">Amtliche Berichte für Venetien, Friaul-Julisch Venetien, die Lombardei, das Piemont und das Aostatal.</p>
                   <div class="net-foot">
-                    <span class="net-update">AINEVA, CC BY 4.0</span>
+                    <span class="net-update">AINEVA, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://bollettini.aineva.it/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3508,7 +3509,7 @@
                   <div class="net-head"><span class="net-name">SLF Davos</span></div>
                   <p class="net-desc">Amtliches Lawinenbulletin für die Schweiz.</p>
                   <div class="net-foot">
-                    <span class="net-update">Quelle: WSL-Institut für Schnee- und Lawinenforschung SLF</span>
+                    <span class="net-update">WSL-Institut für Schnee- und Lawinenforschung SLF, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://www.slf.ch/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3516,15 +3517,15 @@
                   <div class="net-head"><span class="net-name">Varsom / NVE</span></div>
                   <p class="net-desc">Amtliche Lawinenwarnungen für Norwegen.</p>
                   <div class="net-foot">
-                    <span class="net-update">Varsler fra Snøskredvarslingen i Norge og www.varsom.no</span>
+                    <span class="net-update">Varsler fra Snøskredvarslingen i Norge og www.varsom.no, <a class="net-license-link" href="https://data.norge.no/nlod/no/2.0" target="_blank" rel="noopener noreferrer">NLOD</a></span>
                     <a class="net-source-link" href="https://www.varsom.no/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
                 <div class="network-item">
                   <div class="net-head"><span class="net-name">Avalanche.org</span></div>
-                  <p class="net-desc">Lawinenberichte der regionalen Warnzentren in den USA. Das zuständige Zentrum steht beim Bericht.</p>
+                  <p class="net-desc">Für Orte in den USA verlinkt die App nur. Sie ruft dort keine Daten ab und zeigt keine Gefahrenstufe.</p>
                   <div class="net-foot">
-                    <span class="net-update">National Avalanche Center und regionale Zentren</span>
+                    <span class="net-update">Nur Link</span>
                     <a class="net-source-link" href="https://avalanche.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3532,7 +3533,7 @@
                   <div class="net-head"><span class="net-name">EAWS-Regionen</span></div>
                   <p class="net-desc">Grenzen der Warnregionen.</p>
                   <div class="net-foot">
-                    <span class="net-update">CC0</span>
+                    <span class="net-update"><a class="net-license-link" href="https://creativecommons.org/publicdomain/zero/1.0/deed.de" target="_blank" rel="noopener noreferrer">CC0</a></span>
                     <a class="net-source-link" href="https://regions.avalanches.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3552,7 +3553,7 @@
                   <div class="net-head"><span class="net-name">Copernicus CAMS über Open-Meteo</span></div>
                   <p class="net-desc">Feinstaub, Ozon, Stickstoffdioxid, Pollen und UV-Index. Alle Werte sind Modellwerte und keine Messungen vor Ort.</p>
                   <div class="net-foot">
-                    <span class="net-update">Generated using Copernicus Atmosphere Monitoring Service information, CC BY 4.0</span>
+                    <span class="net-update">Generated using Copernicus Atmosphere Monitoring Service information, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3570,9 +3571,9 @@
               <div class="networks-grid">
                 <div class="network-item">
                   <div class="net-head"><span class="net-name">OpenStreetMap</span></div>
-                  <p class="net-desc">Kartendaten für alle Karten außer dem Satellitenbild.</p>
+                  <p class="net-desc">Kartendaten für alle Karten außer dem Satellitenbild. Auch die Beispieltouren „Hausberg ballern“, „Ponten“ und „Allgäu Runde scheppern“ folgen Wegen aus OpenStreetMap.</p>
                   <div class="net-foot">
-                    <span class="net-update">© OpenStreetMap-Mitwirkende, ODbL</span>
+                    <span class="net-update">© OpenStreetMap-Mitwirkende, <a class="net-license-link" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a></span>
                     <a class="net-source-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3588,7 +3589,7 @@
                   <div class="net-head"><span class="net-name">OpenTopoMap</span></div>
                   <p class="net-desc">Topografische Karte mit Höhenlinien.</p>
                   <div class="net-foot">
-                    <span class="net-update">© OpenTopoMap, CC BY-SA 3.0</span>
+                    <span class="net-update">© OpenTopoMap, <a class="net-license-link" href="https://creativecommons.org/licenses/by-sa/3.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></span>
                     <a class="net-source-link" href="https://opentopomap.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3596,7 +3597,7 @@
                   <div class="net-head"><span class="net-name">EOxCloudless</span></div>
                   <p class="net-desc">Satellitenbild aus Sentinel-2-Aufnahmen des Jahres 2017.</p>
                   <div class="net-foot">
-                    <span class="net-update">EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2017), CC BY 4.0</span>
+                    <span class="net-update">EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2017), <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
                     <a class="net-source-link" href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
@@ -3604,8 +3605,32 @@
                   <div class="net-head"><span class="net-name">Terrain Tiles (AWS)</span></div>
                   <p class="net-desc">Geländehöhen für Karte und Touren.</p>
                   <div class="net-foot">
-                    <span class="net-update">Mapzen, SRTM, GMTED, EU-DEM und weitere</span>
+                    <span class="net-update">Mapzen und die unten genannten Stellen</span>
                     <a class="net-source-link" href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
+                  </div>
+                  <details class="net-more">
+                    <summary>Alle Datenquellen der Geländehöhen</summary>
+                    <ul lang="en">
+                      <li>ArcticDEM terrain data: DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736</li>
+                      <li>Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017</li>
+                      <li>Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich</li>
+                      <li>Canada terrain data contains information licensed under the Open Government Licence – Canada</li>
+                      <li>Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers</li>
+                      <li>Global ETOPO1 terrain data: U.S. National Oceanic and Atmospheric Administration</li>
+                      <li>Mexico terrain data source: INEGI, Continental relief, 2016</li>
+                      <li>New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved)</li>
+                      <li>Norway terrain data © Kartverket</li>
+                      <li>United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved</li>
+                      <li>United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey</li>
+                    </ul>
+                  </details>
+                </div>
+                <div class="network-item">
+                  <div class="net-head"><span class="net-name">GeoNames</span></div>
+                  <p class="net-desc">Ortsnamen, Koordinaten und Höhen der Ortssuche. Abruf über Open-Meteo.</p>
+                  <div class="net-foot">
+                    <span class="net-update">GeoNames, <a class="net-license-link" href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
+                    <a class="net-source-link" href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">Zur Quelle ↗</a>
                   </div>
                 </div>
                 <div class="network-item">
@@ -3630,7 +3655,7 @@
               <div class="networks-grid">
                 <div class="network-item">
                   <div class="net-head"><span class="net-name">Höhe, Schnee und Touren</span></div>
-                  <p class="net-desc">Höhenkorrektur, Schneefallgrenze, Inversion, Marschzeit und Belastung berechnet die App selbst aus den Daten oben. Die Ergebnisse sind Schätzungen.</p>
+                  <p class="net-desc">Höhenkorrektur, Schneefallgrenze, Inversion, Marschzeit und Belastung berechnet die App selbst aus den Daten oben. Die Ergebnisse sind Schätzungen. Alle hier genannten Wetterdaten werden dafür gerundet, zwischen Orten und Zeiten interpoliert oder kombiniert. Sie sind also gegenüber dem Original verändert, und kein Anbieter hat das geprüft oder empfohlen.</p>
                 </div>
               </div>
             </div>
@@ -3928,12 +3953,12 @@
         <!-- Preset Schnellstart-Touren -->
         <div class="gpx-presets-row">
           <span class="gpx-p-label">Allgäuer Beispiel-Touren:</span>
-          <button type="button" class="gpx-preset-btn active" data-tour="hausberg-ballern">🏔️ Hausberg ballern (1.651 m)</button>
+          <button type="button" class="gpx-preset-btn active" data-tour="hausberg-ballern">🏔️ Hausberg ballern (1.690 m)</button>
           <button type="button" class="gpx-preset-btn" data-tour="nebelhorn-oberstdorf">🏔️ Nebelhorn (2.224
             m)</button>
           <button type="button" class="gpx-preset-btn" data-tour="gruenten-waechter">⛰️ Grünten (1.738 m)</button>
-          <button type="button" class="gpx-preset-btn" data-tour="skitour-ponten">⛷️ Ponten (2.029 m)</button>
-          <button type="button" class="gpx-preset-btn" data-tour="allgaeu-radtour">🚴 Allgäu Runde scheppern (123,8 km)</button>
+          <button type="button" class="gpx-preset-btn" data-tour="skitour-ponten">⛷️ Ponten (2.036 m)</button>
+          <button type="button" class="gpx-preset-btn" data-tour="allgaeu-radtour">🚴 Allgäu Runde scheppern (119 km)</button>
         </div>
 
         <!-- Drag and Drop Upload Zone -->
@@ -4112,7 +4137,7 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- MODAL: NATIVE PUSH-BENACHRICHTIGUNGEN & GITLAB REST API SYNC -->
+  <!-- MODAL: PUSH-BENACHRICHTIGUNGEN -->
   <!-- =================================================================== -->
   <div class="modal-overlay notif-modal-overlay" id="notif-modal-overlay" style="display:none;" role="dialog"
     aria-modal="true" aria-labelledby="notif-modal-title">
@@ -4192,8 +4217,8 @@
   <!-- =================================================================== -->
   <!-- NATIVE MOBILE BOTTOM TAB BAR (Unified Liquid Glass Icons) -->
   <!-- =================================================================== -->
-  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" role="tablist">
-    <button class="mbn-btn active" data-tab="tab-overview" type="button">
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation">
+    <button class="mbn-btn active" data-tab="tab-overview" type="button" aria-current="page">
       <span class="mbn-icon" aria-hidden="true">
         <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v1.6M5.3 5.3l1.1 1.1M18.7 5.3l-1.1 1.1M19.5 11.5h1.5"/><path d="M15.8 11.2A3.8 3.8 0 0 0 9.4 8.5"/><path d="M7.2 18.6h9.1a3.4 3.4 0 0 0 .35-6.78A4.8 4.8 0 0 0 7.1 10.9a3.9 3.9 0 0 0 .1 7.7Z"/></svg>
         <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M12 2.4v1.7M5.2 5.2l1.2 1.2M18.8 5.2l-1.2 1.2M19.4 11.4h1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12.6" cy="10.2" r="3.4" fill="currentColor" opacity="0.55"/><path d="M7 18.9h9.5a3.5 3.5 0 0 0 .35-6.98A4.9 4.9 0 0 0 7 11a4 4 0 0 0 0 7.9Z" fill="currentColor"/></svg>
@@ -4237,7 +4262,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Autonome iOS-PWA & Service-Worker Update-Engine -->
-  <script type="module" src="./core/updaterBoot.js?v=2.69.0"></script>
+  <script type="module" src="./core/updaterBoot.js?v=2.69.1"></script>
 </body>
 
 </html>

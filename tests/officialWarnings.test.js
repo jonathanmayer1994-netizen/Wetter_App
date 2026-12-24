@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isAboveWarningArea,
   loadOfficialWarnings, parseBrightSkyAlerts, parseCanadaAlerts, parseGeoSphereWarnings,
   parseMeteoAlarmFeed, parseMetNorwayAlerts, parseNwsAlerts, warningsForSpan
 } from '../core/officialWarnings.js';
@@ -153,4 +154,19 @@ test('traffic light: avalanche report only counts where it matters', () => {
   assert.equal(tour({ category: 'mountain', avalanche: null }).color, 'green');
   assert.equal(tour({ category: 'mountain', avalanche: null, snowOnRoute: true }).color, 'grey');
   assert.equal(tour({ category: 'mountain', avalanche: bulletin(4) }).color, 'red');
+});
+
+test('GeoSphere warns for settled areas only: no green light in the high mountains', () => {
+  const geosphere = { status: 'ok', source: 'GeoSphere Austria', warnings: [] };
+  assert.equal(isAboveWarningArea(geosphere, 600), false);
+  assert.equal(isAboveWarningArea(geosphere, 3798), true);
+  assert.equal(isAboveWarningArea(geosphere, undefined), true, 'unknown altitude');
+  assert.equal(isAboveWarningArea({ ...geosphere, source: 'DWD' }, 2962), false);
+
+  const high = { ...official(), aboveWarningArea: true };
+  const light = tour({ official: high });
+  assert.equal(light.color, 'grey');
+  assert.match(light.decisive, /Hochgebirge/);
+  const warned = tour({ official: { ...official([{ level: 3, event: 'Sturm', headline: '', agency: 'GeoSphere Austria', onsetMs: NOW, expiresMs: NOW + 9 * H }]), aboveWarningArea: true } });
+  assert.equal(warned.color, 'red', 'a warning still counts');
 });

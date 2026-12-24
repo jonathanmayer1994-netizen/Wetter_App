@@ -279,6 +279,17 @@ export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = nu
   return failures.pop() || result('unsupported', 'Weltorganisation für Meteorologie', 'https://severeweather.wmo.int/');
 }
 
+/**
+ * GeoSphere Austria only warns for permanently settled areas and explicitly not for the high mountains
+ * (portale.geosphere.at, "Warninfo"). It names no altitude; 1500 m is a cautious limit below the highest villages.
+ */
+export const SETTLED_AREA_MAX_M = 1500;
+
+/** True if "no warning" says nothing about this place because the service does not cover its altitude. */
+export function isAboveWarningArea(result, elevation) {
+  return result?.source === 'GeoSphere Austria' && !(Number(elevation ?? NaN) <= SETTLED_AREA_MAX_M);
+}
+
 /** Warnings that overlap a time span. */
 export function warningsForSpan(warnings, startMs, endMs) {
   return (warnings || []).filter((w) => (w.onsetMs ?? -Infinity) <= endMs && (w.expiresMs ?? Infinity) >= startMs);

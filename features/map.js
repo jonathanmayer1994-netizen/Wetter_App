@@ -10,9 +10,8 @@
  */
 
 import { state } from '../core/state.js';
-import { BASE_LAYERS, REGIONAL_STATIONS } from '../core/constants.js';
+import { BASE_LAYERS } from '../core/constants.js';
 import { createReliefLayer, createVectorLayer } from './map/baseMap.js';
-import { MicroEngine } from '../microEngine.js';
 import { initMapSolarTransition, updateMapSolarTransition, isMapCurrentlyDark } from './mapSolar.js';
 import { escapeHtml } from '../httpClient.js';
 
@@ -228,6 +227,8 @@ export function initLeafletMap() {
 
   state.map.marker = L.marker([state.currentLocation.lat, state.currentLocation.lon], {
     icon: createUserLocationBeaconIcon(state.currentLocation),
+    title: 'Gewählter Ort',
+    alt: 'Gewählter Ort',
     zIndexOffset: 3000
   }).addTo(state.map.instance);
 

@@ -83,9 +83,9 @@ export function getSolarPosition(dateOrTimestampMs, lat, lon) {
   const warmthFactor = Math.max(0.0, Math.min(1.0, Math.exp(-0.5 * warmthDist * warmthDist)));
 
   // Solar Phase Classification & Iconography
-  let phase = 'day';
-  let icon = '☀️';
-  let label = 'Tag';
+  let phase;
+  let icon;
+  let label;
 
   if (altitude > 6.0) {
     phase = 'day';

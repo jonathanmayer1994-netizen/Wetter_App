@@ -18,6 +18,9 @@ import { DwdRadarStore } from './dwdRadarStore.js';
 import { lonToNormX, latToNormY } from './mapMercator.js';
 import { POLLEN_SPECIES, ALL_POLLEN_KEYS, classifySpeciesLevel, pollenRatioForSpecies, applyAltitudeAndRainPhysics } from '../../core/pollenEngine.js';
 
+// Höhenraster früherer Versionen, wird nicht mehr gebraucht
+try { localStorage.removeItem('viewport_dem_cache_v2'); } catch (_) {}
+
 let _storeRenderHook = null;
 export function setMapStoresRenderHook(fn) {
   _storeRenderHook = typeof fn === 'function' ? fn : null;
@@ -32,90 +35,15 @@ function triggerOverlayRefresh(overlays, radarPath = null) {
 DwdRadarStore.setOnReady((path) => triggerOverlayRefresh(['precip'], path));
 
 // =============================================================================
-// 2. VIEWPORT DEM ELEVATION STORE (AWS Terrarium High-Res Tiles + 12x12 Fallback)
+// 2. VIEWPORT DEM ELEVATION STORE (AWS Terrarium High-Res Tiles, sonst Stationshöhen)
 // =============================================================================
 export const ViewportDemStore = {
-  GRID_N: 12,
-  MAX_GRIDS: 24,
   TERRARIUM_MAX_TILES: 64,
-  STORAGE_KEY: 'viewport_dem_cache_v2',
-  STORAGE_TTL: 30 * 24 * 60 * 60 * 1000,
-  COOLDOWN_MS: 90 * 1000,
-  _storageHydrated: false,
-  __cooldownUntil: 0,
   _terrariumDisabled: false,
   _terrariumCanvas: null,
   _terrariumCtx: null,
   terrariumTiles: new Map(), // key `${z}|${x}|${y}` -> { status, z, data: Float32Array(256*256) }
-  grids: new Map(),
-  inFlight: new Set(),
-  _debounceTimer: null,
   _terrariumTimer: null,
-
-  get _cooldownUntil() {
-    return Math.max(this.__cooldownUntil || 0, getApiCooldownUntil('https://api.open-meteo.com'));
-  },
-  set _cooldownUntil(val) {
-    this.__cooldownUntil = Number(val) || 0;
-    if (!val || val <= Date.now()) {
-      clearApiCooldown('https://api.open-meteo.com');
-    } else {
-      setApiCooldownUntil('https://api.open-meteo.com', val, { reason: 'ViewportDemStore Cooldown' });
-    }
-  },
-
-  hydrateFromStorage() {
-    if (this._storageHydrated) return;
-    this._storageHydrated = true;
-    try {
-      const raw = localStorage.getItem(this.STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.entries)) return;
-      const now = Date.now();
-      for (const item of parsed.entries) {
-        if (!item || !item.key || !Array.isArray(item.data) || item.data.length !== this.GRID_N * this.GRID_N) continue;
-        if (item.ts && (now - item.ts) > this.STORAGE_TTL) continue;
-        this.grids.set(item.key, {
-          south: item.south,
-          north: item.north,
-          west: item.west,
-          east: item.east,
-          spanArea: item.spanArea,
-          ts: item.ts || now,
-          data: new Float32Array(item.data)
-        });
-      }
-    } catch (_) {}
-  },
-
-  persistToStorage() {
-    try {
-      const entries = [];
-      for (const [key, g] of this.grids.entries()) {
-        entries.push({
-          key,
-          south: g.south,
-          north: g.north,
-          west: g.west,
-          east: g.east,
-          spanArea: g.spanArea,
-          ts: g.ts || Date.now(),
-          data: Array.from(g.data, v => Math.round(v))
-        });
-      }
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify({ entries: entries.slice(-this.MAX_GRIDS) }));
-    } catch (_) {}
-  },
-
-  getQuantizedKey(b) {
-    const q = (v) => Math.round(v / 0.35) * 0.35;
-    const s = q(b.south).toFixed(2);
-    const n = q(b.north).toFixed(2);
-    const w = q(b.west).toFixed(2);
-    const e = q(b.east).toFixed(2);
-    return `${s},${n},${w},${e}`;
-  },
 
   _requestTerrariumTile(z, tx, ty) {
     if (this._terrariumDisabled || typeof Image === 'undefined') return null;
@@ -183,25 +111,25 @@ export const ViewportDemStore = {
 
   requestTerrariumBounds(bounds, mapZoom) {
     if (!bounds || this._terrariumDisabled) return;
-    const z = Math.max(7, Math.min(11, Math.round(mapZoom || 8)));
-    const n = 1 << z;
     const nwX = lonToNormX(bounds.getWest());
     const seX = lonToNormX(bounds.getEast());
     const nwY = latToNormY(bounds.getNorth());
     const seY = latToNormY(bounds.getSouth());
-    const x0 = Math.floor(nwX * n);
-    let x1 = Math.floor(seX * n);
-    if (x1 < x0) x1 += n;
-    if ((x1 - x0 + 1) > n) x1 = x0 + n - 1;
-    const y0 = Math.max(0, Math.floor(nwY * n));
-    const y1 = Math.min(n - 1, Math.floor(seY * n));
 
-    // Kachel-Burst auf max. 20 Terrarium-Tiles pro Viewport begrenzen
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 20) return;
-    for (let tx = x0; tx <= x1; tx++) {
-      for (let ty = y0; ty <= y1; ty++) {
-        this._requestTerrariumTile(z, tx, ty);
+    // Gröbere Zoomstufe wählen, bis höchstens 20 Kacheln den Ausschnitt abdecken
+    for (let z = Math.max(5, Math.min(11, Math.round(mapZoom || 8))); z >= 4; z--) {
+      const n = 1 << z;
+      const x0 = Math.floor(nwX * n);
+      let x1 = Math.floor(seX * n);
+      if (x1 < x0) x1 += n;
+      if ((x1 - x0 + 1) > n) x1 = x0 + n - 1;
+      const y0 = Math.max(0, Math.floor(nwY * n));
+      const y1 = Math.min(n - 1, Math.floor(seY * n));
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 20) continue;
+      for (let tx = x0; tx <= x1; tx++) {
+        for (let ty = y0; ty <= y1; ty++) this._requestTerrariumTile(z, tx, ty);
       }
+      return;
     }
   },
 
@@ -210,8 +138,8 @@ export const ViewportDemStore = {
     const nx = ((lonToNormX(lon) % 1) + 1) % 1;
     const ny = latToNormY(lat);
 
-    // Höchste verfügbare Zoomstufe (11 -> 7) zuerst prüfen
-    for (let z = 11; z >= 7; z--) {
+    // Höchste verfügbare Zoomstufe (11 -> 4) zuerst prüfen
+    for (let z = 11; z >= 4; z--) {
       const n = 1 << z;
       const gx = nx * n * 256 - 0.5;
       const gy = ny * n * 256 - 0.5;
@@ -243,156 +171,8 @@ export const ViewportDemStore = {
     const sz = mapInstance.getSize ? mapInstance.getSize() : null;
     if (!sz || sz.x < 80 || sz.y < 80) return;
 
-    // 1. Hochauflösende AWS Terrarium Tiles direkt laden (0 API-Quota, ~30–100m Alpentäler)
+    // Hochauflösende AWS Terrarium Tiles direkt laden (0 API-Quota, ~30–100m Alpentäler)
     this.requestTerrariumBounds(mapInstance.getBounds(), mapInstance.getZoom());
-
-    // 2. Open-Meteo 12x12 Gitter als Fallback / Weitwinkel-Stütze (bei aktivem Cooldown überspringen)
-    if (mapInstance.getZoom() < 6 || Date.now() < this._cooldownUntil) return;
-    if (this._debounceTimer) clearTimeout(this._debounceTimer);
-    this._debounceTimer = setTimeout(() => {
-      if (state.activeTab !== 'tab-map') return;
-      this.fetchBoundsDem(mapInstance.getBounds());
-    }, 280);
-  },
-
-  async fetchBoundsDem(bounds) {
-    if (!bounds) return;
-    if (Date.now() < this._cooldownUntil) return;
-    this.hydrateFromStorage();
-    const rawS = bounds.getSouth();
-    const rawN = bounds.getNorth();
-    const rawW = bounds.getWest();
-    let rawE = bounds.getEast();
-    if (Number.isFinite(rawW) && Number.isFinite(rawE) && rawE < rawW) rawE += 360;
-    if (!Number.isFinite(rawS) || !Number.isFinite(rawN) || (rawN - rawS) < 0.05 || (rawE - rawW) < 0.05) {
-      return;
-    }
-    const padLat = (rawN - rawS) * 0.24;
-    const padLon = (rawE - rawW) * 0.24;
-    const b = {
-      south: Math.max(-84, rawS - padLat),
-      north: Math.min(84, rawN + padLat),
-      west: rawW - padLon,
-      east: rawE + padLon
-    };
-    const spanArea = (b.north - b.south) * (b.east - b.west);
-
-    const key = this.getQuantizedKey(b);
-    if (this.grids.has(key) || this.inFlight.has(key)) return;
-    for (const g of this.grids.values()) {
-      const mLat = (g.north - g.south) * 0.14;
-      const mLon = (g.east - g.west) * 0.14;
-      if (rawS >= g.south + mLat && rawN <= g.north - mLat && rawW >= g.west + mLon && rawE <= g.east - mLon && g.spanArea <= spanArea * 2.4) {
-        return;
-      }
-    }
-    this.inFlight.add(key);
-
-    try {
-      const N = this.GRID_N;
-      const lats = [];
-      const lons = [];
-      for (let r = 0; r < N; r++) {
-        const lat = b.south + (r / (N - 1)) * (b.north - b.south);
-        for (let c = 0; c < N; c++) {
-          const lonRaw = b.west + (c / (N - 1)) * (b.east - b.west);
-          const lon = ((((lonRaw + 180) % 360) + 360) % 360) - 180;
-          lats.push(lat.toFixed(4));
-          lons.push(lon.toFixed(4));
-        }
-      }
-      const CHUNK = 72;
-      const merged = [];
-      for (let start = 0; start < lats.length; start += CHUNK) {
-        if (Date.now() < this._cooldownUntil) throw new Error('Cooldown');
-        const subLats = lats.slice(start, start + CHUNK).join(',');
-        const subLons = lons.slice(start, start + CHUNK).join(',');
-        const url = `https://api.open-meteo.com/v1/elevation?latitude=${subLats}&longitude=${subLons}`;
-        const res = await fetch(url);
-        if (res.status === 429) {
-          this._cooldownUntil = tripCircuitBreakerFromResponse('https://api.open-meteo.com/v1/elevation', res, this.COOLDOWN_MS, 'DEM 429');
-          throw new Error('HTTP 429');
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        recordExternalNetworkCall(url, 1);
-        const ch = await res.json();
-        if (ch && Array.isArray(ch.elevation)) {
-          for (let i = 0; i < ch.elevation.length; i++) merged.push(ch.elevation[i]);
-        }
-      }
-      if (merged.length === N * N) {
-        if (this.grids.size >= this.MAX_GRIDS) {
-          const firstKey = this.grids.keys().next().value;
-          if (firstKey) this.grids.delete(firstKey);
-        }
-        this.grids.set(key, {
-          south: b.south,
-          north: b.north,
-          west: b.west,
-          east: b.east,
-          spanArea: (b.north - b.south) * (b.east - b.west),
-          ts: Date.now(),
-          data: new Float32Array(merged)
-        });
-        this.persistToStorage();
-        triggerOverlayRefresh(['precip', 'temp', 'pollen']);
-      }
-    } catch (_) {
-      // Stiller Fallback
-    } finally {
-      this.inFlight.delete(key);
-    }
-  },
-
-  findBestGrid(lat, lon) {
-    this.hydrateFromStorage();
-    let best = null;
-    for (const g of this.grids.values()) {
-      if (lat >= g.south && lat <= g.north && lon >= g.west && lon <= g.east) {
-        if (!best || g.spanArea < best.spanArea) best = g;
-      }
-    }
-    return best;
-  },
-
-  _cubicDem(p0, p1, p2, p3, t) {
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return 0.5 * (
-      2 * p1 +
-      (-p0 + p2) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * t3
-    );
-  },
-
-  _sampleGridBicubic(grid, lat, lon) {
-    const N = this.GRID_N;
-    const fr = Math.max(0, Math.min(N - 1.0001, ((lat - grid.south) / (grid.north - grid.south)) * (N - 1)));
-    const fc = Math.max(0, Math.min(N - 1.0001, ((lon - grid.west) / (grid.east - grid.west)) * (N - 1)));
-    const r0 = Math.floor(fr);
-    const c0 = Math.floor(fc);
-    const df = fr - r0;
-    const dc = fc - c0;
-    const d = grid.data;
-
-    const getAt = (rr, cc) => {
-      const cr = rr < 0 ? 0 : (rr >= N ? N - 1 : rr);
-      const ccc = cc < 0 ? 0 : (cc >= N ? N - 1 : cc);
-      return d[cr * N + ccc];
-    };
-
-    const row0 = this._cubicDem(getAt(r0 - 1, c0 - 1), getAt(r0 - 1, c0), getAt(r0 - 1, c0 + 1), getAt(r0 - 1, c0 + 2), dc);
-    const row1 = this._cubicDem(getAt(r0,     c0 - 1), getAt(r0,     c0), getAt(r0,     c0 + 1), getAt(r0,     c0 + 2), dc);
-    const row2 = this._cubicDem(getAt(r0 + 1, c0 - 1), getAt(r0 + 1, c0), getAt(r0 + 1, c0 + 1), getAt(r0 + 1, c0 + 2), dc);
-    const row3 = this._cubicDem(getAt(r0 + 2, c0 - 1), getAt(r0 + 2, c0), getAt(r0 + 2, c0 + 1), getAt(r0 + 2, c0 + 2), dc);
-
-    return Math.max(0, this._cubicDem(row0, row1, row2, row3, df));
-  },
-
-  _feather01(u) {
-    const c = u <= 0 ? 0 : (u >= 0.22 ? 1 : (u / 0.22));
-    return c * c * (3 - 2 * c);
   },
 
   getElevation(lat, lon, stations) {
@@ -401,8 +181,6 @@ export const ViewportDemStore = {
     if (terrariumElev !== null && Number.isFinite(terrariumElev)) {
       return terrariumElev;
     }
-
-    this.hydrateFromStorage();
 
     const defaultElev = (state.currentLocation && Number.isFinite(state.currentLocation.elevation))
       ? state.currentLocation.elevation
@@ -422,30 +200,7 @@ export const ViewportDemStore = {
       if (sumW > 0) fallbackElev = sumE / sumW;
     }
 
-    let totalDemW = 0;
-    let totalDemVal = 0;
-    let maxFeather = 0;
-    for (const g of this.grids.values()) {
-      if (lat <= g.south || lat >= g.north || lon <= g.west || lon >= g.east) continue;
-      const uLat = (lat - g.south) / Math.max(1e-5, g.north - g.south);
-      const uLon = (lon - g.west) / Math.max(1e-5, g.east - g.west);
-      const edgeF =
-        this._feather01(uLat) *
-        this._feather01(1 - uLat) *
-        this._feather01(uLon) *
-        this._feather01(1 - uLon);
-      if (edgeF <= 0.0005) continue;
-      if (edgeF > maxFeather) maxFeather = edgeF;
-      const w = edgeF / (Math.sqrt(Math.max(0.01, g.spanArea)) + 0.35);
-      totalDemW += w;
-      totalDemVal += w * this._sampleGridBicubic(g, lat, lon);
-    }
-
     let baseElev = fallbackElev;
-    if (totalDemW > 0.0005) {
-      const demElev = totalDemVal / totalDemW;
-      baseElev = fallbackElev + (demElev - fallbackElev) * maxFeather;
-    }
 
     if (stations && stations.length) {
       let maxW = 0;
@@ -468,8 +223,7 @@ export const ViewportDemStore = {
         }
       }
       if (maxW > 0.015) {
-        const strength = totalDemW > 0.0005 ? 0.56 : 0.44;
-        baseElev += anchorDelta * (strength * maxW);
+        baseElev += anchorDelta * (0.44 * maxW);
       }
     }
     return baseElev;
@@ -484,7 +238,7 @@ export const ViewportForecastGridStore = {
   GRID_N: 5,
   MAX_GRIDS: 10,
   STORAGE_KEY: 'viewport_forecast_grid_v3',
-  STORAGE_TTL: 45 * 60 * 1000,
+  STORAGE_TTL: 60 * 60 * 1000, // die Modelle rechnen höchstens stündlich neu
   STALE_TTL: 24 * 60 * 60 * 1000,
   COOLDOWN_MS: 90 * 1000,
   _storageHydrated: false,

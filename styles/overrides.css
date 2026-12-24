@@ -174,10 +174,6 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
     gap: 8px;
   }
 
-  .inline-sun-badge {
-    white-space: nowrap;
-  }
-
   .inline-day-chart-card {
     width: 100%;
     max-height: none;
@@ -209,8 +205,6 @@ html.is-ios-native-nav body.sports-map-fullscreen-active .app-layout {
   box-sizing: border-box;
 }
 
-.isg-text,
-.isg-info,
 .isg-lbl,
 .isg-val {
   min-width: 0;

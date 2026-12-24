@@ -138,6 +138,7 @@ export const TelemetryEngine = {
     }
     if (text && this._pillText) {
       this._pillText.textContent = text;
+      this._telemetryPill.setAttribute('aria-label', `${text}, Netzwerkstatus anzeigen`);
     }
   },
 
