@@ -134,6 +134,12 @@ function pollenOutlookFor(rules, pollenHourly, weather, timeInfo) {
   });
 }
 
+/** Löscht ein Gerät samt Zugriffszählern. Kein LIKE: D1 lehnt Muster über 50 Bytes ab, der Hash hat 64. */
+async function deleteDevice(db, deviceHash) {
+  await db.prepare('DELETE FROM devices WHERE device_hash = ?').bind(deviceHash).run();
+  await db.prepare("DELETE FROM rate_limits WHERE substr(bucket_key, instr(bucket_key, ':') + 1) = ?").bind(deviceHash).run();
+}
+
 async function deliverToDevice(row, payload, env, deps = {}) {
   const apnsSender = deps.sendApnsNotification || sendApnsNotification;
   const webPushSender = deps.sendWebPushNotification || sendWebPushNotification;
@@ -334,8 +340,7 @@ export async function handleRequest(request, env, deps = {}) {
   }
 
   if (url.pathname === '/v1/devices/me' && request.method === 'DELETE') {
-    await env.DB.prepare('DELETE FROM devices WHERE device_hash = ?').bind(deviceHash).run();
-    await env.DB.prepare('DELETE FROM rate_limits WHERE bucket_key LIKE ?').bind(`%:${deviceHash}`).run();
+    await deleteDevice(env.DB, deviceHash);
     return jsonResponse({ ok: true, deleted: true }, 200, cors);
   }
 
@@ -527,8 +532,7 @@ export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), 
         if (goneHit) {
           const nextGone = Number(row.consecutive_410 || 0) + 1;
           if (nextGone >= 2) {
-            await env.DB.prepare('DELETE FROM devices WHERE device_hash = ?').bind(row.device_hash).run();
-            await env.DB.prepare('DELETE FROM rate_limits WHERE bucket_key LIKE ?').bind(`%:${row.device_hash}`).run();
+            await deleteDevice(env.DB, row.device_hash);
             removedGone++;
           } else {
             await env.DB.prepare('UPDATE devices SET consecutive_410 = ?, last_checked_at = ? WHERE device_hash = ?')

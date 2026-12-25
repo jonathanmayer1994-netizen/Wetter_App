@@ -105,10 +105,11 @@ function createMockD1() {
             }
           } else if (normalized.startsWith('DELETE FROM devices WHERE device_hash = ?')) {
             devices.delete(this._params[0]);
-          } else if (normalized.startsWith('DELETE FROM rate_limits WHERE bucket_key LIKE ?')) {
-            const suffix = String(this._params[0]).replace(/^%/, '');
+          } else if (normalized.includes(' LIKE ?') && String(this._params[0]).length > 50) {
+            throw new Error('D1_ERROR: LIKE or GLOB pattern too complex'); // wie das echte D1
+          } else if (normalized.startsWith('DELETE FROM rate_limits WHERE substr(')) {
             for (const k of rateLimits.keys()) {
-              if (k.endsWith(suffix)) rateLimits.delete(k);
+              if (k.slice(k.indexOf(':') + 1) === this._params[0]) rateLimits.delete(k);
             }
           }
           return { success: true };
