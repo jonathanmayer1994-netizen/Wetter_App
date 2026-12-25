@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildDailyReport } from '../core/dailyReportEngine.js';
-import { analyzePollenSeries, normalizePollenProfile } from '../core/pollenEngine.js';
+import { analyzePollenSeries, buildPollenOutlook, normalizePollenProfile } from '../core/pollenEngine.js';
 import { getLocalTimeInfo, isInMorningBriefingWindow, evaluateAlertRules } from '../core/push/alertEngine.js';
 export { getLocalTimeInfo, isInMorningBriefingWindow, evaluateAlertRules };
 
@@ -697,6 +697,13 @@ export async function processAllDevices(devices, globalState, deps = {}) {
           weatherData._pollenAnalysis = analyzePollenSeries(aqJson.hourly, {
             nowMs: now.getTime(),
             currentIdx: aqCurIdx,
+            profile: pollenProf,
+            elevation: evalLocation.elevation || 500,
+            weatherHourly: weatherData.hourly
+          });
+          evalDevice.pollenOutlook = buildPollenOutlook(aqJson.hourly, {
+            dateKey: timeInfo.dateString,
+            fromHour: timeInfo.hour,
             profile: pollenProf,
             elevation: evalLocation.elevation || 500,
             weatherHourly: weatherData.hourly

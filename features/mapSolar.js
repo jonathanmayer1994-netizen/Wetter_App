@@ -104,8 +104,6 @@ export function updateMapSolarTransition(targetTimeMs) {
       mapEl.style.removeProperty('--solar-tile-brightness');
       mapEl.style.removeProperty('--solar-tile-contrast');
     }
-    const pill = document.getElementById('mscb-solar-pill');
-    if (pill) pill.style.display = 'none';
     return;
   }
 
@@ -211,16 +209,7 @@ export function updateMapSolarTransition(targetTimeMs) {
     mapEl.style.setProperty('--solar-tile-contrast', stdC.toFixed(3));
   }
 
-  // 4. Update Astro Pill in Timeline Callout Badge
-  const pill = document.getElementById('mscb-solar-pill');
-  if (pill) {
-    pill.style.display = 'inline-flex';
-    pill.innerText = solar.icon;
-    pill.title = `${solar.label} (Sonnenstand ${solar.altitude >= 0 ? '+' : ''}${solar.altitude.toFixed(1)}°)`;
-    pill.setAttribute('aria-label', `Sonnenstand: ${solar.label}`);
-  }
-
-  // 5. Notify dynamic overlays (e.g. wind streamlines & legend) if day/night visual mode flipped
+  // 4. Notify dynamic overlays (e.g. wind streamlines & legend) if day/night visual mode flipped
   const isDark = isMapCurrentlyDark(timeMs);
   if (state.map._lastIsDark !== isDark) {
     state.map._lastIsDark = isDark;

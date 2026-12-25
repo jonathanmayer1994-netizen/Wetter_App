@@ -8,6 +8,7 @@
  */
 
 import { buildDailyReport } from '../dailyReportEngine.js';
+import { describePollenOutlook } from '../pollenEngine.js';
 import {
   computeHailRiskScore,
   analyzeRainNowcastSeries,
@@ -323,28 +324,24 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
 
   deviceState.stormBoostRecommended = Boolean(rules.stormBoostAlert && recommendStormBoostCron(hourly, currentHour).shouldBoost);
 
-  // 6. Personal Allergy & Pollen Alert
-  const pollenProf = deviceConfig.pollenProfile || { enabled: true };
-  const pollenAn = weather._pollenAnalysis || timeInfo.pollenAnalysis || null;
-  const pollenThresh = Number(rules.pollenThreshold) || 2;
-  if (rules.pollenAlert && pollenProf.enabled !== false && pollenAn && pollenAn.personalMaxLevel >= pollenThresh && !timeInfo.isQuietHours) {
-    const pollenCooldown = 12 * 60 * 60 * 1000;
-    if ((nowMs - (deviceState.lastPollenAlertAt || 0)) >= pollenCooldown) {
-      const top = pollenAn.selectedItems?.[0] || pollenAn.items?.[0];
-      if (top) {
-        const pk = pollenAn.peakWindow ? ` (Peak ${pollenAn.peakWindow})` : '';
-        const alertObj = {
-          type: 'pollen',
-          title: `🌿 Pollen-Hinweis für ${locName}`,
-          body: `${top.name}: ${top.label} (${top.value} gr/m³)${pk}${pollenAn.cleanWindow ? ` • Ruhiger ${pollenAn.cleanWindow}` : ''}`,
-          tag: `pollen-${timeInfo.dateString}`,
-          data: { url: './', tab: 'tab-map', overlay: 'pollen', type: 'pollen' }
-        };
-        const applyPollen = () => { deviceState.lastPollenAlertAt = nowMs; };
-        if (deferStateCommit) alertObj._onSent = applyPollen;
-        else applyPollen();
-        alerts.push(alertObj);
-      }
+  // 6. Pollen-Alarm: einmal am Tag vor der Belastung, ein weiteres Mal nur bei höherer Stufe
+  const outlook = deviceConfig.pollenOutlook || null;
+  if (rules.pollenAlert && outlook && !timeInfo.isQuietHours && outlook.level >= (Number(rules.pollenThreshold) || 2)) {
+    const sentLevel = deviceState.lastPollenDate === timeInfo.dateString ? Number(deviceState.lastPollenLevel) || 0 : 0;
+    if (outlook.level > sentLevel) {
+      const alertObj = {
+        type: 'pollen',
+        ...describePollenOutlook(outlook, locName),
+        tag: `pollen-${timeInfo.dateString}`,
+        data: { url: './', tab: 'tab-overview', type: 'pollen' }
+      };
+      const applyPollen = () => {
+        deviceState.lastPollenDate = timeInfo.dateString;
+        deviceState.lastPollenLevel = outlook.level;
+      };
+      if (deferStateCommit) alertObj._onSent = applyPollen;
+      else applyPollen();
+      alerts.push(alertObj);
     }
   }
 

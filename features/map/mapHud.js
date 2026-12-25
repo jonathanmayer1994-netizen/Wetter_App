@@ -8,7 +8,7 @@
  */
 
 import { state } from '../../core/state.js';
-import { BASE_LAYERS, REGIONAL_STATIONS, WMO_CODES } from '../../core/constants.js';
+import { BASE_LAYERS, REGIONAL_STATIONS } from '../../core/constants.js';
 import { selectExactLocation } from '../search.js';
 import { MicroEngine } from '../../microEngine.js';
 import { isMapCurrentlyDark } from '../mapSolar.js';
@@ -18,6 +18,8 @@ import { WeatherCanvasEngine } from './mapCanvas.js';
 import { ViewportDemStore, PollenGridStore } from './mapStores.js';
 import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
 import { RADAR_ATTRIBUTION } from '../../core/dwdRadar.js';
+import { setIconText } from '../../core/uiIcons.js';
+import { describeMapWeather, formatPrecipRate } from '../../core/mapWeatherIcon.js';
 
 export function formatCleanLocationName(loc) {
   const raw = loc && loc.name ? String(loc.name).trim() : 'Standort';
@@ -342,7 +344,7 @@ export function getLocationWeatherForFrame(frame) {
     const precip = radarSample && radarSample.rateMmH >= 0.04 ? radarSample.rateMmH : 0;
     const snow = (precip > 0 && radarSample.snowRatio >= 0.55) ? Math.round(precip * radarSample.snowRatio * 100) / 100 : 0;
     const freezingLvl = Math.round(elev + (t / 0.65) * 100);
-    const code = precip >= 0.2 ? (radarSample.phase === 'snow' ? 71 : 61) : (clouds >= 80 ? 3 : (clouds >= 45 ? 2 : 0));
+    const code = precip >= 0.2 ? (radarSample.phase === 'snow' ? 71 : 61) : (clouds >= 80 ? 3 : (clouds >= 45 ? 2 : (clouds >= 20 ? 1 : 0)));
 
     return {
       name: inspected.name || `${elev >= 1100 ? 'Bergpunkt' : 'Kartenpunkt'} (${elev} m)`,
@@ -601,7 +603,8 @@ export function updatePointWeatherCard(frame) {
   const inspected = state.map && state.map.inspectedPoint ? state.map.inspectedPoint : null;
   const loc = inspected || state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
   const locWeather = getLocationWeatherForFrame(frame);
-  const codeInfo = WMO_CODES[locWeather.weatherCode] || WMO_CODES[0] || { label: 'Heiter', icon: '☀️' };
+  const condition = describeMapWeather(locWeather);
+  const effPhase = condition.phase;
 
   card.classList.toggle('is-inspecting', !!inspected);
 
@@ -614,32 +617,30 @@ export function updatePointWeatherCard(frame) {
   }
 
   const typeBadge = document.getElementById('mpw-type-badge');
-  const hasWet = locWeather.precip >= 0.04 || locWeather.snow >= 0.05;
-  const effPhase = hasWet ? (locWeather.precipPhase || (locWeather.snow > 0 ? 'snow' : 'rain')) : 'dry';
 
   if (typeBadge) {
     if (inspected) {
-      typeBadge.innerText = effPhase === 'snow' ? '🔍 ❄️ SCHNEE' : (effPhase === 'rain' ? '🔍 🌧️ REGEN' : '🔍 INSPEKTOR');
+      setIconText(typeBadge, { snow: '🔍 ❄️ SCHNEE', sleet: '🔍 🌨️ SCHNEEREGEN', rain: '🔍 🌧️ REGEN' }[effPhase] || '🔍 INSPEKTOR');
       typeBadge.style.color = '#fbbf24';
       typeBadge.style.borderColor = 'rgba(251, 191, 36, 0.55)';
       typeBadge.style.background = 'rgba(245, 158, 11, 0.18)';
     } else if (effPhase === 'snow') {
-      typeBadge.innerText = '❄️ SCHNEE';
+      setIconText(typeBadge, '❄️ SCHNEE');
       typeBadge.style.color = '#e0f4ff';
       typeBadge.style.borderColor = 'rgba(132, 218, 251, 0.65)';
       typeBadge.style.background = 'rgba(56, 189, 248, 0.20)';
     } else if (effPhase === 'sleet') {
-      typeBadge.innerText = '🌨️ SCHNEEREGEN';
+      setIconText(typeBadge, '🌨️ SCHNEEREGEN');
       typeBadge.style.color = '#6ee7b7';
       typeBadge.style.borderColor = 'rgba(20, 184, 146, 0.60)';
       typeBadge.style.background = 'rgba(16, 185, 129, 0.22)';
-    } else if (effPhase === 'rain' || effPhase === 'trace') {
-      typeBadge.innerText = '🌧️ REGEN';
+    } else if (effPhase === 'rain') {
+      setIconText(typeBadge, '🌧️ REGEN');
       typeBadge.style.color = '#93c5fd';
       typeBadge.style.borderColor = 'rgba(59, 130, 246, 0.55)';
       typeBadge.style.background = 'rgba(37, 99, 235, 0.24)';
     } else {
-      typeBadge.innerText = loc.isMountain ? '🏔️ BERG' : '📍 ORT';
+      setIconText(typeBadge, loc.isMountain ? '🏔️ BERG' : '📍 ORT');
       typeBadge.style.color = '#38bdf8';
       typeBadge.style.borderColor = 'rgba(56, 189, 248, 0.4)';
       typeBadge.style.background = 'rgba(56, 189, 248, 0.2)';
@@ -673,50 +674,53 @@ export function updatePointWeatherCard(frame) {
     }
   }
 
-  const wmoIcon = locWeather.isDay === false ? (codeInfo.iconNight || '🌙') : (codeInfo.icon || '🌤️');
-  const phaseIcon = effPhase === 'snow' ? '❄️' : effPhase === 'sleet' ? '🌨️' : effPhase === 'rain' ? '🌧️' : wmoIcon;
-  const iconEl = document.getElementById('mpw-condition-icon');
-  if (iconEl) iconEl.innerText = phaseIcon;
+  setIconText(document.getElementById('mpw-condition-icon'), condition.icon);
+  const timelineIcon = document.getElementById('mscb-weather-icon');
+  if (timelineIcon) {
+    setIconText(timelineIcon, condition.icon);
+    timelineIcon.title = condition.label;
+    timelineIcon.setAttribute('aria-label', `Wetter zur gewählten Zeit: ${condition.label}`);
+  }
 
   const tempEl = document.getElementById('mpw-temp-val');
   const quickTempEl = document.getElementById('mpw-quick-temp-chip');
   if (tempEl) {
     const tempVal = typeof locWeather.temp === 'number' ? Math.round(locWeather.temp) : 12;
     tempEl.innerText = `${tempVal}°`;
-    if (quickTempEl) quickTempEl.innerText = `${tempVal}° ${phaseIcon}`;
+    setIconText(quickTempEl, `${tempVal}° ${condition.icon}`);
   }
 
   const condLabel = document.getElementById('mpw-condition-label');
   if (condLabel) {
     if (effPhase === 'snow') condLabel.innerText = locWeather.radarIntensityLabel ? `Schnee (${locWeather.radarIntensityLabel})` : 'Schneefall';
     else if (effPhase === 'sleet') condLabel.innerText = locWeather.radarIntensityLabel ? `Schneeregen (${locWeather.radarIntensityLabel})` : 'Schneeregen / Mix';
-    else if (effPhase === 'rain') condLabel.innerText = locWeather.radarIntensityLabel ? `Regen (${locWeather.radarIntensityLabel})` : (codeInfo.label || 'Regen');
-    else condLabel.innerText = codeInfo.label || 'Trocken';
+    else if (effPhase === 'rain') condLabel.innerText = locWeather.radarIntensityLabel ? `Regen (${locWeather.radarIntensityLabel})` : condition.label;
+    else condLabel.innerText = condition.label;
   }
 
   const rainEl = document.getElementById('mpw-rain-val');
   if (rainEl) {
     const parentPill = rainEl.closest('.mpw-metric-pill');
     if (effPhase === 'snow') {
-      rainEl.innerText = locWeather.precip > 0 ? `${locWeather.precip.toFixed(1)} mm/h` : `${locWeather.snow.toFixed(1)} cm`;
+      rainEl.innerText = formatPrecipRate(locWeather.precip);
       if (parentPill) {
         parentPill.title = 'Schneefall-Intensität';
         const icon = parentPill.querySelector('.mpw-metric-icon');
-        if (icon) icon.innerText = '❄️';
+        setIconText(icon, '❄️');
       }
     } else if (effPhase === 'sleet') {
-      rainEl.innerText = `${(locWeather.precip || 0).toFixed(1)} mm/h`;
+      rainEl.innerText = formatPrecipRate(locWeather.precip);
       if (parentPill) {
         parentPill.title = 'Schneeregen / Mischphase';
         const icon = parentPill.querySelector('.mpw-metric-icon');
-        if (icon) icon.innerText = '🌨️';
+        setIconText(icon, '🌨️');
       }
     } else {
-      rainEl.innerText = `${(locWeather.precip || 0).toFixed(1)} mm/h`;
+      rainEl.innerText = formatPrecipRate(locWeather.precip);
       if (parentPill) {
         parentPill.title = 'Niederschlagsintensität (Regen)';
         const icon = parentPill.querySelector('.mpw-metric-icon');
-        if (icon) icon.innerText = '💧';
+        setIconText(icon, '💧');
       }
     }
   }

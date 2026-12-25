@@ -161,13 +161,13 @@ export function validateDeviceRegistration(body) {
   const isoCountry = typeof body.isoCountry === 'string' && /^[A-Z]{2}$/.test(body.isoCountry.toUpperCase())
     ? body.isoCountry.toUpperCase()
     : null;
-  const allowedAllergens = new Set(['alder', 'birch', 'grass', 'mugwort', 'ragweed', 'olive']);
+  const allowedAllergens = new Set(['alder', 'birch', 'grass', 'mugwort', 'ragweed']);
   let pollenProfile = null;
   if (body.pollenProfile && typeof body.pollenProfile === 'object') {
     const rawList = Array.isArray(body.pollenProfile.allergens) ? body.pollenProfile.allergens : [];
     const allergens = [...new Set(rawList.filter(a => typeof a === 'string' && allowedAllergens.has(a)))];
     const sensitivity = body.pollenProfile.sensitivity === 'sensitive' ? 'sensitive' : 'normal';
-    pollenProfile = { enabled: Boolean(body.pollenProfile.enabled), allergens, sensitivity };
+    if (body.pollenProfile.enabled !== false && allergens.length > 0) pollenProfile = { enabled: true, allergens, sensitivity };
   }
 
   return {

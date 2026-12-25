@@ -7,10 +7,12 @@
  */
 
 import { state } from '../../core/state.js';
-import { REGIONAL_STATIONS, WMO_CODES } from '../../core/constants.js';
+import { REGIONAL_STATIONS } from '../../core/constants.js';
 import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
 import { MicroEngine } from '../../microEngine.js';
 import { updateMapSolarTransition } from '../mapSolar.js';
+import { setIconText } from '../../core/uiIcons.js';
+import { describeMapWeather, formatPrecipRate } from '../../core/mapWeatherIcon.js';
 import { resilientFetch } from '../../httpClient.js';
 import { DwdRadarStore } from './dwdRadarStore.js';
 import {
@@ -192,7 +194,6 @@ export function realignRadarTimelineTimestamps(nowMs = Date.now()) {
 
   for (let i = 0; i < frames.length; i++) {
     const f = frames[i];
-    delete f._cachedSummary;
     if (f.fixedValidMs) {
       // NWP-Stundenprognosen behalten stets ihre feste UTC-Gültigkeitszeit (auch unter +180m!)
       f.timestampMs = f.fixedValidMs;
@@ -491,36 +492,9 @@ export function startPredictive3RingPreload(frames) {
 
   setTimeout(() => {
     if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
-    const r1Start = Math.max(0, liveIdx - 8);
-    const r1End = Math.min(frames.length - 1, liveIdx + 24);
-    for (let i = r1Start; i <= r1End; i++) {
-      if (frames[i]) getFrameWeatherSummary(frames[i]);
-    }
     // Live-Bild zuerst, dann der Nowcast, dann die Vergangenheit
     preloadRadarFrames([...frames.slice(liveIdx), ...frames.slice(0, liveIdx)]);
   }, 10);
-
-  const runIdle = (typeof window !== 'undefined' && window.requestIdleCallback)
-    ? window.requestIdleCallback
-    : (cb) => setTimeout(cb, 100);
-
-  runIdle(() => {
-    if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
-    const r2Start = Math.min(frames.length - 1, liveIdx + 25);
-    const r2End = Math.min(frames.length - 1, liveIdx + 96);
-    for (let i = r2Start; i <= r2End; i++) {
-      if (frames[i]) getFrameWeatherSummary(frames[i]);
-    }
-  });
-
-  runIdle(() => {
-    if ((state.activeTab && state.activeTab !== 'tab-map') || document.hidden) return;
-    const r3Start = Math.min(frames.length - 1, liveIdx + 97);
-    const r3End = frames.length - 1;
-    for (let i = r3Start; i <= r3End; i++) {
-      if (frames[i]) getFrameWeatherSummary(frames[i]);
-    }
-  });
 }
 
 export function renderFutureRadarCells() {
@@ -740,6 +714,13 @@ export function positionMapAxisTicks(frames, liveIdx) {
   if (tick12h && idx12h >= 0) tick12h.style.left = `${((idx12h / maxIdx) * 100).toFixed(2)}%`;
   const tick24h = document.querySelector('.ms-tick-24h');
   if (tick24h && idx24h >= 0) tick24h.style.left = `${((idx24h / maxIdx) * 100).toFixed(2)}%`;
+
+  // „+1h“ weglassen, wenn es auf schmalen Bildschirmen an „Jetzt“ oder „+3h“ stoßen würde
+  if (tick1h && idx1h >= 0) {
+    const axisWidth = tick1h.parentElement?.clientWidth || 270;
+    const nearest = Math.min(...[liveIndex, idx3h].filter((i) => i >= 0).map((i) => Math.abs(i - idx1h)));
+    tick1h.style.visibility = (nearest / maxIdx) * axisWidth < 38 ? 'hidden' : '';
+  }
 }
 
 export function showUnifiedRadarFrame(idx, renderOpts = {}) {
@@ -761,6 +742,7 @@ export function showUnifiedRadarFrame(idx, renderOpts = {}) {
   updateJumpButtonsActive(spec.nearestIdx);
   updateMapTimelineUI(spec.frame, spec.floatIdx, frames.length, renderOpts);
   updateMapSolarTransition(spec.frame.timestampMs);
+  refreshScrubberHud(spec.frame);
 
   const activeOverlay = state.map.activeOverlay || 'precip';
   if (state.map.instance) {
@@ -777,7 +759,6 @@ export function showUnifiedRadarFrame(idx, renderOpts = {}) {
 
 export function getFrameWeatherSummary(frame) {
   if (!frame) return null;
-  if (frame._cachedSummary) return frame._cachedSummary;
 
   const t = new Date(frame.timestampMs || Date.now());
   const now = new Date();
@@ -803,34 +784,21 @@ export function getFrameWeatherSummary(frame) {
   }
 
   const locWeather = _helpers.getLocationWeatherForFrame(frame);
-  const codeInfo = (typeof WMO_CODES !== 'undefined' && locWeather && WMO_CODES[locWeather.weatherCode])
-    ? WMO_CODES[locWeather.weatherCode]
-    : { label: 'Heiter', icon: '☀️' };
+  const condition = describeMapWeather(locWeather);
+  const precipIcon = { snow: '❄️', sleet: '🌨️', rain: '🌧️' }[condition.phase];
+  const precipText = `${precipIcon ? `${precipIcon} ` : ''}${formatPrecipRate(locWeather?.precip)}`;
 
-  let precipText = '0 mm/h';
-  if (locWeather && locWeather.precip >= 0.04) {
-    if (locWeather.precipPhase === 'snow' || (locWeather.snow && locWeather.snow >= 0.02)) {
-      precipText = `❄️ ${locWeather.precip.toFixed(1)} mm/h`;
-    } else if (locWeather.precipPhase === 'sleet') {
-      precipText = `🌨️ ${locWeather.precip.toFixed(1)} mm/h`;
-    } else {
-      precipText = `🌧️ ${locWeather.precip.toFixed(1)} mm/h`;
-    }
-  }
-
-  const summary = {
+  return {
     dayStr,
     timeStr,
     relStr,
     isLive,
     tempText: locWeather ? `${locWeather.temp > 0 ? '+' : ''}${locWeather.temp.toFixed(1)}°` : '--°',
-    icon: codeInfo.icon || '☀️',
-    label: codeInfo.label || 'Klar',
+    icon: condition.icon,
+    label: condition.label,
     precipText,
     windText: locWeather ? `${locWeather.windSpeed} km/h` : '0 km/h'
   };
-  frame._cachedSummary = summary;
-  return summary;
 }
 
 let _hudRefs = null;
@@ -859,6 +827,32 @@ function getHudRefs() {
 let _lastHapticMilestone = null;
 let _lastHapticIdx = null;
 
+/** Zeit und Wetter der Vorschau. Bekommt denselben Zwischenzeitpunkt wie Karte und Ortskarte. */
+function updateScrubberHudWeather(frame) {
+  const refs = getHudRefs();
+  if (!refs.hud) return;
+  const summary = getFrameWeatherSummary(frame);
+  if (summary) {
+    if (refs.timeLabel) refs.timeLabel.textContent = `${summary.dayStr}, ${summary.timeStr}`;
+    if (refs.relBadge) {
+      refs.relBadge.textContent = summary.relStr;
+      refs.relBadge.classList.toggle('is-live', summary.isLive);
+    }
+    setIconText(refs.weatherIcon, summary.icon);
+    if (refs.weatherTemp) refs.weatherTemp.textContent = summary.tempText;
+    setIconText(refs.weatherPrecip, summary.precipText);
+    if (refs.weatherWind) refs.weatherWind.textContent = summary.windText;
+  }
+}
+
+/** Hält eine offene Vorschau aktuell, etwa wenn beim Ziehen neue Radardaten eintreffen. */
+export function refreshScrubberHud(frame) {
+  if (!getHudRefs().hud?.classList.contains('is-active')) return;
+  updateScrubberHudWeather(frame);
+  // Neuer Text ändert die Breite, deshalb danach neu ausrichten
+  updateScrubberHud(state.map.radarFloatIndex ?? state.map.radarIndex ?? 0, state.map.unifiedRadarFrames);
+}
+
 export function updateScrubberHud(val, frames) {
   const refs = getHudRefs();
   if (!refs.hud || !frames || frames.length === 0) return;
@@ -871,19 +865,6 @@ export function updateScrubberHud(val, frames) {
   const frame = frames[nearestIdx];
 
   if (refs.needle) refs.needle.style.left = `${pct.toFixed(2)}%`;
-
-  const summary = getFrameWeatherSummary(frame);
-  if (summary) {
-    if (refs.timeLabel) refs.timeLabel.textContent = `${summary.dayStr}, ${summary.timeStr}`;
-    if (refs.relBadge) {
-      refs.relBadge.textContent = summary.relStr;
-      refs.relBadge.classList.toggle('is-live', summary.isLive);
-    }
-    if (refs.weatherIcon) refs.weatherIcon.textContent = summary.icon;
-    if (refs.weatherTemp) refs.weatherTemp.textContent = summary.tempText;
-    if (refs.weatherPrecip) refs.weatherPrecip.textContent = summary.precipText;
-    if (refs.weatherWind) refs.weatherWind.textContent = summary.windText;
-  }
 
   const trackWrap = refs.trackWrap || (refs.slider ? refs.slider.parentElement : null);
   const trackWidth = trackWrap ? trackWrap.clientWidth : 320;
@@ -924,7 +905,9 @@ export function showScrubberHud(val) {
   if (refs.needle) refs.needle.classList.add('is-active');
   const frames = state.map && state.map.unifiedRadarFrames;
   if (frames && frames.length) {
-    updateScrubberHud(val !== undefined ? val : (parseFloat(refs.slider && refs.slider.value) || 0), frames);
+    const current = val !== undefined ? val : (parseFloat(refs.slider && refs.slider.value) || 0);
+    updateScrubberHudWeather(getInterpolatedRadarSpec(current)?.frame);
+    updateScrubberHud(current, frames);
   }
 }
 

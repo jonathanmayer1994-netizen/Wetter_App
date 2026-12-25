@@ -255,6 +255,7 @@ export function fetchRelayConfig({ baseUrl = DEFAULT_PUSH_RELAY_URL, fetchImpl =
  *   lon: number,
  *   tz?: string,
  *   rules?: Record<string, any>,
+ *   pollenProfile?: { enabled: boolean, allergens: string[], sensitivity: string } | null,
  *   fetchImpl?: typeof fetch
  * }} params
  */
@@ -268,6 +269,7 @@ export function registerDevice({
   lon,
   tz = 'Europe/Berlin',
   rules = {},
+  pollenProfile = null,
   fetchImpl = fetch
 }) {
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(String(deviceSecret || ''))) {
@@ -285,7 +287,8 @@ export function registerDevice({
     lat: latRounded,
     lon: lonRounded,
     tz,
-    rules
+    rules,
+    ...(pollenProfile ? { pollenProfile } : {})
   };
   return relayFetchJson(
     baseUrl,
@@ -373,7 +376,7 @@ export function unregisterDevice({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecre
 }
 
 /**
- * @param {{ baseUrl?: string, deviceSecret: string, kind?: 'test' | 'briefing', fetchImpl?: typeof fetch }} params
+ * @param {{ baseUrl?: string, deviceSecret: string, kind?: 'test' | 'briefing' | 'pollen', fetchImpl?: typeof fetch }} params
  */
 export function sendRelayTestPush({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecret, kind = 'test', fetchImpl = fetch }) {
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(String(deviceSecret || ''))) {
@@ -388,7 +391,7 @@ export function sendRelayTestPush({ baseUrl = DEFAULT_PUSH_RELAY_URL, deviceSecr
         Authorization: `Bearer ${deviceSecret}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ kind: kind === 'briefing' ? 'briefing' : 'test' })
+      body: JSON.stringify({ kind: kind === 'briefing' || kind === 'pollen' ? kind : 'test' })
     },
     fetchImpl
   );

@@ -9,8 +9,8 @@
  */
 
 const SW_URL = new URL(self.location.href);
-const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v2.69.1';
-const CACHE_NAME = `best-weather-v2.69.1-${DEPLOY_TOKEN}`;
+const DEPLOY_TOKEN = self.__BW_BUILD_HASH || SW_URL.searchParams.get('v') || 'v2.69.2';
+const CACHE_NAME = `best-weather-v2.69.2-${DEPLOY_TOKEN}`;
 const STATIC_TILE_CACHE_NAME = 'best-weather-static-tiles-v1';
 const TERRARIUM_TILE_CACHE_NAME = 'best-weather-terrarium-tiles-v1';
 const API_CACHE_NAME = 'best-weather-api-v1';

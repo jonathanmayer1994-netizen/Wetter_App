@@ -13,10 +13,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.69.1">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2.69.2">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.69.1">
-  <link rel="manifest" href="manifest.json?v=2.69.1">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2.69.2">
+  <link rel="manifest" href="manifest.json?v=2.69.2">
   <meta name="theme-color" content="#0b1329">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self';">
 
@@ -75,10 +75,10 @@
   <script src="./vendor/leaflet/leaflet.js" defer></script>
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=2.69.1">
+  <link rel="stylesheet" href="style.css?v=2.69.2">
 
   <!-- Adaptive Edge-to-Edge Viewport Sync & Inline-Handler Replacements (CSP-safe) -->
-  <script src="./core/viewportSync.js?v=2.69.1"></script>
+  <script src="./core/viewportSync.js?v=2.69.2"></script>
 </head>
 
 <body class="weather-clear-day">
@@ -2573,7 +2573,7 @@
                 </div>
                 <div class="radar-top-actions">
                   <div class="ms-callout-badge" id="ms-timeline-callout">
-                    <span class="mscb-solar-pill" id="mscb-solar-pill" role="img" aria-label="Sonnenstand" title="Sonnenstand">☀️</span>
+                    <span class="mscb-weather-icon" id="mscb-weather-icon" role="img" aria-label="Wetter zur gewählten Zeit"></span>
                     <span class="mscb-kind is-live" id="mscb-kind">Messung</span>
                   </div>
                   <button type="button" id="radar-player-toggle-btn" class="radar-player-toggle-btn"
@@ -2801,18 +2801,30 @@
                 <div class="ppp-subrow" id="notif-rule-item-pollen">
                   <div class="sr-info">
                     <div class="ppp-sub-title">🔔 Pollen-Alarm</div>
-                    <div class="ppp-sub-desc">Warnt dich für deine oben gewählten Allergene („Spürbar“ bei ersten Symptomen, „Stark“ für heftige Tage)</div>
+                    <div class="ppp-sub-desc">Meldet dir ab 6 Uhr, wenn deine Allergene heute die gewählte Stufe erreichen</div>
                   </div>
                   <div class="notif-rule-control">
                     <select id="notif-rule-pollen-val" class="notif-select" aria-label="Pollen-Warnschwelle">
-                      <option value="2" selected>Ab spürbarem Flug (Mäßig)</option>
-                      <option value="3">Ab starker Belastung (Hoch)</option>
-                      <option value="4">Nur bei Extrem-Pollenflug</option>
+                      <option value="2" selected>Ab mäßig</option>
+                      <option value="3">Ab hoch</option>
+                      <option value="4">Nur sehr hoch</option>
                     </select>
-                    <label class="ios-switch" aria-label="Pollen-Alarm aktivieren">
-                      <input type="checkbox" id="notif-rule-pollen">
+                    <label class="ios-switch">
+                      <input type="checkbox" id="notif-rule-pollen" aria-label="Pollen-Alarm aktivieren" aria-describedby="pollen-alarm-status">
                       <span class="ios-slider"></span>
                     </label>
+                  </div>
+                  <div class="pollen-alarm-consent" id="pollen-alarm-consent" role="group" aria-labelledby="pollen-consent-text" hidden>
+                    <p id="pollen-consent-text">Damit der Alarm auch bei geschlossener App kommt, speichert unser Push-Server bei Cloudflare deine gewählten Allergene und deine Empfindlichkeit. Das sind Gesundheitsdaten. Wir nutzen sie nur für diesen Alarm und löschen sie, sobald du ihn ausschaltest. <a href="./privacy.html#pollen-alarm">Datenschutz</a></p>
+                    <div class="pollen-alarm-actions">
+                      <button type="button" class="action-btn action-btn-primary" id="pollen-consent-accept-btn">Einwilligen und einschalten</button>
+                      <button type="button" class="action-btn action-btn-secondary" id="pollen-consent-cancel-btn">Abbrechen</button>
+                    </div>
+                  </div>
+                  <div class="pollen-alarm-foot">
+                    <span class="ppp-sub-desc" id="pollen-alarm-status" role="status" hidden></span>
+                    <button type="button" class="action-btn action-btn-secondary" id="pollen-alarm-enable-push-btn" hidden>Mitteilungen einschalten</button>
+                    <button type="button" class="action-btn action-btn-secondary" id="pollen-alarm-test-btn" hidden>Pollen-Alarm testen</button>
                   </div>
                 </div>
               </div>
@@ -3192,11 +3204,10 @@
                 title="Sendet einen echten verschlüsselten Test-Push über das Cloudflare Push-Relay">🧪 Test-Push senden</button>
               <button type="button" class="action-btn action-btn-secondary" id="notif-test-briefing-btn" data-web-push-only
                 title="Testet den echten Morgenbericht über das Cloudflare Push-Relay">📊 Morgenbericht testen</button>
-              <button type="button" class="action-btn" id="notif-save-sync-btn">✓ Einstellungen sichern</button>
             </div>
             <div class="notif-footer-status">
               <span class="nfs-label">Status:</span>
-              <span class="nfs-val" id="notif-sync-status-msg">Bereit zur Nutzung</span>
+              <span class="nfs-val" id="notif-sync-status-msg" role="status">✓ Automatisch gespeichert</span>
             </div>
           </div>
 
@@ -4193,27 +4204,6 @@
     </div>
   </div>
 
-  <!-- UNSAVED CHANGES CONFIRMATION DIALOG (Notification Settings) -->
-  <div id="notif-unsaved-dialog" class="notif-unsaved-overlay" style="display: none;" role="alertdialog"
-    aria-modal="true" aria-labelledby="notif-unsaved-title" aria-describedby="notif-unsaved-desc">
-    <div class="notif-unsaved-card">
-      <div class="notif-unsaved-icon" aria-hidden="true">⚠️</div>
-      <h3 class="notif-unsaved-title" id="notif-unsaved-title">Ungespeicherte Änderungen</h3>
-      <p class="notif-unsaved-desc" id="notif-unsaved-desc">
-        Du hast Änderungen an deinen Benachrichtigungseinstellungen vorgenommen, die noch nicht gespeichert wurden.
-        Möchtest du sie jetzt speichern oder verwerfen?
-      </p>
-      <div class="notif-unsaved-actions">
-        <button type="button" class="action-btn action-btn-primary notif-unsaved-btn-save" id="notif-unsaved-save-btn">✓
-          Änderungen speichern</button>
-        <button type="button" class="action-btn notif-unsaved-btn-discard" id="notif-unsaved-discard-btn">Änderungen
-          verwerfen</button>
-        <button type="button" class="action-btn action-btn-secondary notif-unsaved-btn-cancel"
-          id="notif-unsaved-cancel-btn">Abbrechen</button>
-      </div>
-    </div>
-  </div>
-
   <!-- =================================================================== -->
   <!-- NATIVE MOBILE BOTTOM TAB BAR (Unified Liquid Glass Icons) -->
   <!-- =================================================================== -->
@@ -4262,7 +4252,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Autonome iOS-PWA & Service-Worker Update-Engine -->
-  <script type="module" src="./core/updaterBoot.js?v=2.69.1"></script>
+  <script type="module" src="./core/updaterBoot.js?v=2.69.2"></script>
 </body>
 
 </html>

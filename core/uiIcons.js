@@ -183,21 +183,24 @@ function shouldSkipNode(node) {
 }
 
 /**
- * Replaces every pictorial emoji inside visible text nodes under `root`
+ * Replaces every pictorial emoji inside visible text nodes under `root` (an element or a text node)
  * with its I2 Duotone Glass SVG counterpart. Safe & idempotent.
  */
 export function applyI2Icons(root = document.body) {
   if (!root || typeof document === 'undefined') return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
   const targets = [];
-  let node;
-  while ((node = walker.nextNode())) {
+  const collect = (node) => {
     const val = node.nodeValue;
-    if (!val) continue;
+    if (!val) return;
     EMOJI_RE.lastIndex = 0;
-    if (EMOJI_RE.test(val) && !shouldSkipNode(node)) {
-      targets.push(node);
-    }
+    if (EMOJI_RE.test(val) && !shouldSkipNode(node)) targets.push(node);
+  };
+  if (root.nodeType === Node.TEXT_NODE) {
+    collect(root);
+  } else {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) collect(node);
   }
 
   for (const textNode of targets) {
@@ -234,31 +237,41 @@ export function applyI2Icons(root = document.body) {
 let _observerStarted = false;
 
 /**
- * Runs an initial full pass and observes dynamic DOM updates via rAF-batched MutationObserver.
+ * Runs an initial full pass and then converts every changed node. The MutationObserver callback runs
+ * before the browser paints, so the raw system emoji is never visible, not even for a single frame.
  */
 export function startI2IconEngine() {
   if (_observerStarted || typeof document === 'undefined') return;
   _observerStarted = true;
 
-  let busy = false;
-  let rafId = 0;
-  const runPass = () => {
-    rafId = 0;
-    if (busy) return;
-    busy = true;
-    try {
-      applyI2Icons(document.body);
-    } finally {
-      busy = false;
-    }
-  };
-
-  runPass();
+  applyI2Icons(document.body);
 
   if (typeof MutationObserver === 'undefined') return;
-  const obs = new MutationObserver(() => {
-    if (busy || rafId) return;
-    rafId = window.requestAnimationFrame(runPass);
+  const obs = new MutationObserver((records) => {
+    const roots = new Set();
+    for (const rec of records) {
+      if (rec.type === 'characterData') roots.add(rec.target);
+      else rec.addedNodes.forEach((n) => roots.add(n));
+    }
+    for (const node of roots) {
+      if (node.isConnected && (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE)) applyI2Icons(node);
+    }
+    // Die eigenen Ersetzungen müssen nicht noch einmal geprüft werden
+    obs.takeRecords();
   });
   obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+const _lastIconText = new WeakMap();
+
+/**
+ * Setzt Text mit Symbolen nur bei echter Änderung. Für Stellen, die pro Bild aktualisiert werden:
+ * Dort würde sonst jedes Mal das fertige Symbol verworfen und neu gebaut.
+ * @param {HTMLElement | null} el
+ * @param {string} text
+ */
+export function setIconText(el, text) {
+  if (!el || _lastIconText.get(el) === text) return;
+  _lastIconText.set(el, text);
+  el.textContent = text;
 }

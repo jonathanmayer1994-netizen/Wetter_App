@@ -2500,6 +2500,10 @@ export function render10DayForecast(daily, hourly) {
         el.classList.toggle('is-collapsed', !willExpand);
       });
       syncDailyColumnWidths();
+      // Beim Einklappen fehlt der Seite plötzlich viel Höhe: zurück zum Anfang der Vorhersage
+      if (!willExpand) {
+        document.querySelector('.daily-card')?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      }
     };
 
     toggleBtn.addEventListener('click', handleToggle);

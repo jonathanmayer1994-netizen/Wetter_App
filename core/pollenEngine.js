@@ -302,6 +302,75 @@ export function analyzePollenSeries(hourlyAq, {
   };
 }
 
+const LEVEL_ADJECTIVES = ['keine', 'geringe', 'mäßige', 'hohe', 'sehr hohe'];
+const LEVEL_WORDS = ['keine', 'gering', 'mäßig', 'hoch', 'sehr hoch'];
+
+/**
+ * Tagesausblick für den Pollen-Alarm: höchste Belastung durch die gewählten Allergene von jetzt bis
+ * zum Abend. Gleiche Schwellen, Höhen- und Regenkorrektur wie in der Anzeige.
+ * @param {any} hourlyAq Stundenwerte der Luftqualitäts-API in Ortszeit
+ * @param {{ dateKey: string, fromHour?: number, untilHour?: number, profile?: any, elevation?: number, weatherHourly?: any }} options
+ * @returns {null | { level: number, top: any, others: any[], peakStart: number, peakEnd: number, calmFrom: number | null }}
+ *   null, wenn es für Ort oder Tag keine Pollendaten gibt (z. B. außerhalb Europas)
+ */
+export function buildPollenOutlook(hourlyAq, { dateKey, fromHour = 0, untilHour = 22, profile, elevation = 500, weatherHourly = null }) {
+  const prof = normalizePollenProfile(profile);
+  if (!prof.enabled || !Array.isArray(hourlyAq?.time)) return null;
+
+  // Wetter über die Uhrzeit zuordnen, nicht über den Index: Beide Reihen können verschieden beginnen
+  const weatherIdx = new Map((weatherHourly?.time || []).map((t, i) => [String(t).slice(0, 13), i]));
+  const species = POLLEN_SPECIES.filter((s) => prof.allergens.includes(s.key))
+    .map((s) => ({ key: s.key, name: s.name, icon: s.icon, value: 0, level: 0, hour: fromHour, levels: new Map() }));
+  let hasData = false;
+
+  hourlyAq.time.forEach((rawTime, i) => {
+    const time = String(rawTime);
+    const hour = parseInt(time.slice(11, 13), 10);
+    if (time.slice(0, 10) !== dateKey || !(hour >= fromHour && hour < untilHour)) return;
+    const w = weatherIdx.get(time.slice(0, 13));
+    for (const sp of species) {
+      const raw = hourlyAq[`${sp.key}_pollen`]?.[i];
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+      hasData = true;
+      const { effective } = applyAltitudeAndRainPhysics(raw, {
+        elevation,
+        precipMm: Number(weatherHourly?.precipitation?.[w]) || 0,
+        weatherCode: Number(weatherHourly?.weather_code?.[w]) || 0
+      });
+      const { level } = classifySpeciesLevel(sp.key, effective, prof.sensitivity);
+      sp.levels.set(hour, level);
+      if (level > sp.level || (level === sp.level && effective > sp.value)) Object.assign(sp, { level, value: effective, hour });
+    }
+  });
+  if (!hasData) return null;
+
+  species.sort((a, b) => b.level - a.level || b.value - a.value);
+  const top = species[0];
+  let peakStart = top.hour;
+  let peakEnd = top.hour + 1;
+  while (top.levels.get(peakStart - 1) === top.level) peakStart--;
+  while (top.levels.get(peakEnd) === top.level) peakEnd++;
+
+  // Ruhiger wird es erst, wenn danach bis zum Abend keines der Allergene mehr über „Gering“ steigt
+  let calmFrom = null;
+  for (let h = untilHour - 1; h >= peakEnd && species.every((sp) => (sp.levels.get(h) ?? 0) <= 1); h--) calmFrom = h;
+
+  const slim = ({ levels: _levels, hour: _hour, ...rest }) => rest;
+  return { level: top.level, top: slim(top), others: species.slice(1).filter((s) => s.level >= 2).map(slim), peakStart, peakEnd, calmFrom };
+}
+
+/** Titel und Text der Pollen-Mitteilung. */
+export function describePollenOutlook(outlook, locName) {
+  if (!outlook) return { title: '🌿 Pollen-Alarm', body: `${locName}: Für diesen Ort gibt es derzeit keine Pollendaten.` };
+  const { top, level, others, peakStart, peakEnd, calmFrom } = outlook;
+  if (level < 1) return { title: '🌿 Kein Pollenflug', body: `${locName}: Heute keine Belastung durch deine Allergene.` };
+  const when = peakEnd - peakStart >= 10 ? 'fast den ganzen Tag' : `am stärksten ${peakStart}–${peakEnd} Uhr`;
+  const parts = [`${locName}: ${when}, bis ${top.value} Pollen/m³.`];
+  if (others.length) parts.push(`Dazu ${others.map((o) => `${o.name} (${LEVEL_WORDS[o.level]})`).join(', ')}.`);
+  if (level >= 2 && calmFrom !== null) parts.push(`Ab ${calmFrom} Uhr ruhiger.`);
+  return { title: `${top.icon} ${top.name}: ${LEVEL_ADJECTIVES[level]} Pollenbelastung`, body: parts.join(' ') };
+}
+
 /**
  * Normalisierter Heatmap-Wert [0..1] für Pollen-Karten-Overlay
  */

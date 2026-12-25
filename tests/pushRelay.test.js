@@ -317,3 +317,130 @@ test('runScheduled evaluates alerts, commits cooldowns on send, and deletes afte
   assert.equal(res4.removedGone, 1);
   assert.equal(db._devices.size, 0);
 });
+
+const POLLEN_DAY = '2026-05-04';
+const hoursOf = (day) => Array.from({ length: 24 }, (_, i) => `${day}T${String(i).padStart(2, '0')}:00`);
+
+function pollenEnv(db) {
+  const kv = new Map();
+  return {
+    DB: db,
+    WEATHER_CACHE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => void kv.set(k, v) },
+    VAPID_PUBLIC_KEY: 'B' + 'A'.repeat(86),
+    VAPID_PRIVATE_KEY: 'PRIV'
+  };
+}
+
+function pollenFetch({ birch, calls, aqStatus = 200, gust = 10 }) {
+  const time = hoursOf(POLLEN_DAY);
+  const zeros = time.map(() => 0);
+  return async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('air-quality')) {
+      return { ok: aqStatus === 200, status: aqStatus, json: async () => ({ hourly: { time, alder_pollen: zeros, birch_pollen: time.map((_, i) => birch[i] ?? 0), grass_pollen: zeros, mugwort_pollen: zeros, ragweed_pollen: zeros } }) };
+    }
+    return { ok: true, json: async () => ({ elevation: 700, utc_offset_seconds: 7200, current: { temperature_2m: 15, wind_gusts_10m: gust, precipitation: 0, weather_code: 1 }, hourly: { time, temperature_2m: time.map(() => 15), wind_gusts_10m: time.map(() => gust), precipitation: zeros, weather_code: time.map(() => 1) }, daily: { time: [POLLEN_DAY] } }) };
+  };
+}
+
+async function registerPollenDevice(env, { rules = {}, pollenProfile = { enabled: true, allergens: ['birch'], sensitivity: 'normal' }, secret = 'p'.repeat(48) } = {}) {
+  const res = await handleRequest(new Request('https://relay.example/v1/devices/me', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      platform: 'webpush',
+      pushTarget: { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'k1', auth: 'a1' } },
+      lat: 47.73, lon: 10.32, tz: 'Europe/Berlin',
+      rules: { severeAlert: false, pollenAlert: true, pollenThreshold: 2, locName: 'Kempten', ...rules },
+      pollenProfile
+    })
+  }), env);
+  assert.equal(res.status, 200);
+  return sha256Hex(secret);
+}
+
+const at = (hhmm) => Math.floor(Date.parse(`${POLLEN_DAY}T${hhmm}:00+02:00`) / 1000);
+
+test('pollen alarm: warns before the peak, once a day, again only at a higher level, never at night', async () => {
+  const db = createMockD1();
+  const env = pollenEnv(db);
+  const hash = await registerPollenDevice(env);
+  db._devices.get(hash).updated_at = at('00:00');
+  const sent = [];
+  const calls = [];
+  const send = async ({ payload }) => { sent.push(payload); return { ok: true, status: 201 }; };
+  const birch = { 12: 60, 13: 80, 14: 70 };
+  const cron = (time, b = birch) => runScheduled(env, at(time), { fetchImpl: pollenFetch({ birch: b, calls }), sendWebPushNotification: send });
+
+  await cron('05:50');
+  assert.equal(sent.length, 0, 'quiet hours');
+  assert.equal(calls.filter((u) => u.includes('air-quality')).length, 0, 'no pollen request at night');
+
+  await cron('06:00');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, 'pollen');
+  assert.match(sent[0].title, /Birke: mäßige Pollenbelastung/);
+  assert.match(sent[0].body, /Kempten: am stärksten 12–15 Uhr, bis 80 Pollen/);
+  assert.match(sent[0].body, /Ab 15 Uhr ruhiger/);
+
+  await cron('06:10');
+  await cron('13:00');
+  assert.equal(sent.length, 1, 'no repetition on the same day');
+  assert.equal(calls.filter((u) => u.includes('air-quality')).length, 1, 'forecast comes from the cache');
+
+  env.WEATHER_CACHE = pollenEnv(db).WEATHER_CACHE;
+  await cron('13:10', { 15: 140 });
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].title, /hohe Pollenbelastung/);
+});
+
+test('pollen alarm: threshold, foreign allergens and missing consent stay silent', async () => {
+  for (const opts of [
+    { rules: { pollenThreshold: 3 } },
+    { pollenProfile: { enabled: true, allergens: ['grass'], sensitivity: 'normal' } },
+    { pollenProfile: null },
+    { rules: { pollenAlert: false } }
+  ]) {
+    const db = createMockD1();
+    const env = pollenEnv(db);
+    const hash = await registerPollenDevice(env, opts);
+    db._devices.get(hash).updated_at = at('00:00');
+    const res = await runScheduled(env, at('08:00'), { fetchImpl: pollenFetch({ birch: { 12: 80 }, calls: [] }), sendWebPushNotification: async () => ({ ok: true }) });
+    assert.equal(res.sentCount, 0, JSON.stringify(opts));
+  }
+});
+
+test('pollen alarm: a failing pollen service never blocks weather warnings', async () => {
+  const db = createMockD1();
+  const env = pollenEnv(db);
+  const hash = await registerPollenDevice(env, { rules: { windAlert: true, windThreshold: 60 } });
+  db._devices.get(hash).updated_at = at('00:00');
+  const sent = [];
+  await runScheduled(env, at('11:00'), {
+    fetchImpl: pollenFetch({ birch: {}, calls: [], aqStatus: 503, gust: 85 }),
+    sendWebPushNotification: async ({ payload }) => { sent.push(payload.type); return { ok: true }; }
+  });
+  assert.equal(sent.length, 1);
+  assert.notEqual(sent[0], 'pollen');
+});
+
+test('pollen alarm: allergens are stored only while it is switched on, and a test push works', async () => {
+  const db = createMockD1();
+  const env = pollenEnv(db);
+  const hash = await registerPollenDevice(env);
+  assert.deepEqual(JSON.parse(db._devices.get(hash).rules_json).pollenProfile.allergens, ['birch']);
+
+  const sent = [];
+  const test = () => handleRequest(new Request('https://relay.example/v1/devices/me/test', {
+    method: 'POST', headers: { Authorization: `Bearer ${'p'.repeat(48)}` }, body: JSON.stringify({ kind: 'pollen' })
+  }), env, { fetchImpl: pollenFetch({ birch: {}, calls: [] }), sendWebPushNotification: async ({ payload }) => { sent.push(payload); return { ok: true, status: 201 }; } });
+  assert.equal((await test()).status, 200);
+  assert.equal(sent[0].type, 'pollen');
+
+  await registerPollenDevice(env, { rules: { pollenAlert: false } });
+  assert.doesNotMatch(db._devices.get(hash).rules_json, /birch|pollenProfile/);
+  assert.equal((await test()).status, 409);
+
+  const cfg = await (await handleRequest(new Request('https://relay.example/v1/config'), env)).json();
+  assert.deepEqual(cfg.features, ['pollen']);
+});

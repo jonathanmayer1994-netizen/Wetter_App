@@ -40,6 +40,12 @@ npx wrangler d1 execute bestweather-push-prod --remote --file=schema.sql
 npx wrangler deploy
 ```
 
+## Pollen-Alarm
+- `GET /v1/config` meldet `features: ["pollen"]`. Die App zeigt den Alarm erst dann als aktiv an.
+- Das Pollenprofil (Gesundheitsdaten, Art. 9 DSGVO) liegt in `rules_json.pollenProfile` und nur, solange `pollenAlert` eingeschaltet ist. Keine Schemaänderung nötig.
+- Der Cron lädt die Pollenvorhersage nur für Orte mit eingeschaltetem Alarm und hält sie drei Stunden im KV-Cache.
+- `POST /v1/devices/me/test` mit `{"kind":"pollen"}` schickt den aktuellen Ausblick als Test.
+
 ## Vor Livegang in Production verpflichtend
 1. `privacy.html` (§ 1.4a, § 1.6, § 1.8) um Cloudflare Inc. (Auftragsverarbeiter / EU-US DPF), Apple APNs und den In-App-Löschweg (`DELETE /v1/devices/me`) ergänzen.
 2. `BestWeather-iOS/ios/BestWeather/PrivacyInfo.xcprivacy` & App Store Connect **Privacy Nutrition Label** aktualisieren (`NSPrivacyCollectedDataTypeDeviceID` / Push-Token, *Linked: false*, *Tracking: false*).

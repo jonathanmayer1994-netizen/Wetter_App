@@ -6,6 +6,7 @@
 
 import { state } from '../state.js';
 import { startI2IconEngine } from '../uiIcons.js';
+import { closestTimeIndex } from '../timeUtils.js';
 
 function resolveDesignMode() {
   if (typeof window === 'undefined') return 'cockpit';
@@ -36,11 +37,12 @@ export function updateCockpitWidgets() {
   const gaugeWind = document.getElementById('gc-gauge-wind');
   const gaugeUv = document.getElementById('gc-gauge-uv');
   const h = w?.hourly;
+  const hourIdx = h?.time?.length ? closestTimeIndex(h.time, w.utc_offset_seconds) : 0;
   if (gaugePressure && gaugeWind && gaugeUv && (cur || h)) {
-    const p = Number(cur?.pressure_msl ?? cur?.surface_pressure ?? h?.pressure_msl?.[0] ?? h?.surface_pressure?.[0] ?? 1013);
-    const wind = Number(cur?.wind_speed_10m ?? h?.wind_speed_10m?.[0] ?? 0);
-    const gusts = Number(cur?.wind_gusts_10m ?? h?.wind_gusts_10m?.[0] ?? wind);
-    const uvIdx = Number(h?.uv_index?.[0] ?? cur?.uv_index ?? 0);
+    const p = Number(cur?.pressure_msl ?? cur?.surface_pressure ?? h?.pressure_msl?.[hourIdx] ?? h?.surface_pressure?.[hourIdx] ?? 1013);
+    const wind = Number(cur?.wind_speed_10m ?? h?.wind_speed_10m?.[hourIdx] ?? 0);
+    const gusts = Number(cur?.wind_gusts_10m ?? h?.wind_gusts_10m?.[hourIdx] ?? wind);
+    const uvIdx = Number(cur?.uv_index ?? h?.uv_index?.[hourIdx] ?? 0);
     const pPct = (p - 980) / 60;
     const wPct = wind / 70;
     const uPct = uvIdx / 11;

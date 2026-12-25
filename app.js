@@ -32,7 +32,8 @@ import { initScrollOptimizer } from './core/scrollOptimizer.js';
 import { initPostureBridge } from './core/layout/postureBridge.js';
 import { initNativeNavSync, pushNativeNavState } from './core/layout/nativeNavSync.js';
 import { initCockpitPreview } from './core/layout/cockpitPreview.js';
-import { initNotifications, openNotificationModal } from './features/notifications.js';
+import { initNotifications, onPollenProfileChanged, openNotificationModal } from './features/notifications.js';
+import { initDockAnchor } from './core/dockAnchor.js';
 import { TelemetryEngine } from './core/telemetryEngine.js';
 import { analyzePollenSeries, normalizePollenProfile, ALL_POLLEN_KEYS } from './core/pollenEngine.js';
 
@@ -1111,11 +1112,6 @@ function startApp() {
       if (pFilterBar) pFilterBar.style.display = 'none';
     }
 
-    const notifPollenRow = document.getElementById('notif-rule-item-pollen');
-    if (notifPollenRow) {
-      notifPollenRow.classList.toggle('is-globally-off', !state.pollenEnabled);
-      notifPollenRow.style.display = state.pollenEnabled ? '' : 'none';
-    }
 
     // UI synchronisieren
     document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
@@ -1128,6 +1124,7 @@ function startApp() {
     if (sensNorm) sensNorm.classList.toggle('active', state.pollenProfile.sensitivity !== 'sensitive');
     if (sensSens) sensSens.classList.toggle('active', state.pollenProfile.sensitivity === 'sensitive');
 
+    onPollenProfileChanged();
     renderOverviewTab();
     renderAirQualityAndUV();
     renderAdaptiveTab2();
@@ -1187,11 +1184,6 @@ function startApp() {
     if (panel) panel.style.display = state.pollenEnabled ? 'flex' : 'none';
     const mapPollenBtn = document.getElementById('map-overlay-pollen-btn');
     if (mapPollenBtn) mapPollenBtn.style.display = state.pollenEnabled ? '' : 'none';
-    const notifPollenRow = document.getElementById('notif-rule-item-pollen');
-    if (notifPollenRow) {
-      notifPollenRow.classList.toggle('is-globally-off', !state.pollenEnabled);
-      notifPollenRow.style.display = state.pollenEnabled ? '' : 'none';
-    }
     document.querySelectorAll('#pollen-allergen-chips .ppp-chip').forEach(btn => {
       const active = state.pollenProfile.allergens.includes(btn.dataset.allergen);
       btn.classList.toggle('is-active', active);
@@ -1253,6 +1245,7 @@ function startApp() {
   setupExpertModeToggle();
   initBentoSheets();
   initNotifications();
+  initDockAnchor();
 
   // Einstellungs-Quick-Jump & Shortcuts
   document.querySelectorAll('.settings-jump-pill[data-settings-target]').forEach(btn => {

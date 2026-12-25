@@ -40,7 +40,7 @@ html[data-device-profile="duo-outer"] .bento-card {
 html[data-device-profile="duo-outer"] .mobile-bottom-nav {
   height: 54px;
   padding: 4px 6px;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--dock-nudge, 0px));
 }
 
 /* ============================================================================

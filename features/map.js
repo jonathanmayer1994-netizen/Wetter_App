@@ -66,6 +66,7 @@ import {
   positionMapAxisTicks,
   showUnifiedRadarFrame,
   getFrameWeatherSummary,
+  refreshScrubberHud,
   updateScrubberHud,
   showScrubberHud,
   hideScrubberHud,
@@ -105,6 +106,7 @@ setMapStoresRenderHook((allowedOverlays, radarPath) => {
       stationsPreInterpolated: spec.morphAlpha > 0
     });
     updatePointWeatherCard(spec.frame);
+    refreshScrubberHud(spec.frame);
     updateMapAttribution();
   }
 });
@@ -1067,10 +1069,6 @@ export function resumeWindCanvasIfActive() {
 export function updateMapLocation() {
   if (!state.map.instance) return;
   const loc = state.currentLocation;
-  const frames = state.map?.unifiedRadarFrames;
-  if (Array.isArray(frames)) {
-    for (let i = 0; i < frames.length; i++) if (frames[i]) delete frames[i]._cachedSummary;
-  }
   clearInspectedMapPoint();
   state.map.instance.panTo([loc.lat, loc.lon], { animate: true });
   if (state.map.marker) {

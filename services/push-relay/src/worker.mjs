@@ -6,7 +6,7 @@
  *   PUT    /v1/devices/me
  *   PATCH  /v1/devices/me/location
  *   DELETE /v1/devices/me
- *   POST   /v1/devices/me/test   ({ kind?: "test" | "briefing" })
+ *   POST   /v1/devices/me/test   ({ kind?: "test" | "briefing" | "pollen" })
  * Cron:
  *   every 10 minutes — fetches cluster weather (KV-cached), evaluates alert &
  *   morning briefing rules via shared core/push/alertEngine.js, dispatches
@@ -29,6 +29,7 @@ import {
   evaluateAlertRules,
   buildMorningBriefingPayload
 } from '../../../core/push/alertEngine.js';
+import { ALL_POLLEN_KEYS, buildPollenOutlook, describePollenOutlook } from '../../../core/pollenEngine.js';
 
 const MAX_CRON_SUBREQUESTS = 40; // Leave headroom under Cloudflare Free Tier 50-subrequest cap
 
@@ -102,6 +103,37 @@ async function fetchClusterWeatherCached(lat, lon, tz, env, fetchImpl = fetch, e
   return { data, fromCache: false };
 }
 
+/** Pollenvorhersage für heute und morgen. CAMS rechnet zweimal täglich neu, drei Stunden Cache genügen. */
+async function fetchClusterPollenCached(lat, lon, tz, env, fetchImpl = fetch) {
+  const zone = tz || 'Europe/Berlin';
+  const cacheKey = `aq:${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${zone}`;
+  if (env?.WEATHER_CACHE) {
+    const cached = await env.WEATHER_CACHE.get(cacheKey, 'json');
+    if (cached) return { hourly: cached, fromCache: true };
+  }
+  const res = await fetchImpl(
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
+    `&hourly=${ALL_POLLEN_KEYS.map((k) => `${k}_pollen`).join(',')}&timezone=${encodeURIComponent(zone)}&forecast_days=2`
+  );
+  if (!res.ok) throw new Error(`Open-Meteo Air Quality HTTP ${res.status}`);
+  const { hourly } = await res.json();
+  if (!Array.isArray(hourly?.time)) throw new Error('Open-Meteo Air Quality: no hourly data');
+  if (env?.WEATHER_CACHE) {
+    await env.WEATHER_CACHE.put(cacheKey, JSON.stringify(hourly), { expirationTtl: 3 * 3600 });
+  }
+  return { hourly, fromCache: false };
+}
+
+function pollenOutlookFor(rules, pollenHourly, weather, timeInfo) {
+  return buildPollenOutlook(pollenHourly, {
+    dateKey: timeInfo.dateString,
+    fromHour: timeInfo.hour,
+    profile: rules.pollenProfile,
+    elevation: Number(weather?.elevation) || 500,
+    weatherHourly: weather?.hourly || null
+  });
+}
+
 async function deliverToDevice(row, payload, env, deps = {}) {
   const apnsSender = deps.sendApnsNotification || sendApnsNotification;
   const webPushSender = deps.sendWebPushNotification || sendWebPushNotification;
@@ -154,6 +186,7 @@ export async function handleRequest(request, env, deps = {}) {
         webPushEnabled: caps.webpush,
         apnsEnabled: caps.apns,
         cronIntervalMin: 10,
+        features: ['pollen'],
         ...(env?.VAPID_PUBLIC_KEY && !caps.vapidKeyValid ? { error: 'VAPID_PUBLIC_KEY_INVALID' } : {})
       },
       200,
@@ -182,7 +215,7 @@ export async function handleRequest(request, env, deps = {}) {
     const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${rLat}&lon=${rLon}${altPart}`;
     const metRes = await fetchImpl(metUrl, {
       headers: {
-        'User-Agent': env?.METNO_USER_AGENT || 'BestWeather/2.69.1 (https://github.com/jonathanmayer1994-netizen/Wetter_App)',
+        'User-Agent': env?.METNO_USER_AGENT || 'BestWeather/2.69.2 (https://github.com/jonathanmayer1994-netizen/Wetter_App)',
         Accept: 'application/json'
       }
     });
@@ -250,7 +283,8 @@ export async function handleRequest(request, env, deps = {}) {
       d.latRounded,
       d.lonRounded,
       d.tz,
-      JSON.stringify(d.rules),
+      // Allergene sind Gesundheitsdaten: nur gespeichert, solange der Pollen-Alarm eingeschaltet ist
+      JSON.stringify(d.rules.pollenAlert ? { ...d.rules, pollenProfile: d.pollenProfile } : d.rules),
       nowSec,
       nowSec
     ).run();
@@ -346,6 +380,26 @@ export async function handleRequest(request, env, deps = {}) {
         rules
       };
       payload = buildMorningBriefingPayload(deviceConfig, weather, timeInfo);
+    } else if (reqBody?.kind === 'pollen') {
+      const rules = safeParseJson(row.rules_json, {});
+      if (!rules.pollenAlert || !rules.pollenProfile) {
+        return jsonResponse({ error: 'Pollen-Alarm ist nicht eingeschaltet' }, 409, cors);
+      }
+      const tz = row.tz || 'Europe/Berlin';
+      const timeInfo = getLocalTimeInfo(tz, 22, 6, new Date(nowSec * 1000));
+      const { hourly } = await fetchClusterPollenCached(row.lat_rounded, row.lon_rounded, tz, env, deps.fetchImpl);
+      const { data: weather } = await fetchClusterWeatherCached(row.lat_rounded, row.lon_rounded, tz, env, deps.fetchImpl);
+      const isLate = timeInfo.hour >= 22;
+      payload = {
+        type: 'pollen',
+        ...describePollenOutlook(
+          pollenOutlookFor(rules, hourly, weather, isLate ? { ...timeInfo, hour: 0 } : timeInfo),
+          rules.locName || 'Dein Standort'
+        ),
+        tag: `pollen-test-${nowSec}`,
+        isTest: true,
+        data: { url: './', tab: 'tab-overview', type: 'pollen' }
+      };
     } else {
       payload = {
         type: 'test',
@@ -410,6 +464,23 @@ export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), 
 
       const timeInfo = getLocalTimeInfo(cluster.tz || 'Europe/Berlin', 22, 6, new Date(nowMs));
 
+      // Pollendaten nur laden, wenn hier jemand den Alarm nutzt. Ein Ausfall darf Wetterwarnungen nie aufhalten.
+      let pollenHourly = null;
+      const wantsPollen = (row) => {
+        const r = safeParseJson(row.rules_json, {});
+        return Boolean(r.pollenAlert && r.pollenProfile);
+      };
+      if (!timeInfo.isQuietHours && subrequestsUsed < MAX_CRON_SUBREQUESTS && (devices || []).some(wantsPollen)) {
+        try {
+          const aq = await fetchClusterPollenCached(cluster.lat_rounded, cluster.lon_rounded, cluster.tz, env, deps.fetchImpl);
+          pollenHourly = aq.hourly;
+          if (!aq.fromCache) subrequestsUsed++;
+        } catch (err) {
+          subrequestsUsed++;
+          console.error('[PushRelay Cron] Pollen fetch failed:', err?.message || err);
+        }
+      }
+
       for (const row of (devices || [])) {
         if (subrequestsUsed >= MAX_CRON_SUBREQUESTS) break;
         const rules = safeParseJson(row.rules_json, {});
@@ -421,7 +492,10 @@ export async function runScheduled(env, nowSec = Math.floor(Date.now() / 1000), 
             lon: row.lon_rounded,
             tz: row.tz || 'Europe/Berlin'
           },
-          rules
+          rules,
+          pollenOutlook: pollenHourly && rules.pollenAlert && rules.pollenProfile
+            ? pollenOutlookFor(rules, pollenHourly, weather, timeInfo)
+            : null
         };
 
         const alerts = evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs, { deferStateCommit: true });

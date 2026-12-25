@@ -3,7 +3,8 @@
  * - Web-PWA: Connects directly to Cloudflare Workers + D1 + KV Push-Relay using live
  *   VAPID keys (`GET /v1/config`), RFC 8291 encrypted Web Push, and GDPR Art. 17 deletion.
  * - Native iOS App: Local notifications only. Alert rules run when weather is loaded while
- *   the app is open; the daily briefing is a repeating reminder without weather values.
+ *   the app is open; the daily briefing is a repeating reminder without weather values. The
+ *   pollen alarm is planned days ahead on the device, so it also arrives with the app closed.
  * - Notification Feed Modal: Persists and displays 24h notification history via IndexedDB.
  */
 
@@ -13,6 +14,8 @@ import { escapeHtml } from '../core/domUtils.js';
 import { dispatcher, ACTIONS } from '../core/dispatcher.js';
 import { ModalManager } from '../core/modalManager.js';
 import { evaluateAlertRules, getLocalTimeInfo } from '../core/push/alertEngine.js';
+import { POLLEN_SPECIES, buildPollenOutlook, describePollenOutlook, normalizePollenProfile } from '../core/pollenEngine.js';
+import { MicroEngine } from '../microEngine.js';
 import { WARNING_LEVELS, warningsForSpan } from '../core/officialWarnings.js';
 import { getOfficialWarnings } from './warnings.js';
 import {
@@ -22,6 +25,7 @@ import {
   sendNativeLocalNotification,
   scheduleNativeDailyBriefing,
   cancelNativeLocalNotifications,
+  syncNativePollenAlarm,
   consumePendingNotificationTab,
   initNativeLegalLinks
 } from '../core/nativeBridge.js';
@@ -79,6 +83,7 @@ const DEFAULT_CONFIG = {
   nowcastRainAlert: true,
   pollenAlert: false,
   pollenThreshold: 2,
+  pollenConsentAt: null,
   quietStart: 22,
   quietEnd: 6,
   locationMode: 'gps',
@@ -94,14 +99,24 @@ let relayMeta = {
   lastSyncAt: 0,
   lastSyncStatus: 'Noch nicht verbunden',
   lastError: null,
-  fingerprint: ''
+  fingerprint: '',
+  pendingSync: false,
+  pendingDelete: false,
+  features: []
 };
 let currentSubscription = null;
 let _nativePushPermState = 'default';
-let savedFormSnapshot = '';
 let _syncInFlight = null;
 let _clockTimer = null;
 let _activeHighlightNotifId = null;
+
+const SAVED_LABEL = '✓ Automatisch gespeichert';
+const AUTO_SYNC_DEBOUNCE_MS = 1200;
+const AUTO_SYNC_RETRY_MS = [30000, 120000, 600000];
+
+let _autoSyncTimer = null;
+let _autoSyncRetries = 0;
+let _configRevision = 0;
 
 // =============================================================================
 // STATE & LOCATION HELPERS
@@ -151,6 +166,7 @@ function loadNotificationState() {
     relayMeta = { ...relayMeta, ...savedMeta };
   }
   relayMeta.env = getRelayEnvKey();
+  if (!isNativeIosApp() && !currentConfig.pollenConsentAt) currentConfig.pollenAlert = false;
   currentSubscription = AlpineStorage.safeGetItem(STORAGE_KEYS.SUBSCRIPTION, null);
 }
 
@@ -214,6 +230,11 @@ export function getEffectivePushLocation() {
   };
 }
 
+/** Im Web werden die Allergene an den Push-Server übertragen, dafür ist eine Einwilligung nötig. */
+function isPollenAlarmActive() {
+  return Boolean(currentConfig.pollenAlert && state.pollenEnabled !== false && (isNativeIosApp() || currentConfig.pollenConsentAt));
+}
+
 function buildRelayRulesPayload(locName) {
   return {
     briefingAlert: Boolean(currentConfig.briefingAlert),
@@ -226,7 +247,7 @@ function buildRelayRulesPayload(locName) {
     frostAlert: Boolean(currentConfig.frostAlert),
     frostThreshold: Number(currentConfig.frostThreshold ?? 0),
     nowcastRainAlert: Boolean(currentConfig.nowcastRainAlert),
-    pollenAlert: Boolean(currentConfig.pollenAlert),
+    pollenAlert: isPollenAlarmActive(),
     pollenThreshold: Number(currentConfig.pollenThreshold) || 2,
     locName: String(locName || '').slice(0, 60)
   };
@@ -262,6 +283,8 @@ export async function syncToPushRelay({ forceSubscribe = false } = {}) {
       return { ok: false, error: reason };
     }
 
+    relayMeta.features = Array.isArray(cfgRes.data.features) ? cfgRes.data.features : [];
+
     let sub = currentSubscription;
     if (forceSubscribe || !sub || !sub.endpoint) {
       sub = await subscribeWebPush(cfgRes.data.vapidPublicKey);
@@ -274,6 +297,7 @@ export async function syncToPushRelay({ forceSubscribe = false } = {}) {
     const effLoc = getEffectivePushLocation();
     const tz = getLocalTimezone();
     const rules = buildRelayRulesPayload(effLoc.name);
+    const sentRevision = _configRevision;
 
     const regRes = await registerDevice({
       baseUrl,
@@ -283,7 +307,8 @@ export async function syncToPushRelay({ forceSubscribe = false } = {}) {
       lat: effLoc.lat,
       lon: effLoc.lon,
       tz,
-      rules
+      rules,
+      pollenProfile: rules.pollenAlert && relayMeta.features.includes('pollen') ? normalizePollenProfile(state.pollenProfile) : null
     });
 
     if (!regRes.ok) {
@@ -301,17 +326,17 @@ export async function syncToPushRelay({ forceSubscribe = false } = {}) {
     currentConfig.lastSyncedGps = { lat: effLoc.lat, lon: effLoc.lon, name: effLoc.name, updatedAt: effLoc.updatedAt || Date.now() };
     setPushRelayEnabled(true);
     relayMeta.connected = true;
+    relayMeta.pendingDelete = false;
     relayMeta.env = cfgRes.data.env || getRelayEnvKey(baseUrl);
     relayMeta.lastError = null;
     relayMeta.lastSyncAt = Date.now();
     relayMeta.lastSyncStatus = 'Aktiv · Cloudflare Push-Relay verbunden';
+    if (sentRevision === _configRevision) relayMeta.pendingSync = false;
     relayMeta.fingerprint = await getDeviceSecretFingerprint(secret);
 
     saveNotificationState();
-    savedFormSnapshot = getFormSnapshot();
-    updateUnsavedIndicator();
     updateUIElements();
-    setSyncStatus('✓ Synchronisiert mit Push-Relay');
+    setSyncStatus(relayMeta.pendingSync ? 'Wird gespeichert…' : SAVED_LABEL);
     return { ok: true, latRounded: regRes.data?.latRounded, lonRounded: regRes.data?.lonRounded };
   })().finally(() => {
     _syncInFlight = null;
@@ -363,8 +388,19 @@ export async function enablePushNotifications() {
   return res;
 }
 
+/** Ohne Netz bleibt die Löschung vorgemerkt, damit keine Daten auf dem Server zurückbleiben. */
+async function retryPendingDelete() {
+  if (!relayMeta.pendingDelete) return true;
+  const res = await unregisterDevice({ baseUrl: getConfiguredRelayUrl(), deviceSecret: getOrCreateDeviceSecret() }).catch(() => null);
+  if (currentConfig.enabled) return true;
+  relayMeta.pendingDelete = !res?.ok;
+  saveNotificationState();
+  return !relayMeta.pendingDelete;
+}
+
 export async function disablePushNotifications() {
   if (isNativeIosApp()) {
+    cancelAutoSync();
     await cancelNativeLocalNotifications().catch(() => {});
     currentConfig.enabled = false;
     saveNotificationState();
@@ -372,25 +408,35 @@ export async function disablePushNotifications() {
     return { ok: true };
   }
 
+  // Sofort ausschalten und eine laufende Übertragung abwarten, sonst meldet sie das Gerät wieder an
+  cancelAutoSync();
+  relayMeta.pendingSync = false;
+  currentConfig.enabled = false;
+  saveNotificationState();
+  updateUIElements();
+  if (_syncInFlight) await _syncInFlight.catch(() => {});
+
   await unsubscribeWebPush().catch(() => {});
   const secret = AlpineStorage.safeGetItem(STORAGE_KEYS.CONFIG, null) ? getOrCreateDeviceSecret() : null;
-  if (secret && isPushRelayEnabled()) {
-    await unregisterDevice({ baseUrl: getConfiguredRelayUrl(), deviceSecret: secret }).catch(() => {});
-  }
+  if (secret && isPushRelayEnabled()) relayMeta.pendingDelete = true;
+  const deleted = await retryPendingDelete();
   setPushRelayEnabled(false);
   currentConfig.enabled = false;
   currentSubscription = null;
   relayMeta.connected = false;
   relayMeta.lastError = null;
-  relayMeta.lastSyncStatus = 'Deaktiviert & vom Server entfernt';
+  relayMeta.lastSyncStatus = deleted ? 'Deaktiviert & vom Server entfernt' : 'Deaktiviert, Löschung auf dem Server steht noch aus';
   AlpineStorage.safeRemoveItem(STORAGE_KEYS.SUBSCRIPTION);
   saveNotificationState();
   updateUIElements();
-  setSyncStatus('Deaktiviert & auf Server gelöscht');
+  setSyncStatus(deleted ? 'Deaktiviert & auf Server gelöscht' : 'Deaktiviert. Der Server ist nicht erreichbar, die Löschung wird automatisch nachgeholt.');
   return { ok: true };
 }
 
 export async function deleteDeviceFromPushRelay() {
+  cancelAutoSync();
+  relayMeta.pendingSync = false;
+  if (_syncInFlight) await _syncInFlight.catch(() => {});
   const secret = getOrCreateDeviceSecret();
   const res = await unregisterDevice({ baseUrl: getConfiguredRelayUrl(), deviceSecret: secret });
   await unsubscribeWebPush().catch(() => {});
@@ -432,7 +478,11 @@ export async function triggerRelayTestPush(kind = 'test') {
 }
 
 export async function selfHealPushSubscription() {
-  if (isNativeIosApp() || !currentConfig.enabled) return { ok: true, skipped: true };
+  if (isNativeIosApp()) return { ok: true, skipped: true };
+  if (!currentConfig.enabled) {
+    await retryPendingDelete();
+    return { ok: true, skipped: true };
+  }
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return { ok: true, skipped: true };
 
   try {
@@ -447,7 +497,7 @@ export async function selfHealPushSubscription() {
     const endpointChanged = !liveSub || liveSub.endpoint !== currentSubscription?.endpoint;
     const locationChanged = distKm >= PUSH_LOCATION_MOVE_KM || Boolean(currentConfig.lastSyncedLocKey && currentConfig.lastSyncedLocKey !== locKey);
 
-    if (!relayMeta.connected || endpointChanged || staleSync) {
+    if (!relayMeta.connected || relayMeta.pendingSync || endpointChanged || staleSync) {
       return await syncToPushRelay({ forceSubscribe: endpointChanged });
     }
     if (locationChanged) {
@@ -485,6 +535,7 @@ async function syncNativeLocalNotifications() {
     await cancelNativeLocalNotifications();
     return { ok: true, scheduled: false };
   }
+  planNativePollenAlarm().catch(() => {});
   const { hour, minute } = parseBriefingTimeParts(currentConfig.briefingTime || '07:00');
   const effLoc = getEffectivePushLocation();
   const locName = effLoc.name || state.currentLocation?.name || 'Mein Standort';
@@ -496,6 +547,47 @@ async function syncNativeLocalNotifications() {
     title: `📊 Tageswetter für ${locName}`,
     body: 'Tippe hier, um die aktuelle Vorhersage zu laden.'
   });
+}
+
+/** Letzte Antwort der App: `{ ok, upcoming, delivered, checkedUntil }` */
+let _nativePollenPlan = null;
+
+async function planNativePollenAlarm() {
+  const target = getEffectivePushLocation();
+  const plan = await syncNativePollenAlarm(isPollenAlarmActive() ? {
+    lat: target.lat,
+    lon: target.lon,
+    elevation: Number(target.elevation) || null,
+    locName: target.name || 'Dein Standort',
+    threshold: Number(currentConfig.pollenThreshold) || 2,
+    profile: normalizePollenProfile(state.pollenProfile)
+  } : null);
+  if (plan?.superseded) return;
+  _nativePollenPlan = plan;
+
+  // Bei geschlossener App zugestellte Meldungen in die Mitteilungsliste übernehmen, jede nur einmal
+  const seenUntil = Number(relayMeta.pollenFeedUntil) || 0;
+  const fresh = (plan?.delivered || []).filter((e) => e.fireAtMs > seenUntil);
+  for (const e of fresh) {
+    await saveNotification({ id: e.id, title: e.title, body: e.body, tag: e.id, type: 'pollen', timestamp: e.fireAtMs, data: { tab: 'tab-overview', timestamp: e.fireAtMs } }).catch(() => {});
+  }
+  if (fresh.length > 0) {
+    relayMeta.pollenFeedUntil = Math.max(...fresh.map((e) => e.fireAtMs));
+    saveNotificationState();
+    renderNotificationFeed().catch(() => {});
+  }
+  renderPollenAlarm();
+}
+
+function describeNativePollenPlan(names) {
+  const plan = _nativePollenPlan;
+  const day = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!plan) return `Aktiv für ${names}.`;
+  if (!plan.ok) return 'Gespeichert. Die Pollenvorhersage wird geladen, sobald du wieder online bist.';
+  if (!plan.checkedUntil) return 'Für diesen Ort gibt es derzeit keine Pollendaten.';
+  const next = (plan.upcoming || []).find((e) => e.fireAtMs > Date.now());
+  if (next) return `Aktiv für ${names}. Nächste Meldung: ${day(next.dateKey)}, 6 Uhr.`;
+  return `Aktiv für ${names}. Bis ${day(plan.checkedUntil)} wird deine Stufe voraussichtlich nicht erreicht.`;
 }
 
 const NATIVE_ALERT_STATE_KEY = 'bw_native_alert_state';
@@ -511,7 +603,7 @@ export function buildNativeLocalAlerts(weatherData, loadedLoc, targetLoc, config
   if (!(km <= NATIVE_ALERT_MAX_KM)) return [];
   const timeInfo = getLocalTimeInfo(weatherData.timezone, config.quietStart, config.quietEnd, new Date(nowMs));
   return evaluateAlertRules(
-    { rules: { ...config, briefingAlert: false, pollenAlert: false }, location: { name: targetLoc.name } },
+    { rules: { ...config, briefingAlert: false }, location: { name: targetLoc.name } },
     weatherData, alertState, timeInfo, nowMs
   );
 }
@@ -538,6 +630,21 @@ export function buildOfficialWarningAlerts(result, locName, alertState, isQuietH
   }
   alertState.official = sent;
   return alerts;
+}
+
+/** Pollen-Ausblick für den Mitteilungsort, berechnet auf dem Gerät (Testmeldung der iOS-App). */
+async function loadPollenOutlook(target) {
+  const aq = await MicroEngine.fetchAirQualityAndUV(target.lat, target.lon, target.elevation);
+  if (!aq?.pollenHourly) throw new Error('Pollendaten sind gerade nicht erreichbar.');
+  // Ortszeit der Vorhersage, nicht die Zeitzone des Geräts
+  const dateKey = String(aq.timestamp).slice(0, 10);
+  const hour = Number(String(aq.timestamp).slice(11, 13));
+  return buildPollenOutlook(aq.pollenHourly, {
+    dateKey,
+    fromHour: hour >= 22 ? 0 : hour,
+    profile: state.pollenProfile,
+    elevation: target.elevation
+  });
 }
 
 async function evaluateNativeLocalAlerts(weatherData, loadedLoc) {
@@ -621,32 +728,51 @@ function setSyncStatus(msg) {
   if (el) el.textContent = msg;
 }
 
-function getFormSnapshot() {
-  return JSON.stringify({
-    windAlert: currentConfig.windAlert,
-    windThreshold: currentConfig.windThreshold,
-    frostAlert: currentConfig.frostAlert,
-    briefingAlert: currentConfig.briefingAlert,
-    briefingTime: currentConfig.briefingTime,
-    severeAlert: currentConfig.severeAlert,
-    hailAlert: currentConfig.hailAlert,
-    hailThreshold: currentConfig.hailThreshold,
-    nowcastRainAlert: currentConfig.nowcastRainAlert,
-    locationMode: currentConfig.locationMode
-  });
+function cancelAutoSync() {
+  clearTimeout(_autoSyncTimer);
+  _autoSyncTimer = null;
 }
 
-export function hasUnsavedNotificationChanges() {
-  if (!savedFormSnapshot) return false;
-  return getFormSnapshot() !== savedFormSnapshot;
+/**
+ * Speichert jede Änderung sofort auf dem Gerät und gibt sie gebündelt weiter: im Web an das
+ * Push-Relay, in der iOS-App an die lokalen Mitteilungen. `pendingSync` bleibt gespeichert, bis die
+ * Übertragung geklappt hat, damit eine Änderung auch nach Funkloch oder Neustart noch ankommt.
+ */
+function commitNotificationChange() {
+  _configRevision++;
+  _autoSyncRetries = 0;
+  relayMeta.pendingSync = Boolean(currentConfig.enabled) && !isNativeIosApp();
+  saveNotificationState();
+  cancelAutoSync();
+  if (!currentConfig.enabled) {
+    setSyncStatus(SAVED_LABEL);
+    return;
+  }
+  setSyncStatus('Wird gespeichert…');
+  _autoSyncTimer = setTimeout(flushAutoSync, AUTO_SYNC_DEBOUNCE_MS);
 }
 
-function updateUnsavedIndicator() {
-  const saveBtn = document.getElementById('notif-save-sync-btn');
-  if (!saveBtn) return;
-  const dirty = hasUnsavedNotificationChanges();
-  saveBtn.classList.toggle('has-unsaved', dirty);
-  saveBtn.textContent = dirty ? '💾 Änderungen sichern' : '✓ Einstellungen sichern';
+async function flushAutoSync() {
+  cancelAutoSync();
+  if (!currentConfig.enabled) return;
+  if (isNativeIosApp()) {
+    const ok = await syncNativeLocalNotifications().then(() => true, () => false);
+    setSyncStatus(ok ? SAVED_LABEL : 'Auf dem Gerät gespeichert, Erinnerung konnte nicht geplant werden');
+    return;
+  }
+  // Eine laufende Übertragung kann noch den alten Stand enthalten
+  if (_syncInFlight) await _syncInFlight.catch(() => {});
+  if (!relayMeta.pendingSync || !currentConfig.enabled) return;
+  const res = await syncToPushRelay().catch((err) => ({ ok: false, error: err?.message || String(err) }));
+  if (res.ok) {
+    _autoSyncRetries = 0;
+    if (relayMeta.pendingSync && !_autoSyncTimer) _autoSyncTimer = setTimeout(flushAutoSync, AUTO_SYNC_DEBOUNCE_MS);
+    return;
+  }
+  setSyncStatus('Auf dem Gerät gespeichert. Der Push-Server wird automatisch erneut versucht.');
+  if (_autoSyncRetries < AUTO_SYNC_RETRY_MS.length && !_autoSyncTimer) {
+    _autoSyncTimer = setTimeout(flushAutoSync, AUTO_SYNC_RETRY_MS[_autoSyncRetries++]);
+  }
 }
 
 function readFormValues() {
@@ -699,6 +825,7 @@ function populateNotificationFormFromState() {
   setChecked('notif-rule-hail', currentConfig.hailAlert);
   setValue('notif-rule-hail-val', currentConfig.hailThreshold || 50);
   setChecked('notif-rule-nowcast-rain', currentConfig.nowcastRainAlert);
+  setValue('notif-rule-pollen-val', currentConfig.pollenThreshold || 2);
   setValue('notif-relay-env-select', getRelayEnvKey());
   syncRuleCardDimming();
 }
@@ -728,7 +855,7 @@ function renderBackendBanner() {
   if (isNativeIosApp()) {
     banner.style.display = 'block';
     banner.className = 'notif-backend-banner is-info';
-    banner.innerHTML = 'Die App prüft Warnungen, wenn sie geöffnet ist und das Wetter lädt. Bei geschlossener App kommt nur die tägliche Erinnerung. Für amtliche Warnungen nutze bitte eine amtliche Warn-App.';
+    banner.innerHTML = 'Die App prüft Warnungen, wenn sie geöffnet ist und das Wetter lädt. Bei geschlossener App kommen nur die tägliche Erinnerung und der Pollen-Alarm. Für amtliche Warnungen nutze bitte eine amtliche Warn-App.';
     return;
   }
 
@@ -780,6 +907,119 @@ function applyNativeNotificationUi() {
   setText('#notif-rule-item-nowcast-rain .notif-rule-title', 'Regen in Kürze');
   setText('#notif-section-location .notif-card-title', 'Ort für Mitteilungen');
   setText('#notif-legend-active', '06:00–22:00 Uhr: Alle Warnungen');
+}
+
+function renderPollenAlarm({ askConsent = null } = {}) {
+  const row = document.getElementById('notif-rule-item-pollen');
+  if (!row) return;
+  const active = isPollenAlarmActive();
+  row.hidden = state.pollenEnabled === false;
+  const toggle = /** @type {HTMLInputElement} */ (document.getElementById('notif-rule-pollen'));
+  toggle.checked = active;
+  // Ohne Angabe bleibt eine offene Einwilligungsfrage stehen, etwa wenn nebenbei ein Abgleich fertig wird
+  const consentBox = document.getElementById('pollen-alarm-consent');
+  consentBox.hidden = active || !(askConsent ?? !consentBox.hidden);
+
+  const statusEl = document.getElementById('pollen-alarm-status');
+  const enableBtn = document.getElementById('pollen-alarm-enable-push-btn');
+  const testBtn = document.getElementById('pollen-alarm-test-btn');
+  const native = isNativeIosApp();
+  const connected = native || (relayMeta.connected && isPushRelayEnabled());
+  const supported = native || relayMeta.features?.includes('pollen');
+
+  let text = '';
+  if (active) {
+    const names = POLLEN_SPECIES.filter((s) => normalizePollenProfile(state.pollenProfile).allergens.includes(s.key)).map((s) => s.name).join(', ');
+    if (!currentConfig.enabled) text = 'Mitteilungen sind noch aus. Ohne sie kann kein Alarm kommen.';
+    else if (!connected) text = 'Gespeichert. Der Push-Server ist gerade nicht verbunden, die App versucht es weiter.';
+    else if (!supported) text = 'Gespeichert. Der Push-Server kann den Pollen-Alarm noch nicht senden.';
+    else if (native) text = describeNativePollenPlan(names);
+    else text = `Aktiv für ${names}. Höchstens eine Meldung am Tag, eine weitere nur bei höherer Stufe.`;
+  }
+  statusEl.textContent = text;
+  statusEl.hidden = !text;
+  enableBtn.hidden = !active || currentConfig.enabled;
+  testBtn.hidden = !active || !currentConfig.enabled || !connected || !supported;
+}
+
+function setPollenStatus(text) {
+  const el = document.getElementById('pollen-alarm-status');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+/** Nach Änderungen am Allergieprofil: Der Alarm muss immer die aktuellen Allergene kennen. */
+export function onPollenProfileChanged() {
+  if (currentConfig.pollenAlert) commitNotificationChange();
+  renderPollenAlarm();
+}
+
+async function testPollenAlarm() {
+  if (isNativeIosApp()) {
+    const target = getEffectivePushLocation();
+    const { title, body } = describePollenOutlook(await loadPollenOutlook(target), target.name || 'Dein Standort');
+    await sendNativeLocalNotification({ id: `bw-pollen-test-${Date.now()}`, title, body, tab: 'tab-overview' });
+    return;
+  }
+  // Erst die letzte Änderung übertragen, sonst prüft der Server noch das alte Profil
+  await flushAutoSync();
+  if (relayMeta.pendingSync) throw new Error('Der Push-Server ist gerade nicht erreichbar.');
+  await triggerRelayTestPush('pollen');
+}
+
+function initPollenAlarm() {
+  const toggle = /** @type {HTMLInputElement} */ (document.getElementById('notif-rule-pollen'));
+  if (!toggle) return;
+  const activate = () => {
+    currentConfig.pollenAlert = true;
+    commitNotificationChange();
+    renderPollenAlarm();
+  };
+  toggle.addEventListener('change', () => {
+    if (toggle.checked && !isNativeIosApp()) {
+      renderPollenAlarm({ askConsent: true });
+      document.getElementById('pollen-consent-accept-btn')?.focus({ preventScroll: true });
+      return;
+    }
+    if (toggle.checked) return void activate();
+    // Ausschalten ist zugleich der Widerruf: Die nächste Übertragung löscht die Allergene vom Server
+    currentConfig.pollenAlert = false;
+    currentConfig.pollenConsentAt = null;
+    commitNotificationChange();
+    renderPollenAlarm();
+  });
+  document.getElementById('pollen-consent-accept-btn')?.addEventListener('click', () => {
+    currentConfig.pollenConsentAt = Date.now();
+    activate();
+    toggle.focus({ preventScroll: true });
+  });
+  document.getElementById('pollen-consent-cancel-btn')?.addEventListener('click', () => {
+    renderPollenAlarm({ askConsent: false });
+    toggle.focus({ preventScroll: true });
+  });
+  document.getElementById('notif-rule-pollen-val')?.addEventListener('change', (e) => {
+    currentConfig.pollenThreshold = Number(/** @type {HTMLSelectElement} */ (e.target).value) || 2;
+    commitNotificationChange();
+  });
+  document.getElementById('pollen-alarm-enable-push-btn')?.addEventListener('click', async () => {
+    try {
+      await enablePushNotifications();
+      populateNotificationFormFromState();
+      renderPollenAlarm();
+    } catch (err) {
+      setPollenStatus(err.message);
+    }
+  });
+  document.getElementById('pollen-alarm-test-btn')?.addEventListener('click', async () => {
+    setPollenStatus('Sende Pollen-Test…');
+    try {
+      await testPollenAlarm();
+      setPollenStatus('✓ Pollen-Test gesendet');
+    } catch (err) {
+      setPollenStatus(`Pollen-Test fehlgeschlagen: ${err.message}`);
+    }
+  });
 }
 
 function updateLocationUI() {
@@ -866,6 +1106,7 @@ function updateUIElements() {
   }
 
   updateLocationUI();
+  renderPollenAlarm();
   renderBackendBanner();
   updateLiveTimelineClock();
   syncRuleCardDimming();
@@ -990,8 +1231,7 @@ export function initNotifications() {
   populateNotificationFormFromState();
   applyNativeNotificationUi();
   updateUIElements();
-  savedFormSnapshot = getFormSnapshot();
-  updateUnsavedIndicator();
+  setSyncStatus(SAVED_LABEL);
 
   if (!_clockTimer) {
     _clockTimer = setInterval(updateLiveTimelineClock, 60000);
@@ -1019,10 +1259,15 @@ export function initNotifications() {
         syncNativeLocalNotifications().catch(() => {});
       }
     });
+    // Eine Änderung kurz vor dem Schließen der App noch übernehmen
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && _autoSyncTimer) flushAutoSync();
+    });
   } else {
     selfHealPushSubscription().catch(() => {});
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') selfHealPushSubscription().catch(() => {});
+      else if (_autoSyncTimer) flushAutoSync();
     });
     window.addEventListener('online', () => selfHealPushSubscription().catch(() => {}));
   }
@@ -1076,34 +1321,32 @@ export function initNotifications() {
     if (!el) continue;
     el.addEventListener('change', () => {
       readFormValues();
-      saveNotificationState();
       syncRuleCardDimming();
-      updateUnsavedIndicator();
+      commitNotificationChange();
     });
   }
+
+  initPollenAlarm();
 
   // Location mode toggle
   document.getElementById('notif-loc-mode-gps')?.addEventListener('click', () => {
     currentConfig.locationMode = 'gps';
-    saveNotificationState();
     updateLocationUI();
-    updateUnsavedIndicator();
+    commitNotificationChange();
   });
   document.getElementById('notif-loc-mode-fixed')?.addEventListener('click', () => {
     currentConfig.locationMode = 'fixed';
     if (!currentConfig.fixedLocation && state.currentLocation) {
       currentConfig.fixedLocation = { ...state.currentLocation, updatedAt: Date.now() };
     }
-    saveNotificationState();
     updateLocationUI();
-    updateUnsavedIndicator();
+    commitNotificationChange();
   });
   document.getElementById('notif-use-current-as-fixed-btn')?.addEventListener('click', () => {
     if (state.currentLocation) {
       currentConfig.fixedLocation = { ...state.currentLocation, updatedAt: Date.now() };
-      saveNotificationState();
       updateLocationUI();
-      setSyncStatus(`Fixiert auf ${state.currentLocation.name}`);
+      commitNotificationChange();
     }
   });
   document.getElementById('notif-refresh-gps-sync-btn')?.addEventListener('click', async () => {
@@ -1160,25 +1403,6 @@ export function initNotifications() {
       setSyncStatus(`Morgenbericht Fehler: ${err.message}`);
     }
   });
-  document.getElementById('notif-save-sync-btn')?.addEventListener('click', async () => {
-    readFormValues();
-    saveNotificationState();
-    if (isNativeIosApp()) {
-      await syncNativeLocalNotifications().catch(() => {});
-      savedFormSnapshot = getFormSnapshot();
-      updateUnsavedIndicator();
-      setSyncStatus('✓ Lokal gesichert');
-      return;
-    }
-    if (currentConfig.enabled) {
-      const res = await syncToPushRelay();
-      if (!res.ok) setSyncStatus(`Lokal gesichert (Relay: ${res.error})`);
-    } else {
-      savedFormSnapshot = getFormSnapshot();
-      updateUnsavedIndicator();
-      setSyncStatus('✓ Einstellungen gesichert');
-    }
-  });
 
   // Relay environment selector & maintenance buttons
   document.getElementById('notif-relay-env-select')?.addEventListener('change', (e) => {
@@ -1186,9 +1410,9 @@ export function initNotifications() {
     setConfiguredRelayUrl(targetUrl);
     relayMeta.env = e.target.value;
     relayMeta.connected = false;
-    relayMeta.lastSyncStatus = 'Umgebung gewechselt — bitte neu verbinden';
-    saveNotificationState();
+    relayMeta.lastSyncStatus = 'Umgebung gewechselt';
     updateUIElements();
+    commitNotificationChange();
   });
   document.getElementById('notif-relay-reconnect-btn')?.addEventListener('click', () => {
     syncToPushRelay({ forceSubscribe: true }).catch((err) => setSyncStatus(`Fehler: ${err.message}`));
@@ -1240,7 +1464,6 @@ window.openNotificationModal = openNotificationModal;
 window.closeNotificationModal = closeNotificationModal;
 window.switchNotificationView = switchNotificationView;
 window.renderNotificationFeed = renderNotificationFeed;
-window.hasUnsavedNotificationChanges = hasUnsavedNotificationChanges;
 window.getActiveBackendMode = getActiveBackendMode;
 window.getEffectivePushLocation = getEffectivePushLocation;
 window.enablePushNotifications = enablePushNotifications;

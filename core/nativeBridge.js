@@ -147,6 +147,17 @@ export async function cancelNativeLocalNotifications() {
   return await window.BestWeatherNative.cancelLocalNotifications();
 }
 
+/**
+ * Übergibt den Pollen-Alarm an die App. Sie plant die Meldungen der nächsten Tage auf dem Gerät voraus
+ * und frischt sie im Hintergrund auf. `null` schaltet ab und löscht alles.
+ */
+export async function syncNativePollenAlarm(config) {
+  if (!isNativeIosApp() || typeof window.BestWeatherNative.syncPollenAlarm !== 'function') {
+    return { ok: false, error: 'unsupported' };
+  }
+  return await window.BestWeatherNative.syncPollenAlarm(config);
+}
+
 /** MeteoAlarm feeds send no CORS header, so only the iOS app can load them. */
 export function hasNativeWarningFeed() {
   return isNativeIosApp() && typeof window.BestWeatherNative.fetchWarningFeed === 'function';

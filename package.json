@@ -1,13 +1,13 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "2.69.1",
+  "version": "2.69.2",
   "description": "Ultra-High Precision Alpine Weather & Urban Climate Platform",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --mode web",
     "build:web": "vite build --mode web && node scripts/generate-sw-manifest.mjs dist-web",
-    "build:ios": "vite build --mode ios",
+    "build:ios": "vite build --mode ios && node scripts/build-native-pollen.mjs",
     "lint:js": "eslint .",
     "lint:css": "stylelint style.css \"styles/**/*.css\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
