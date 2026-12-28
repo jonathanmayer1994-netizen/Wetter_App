@@ -698,9 +698,9 @@
   white-space: nowrap;
 }
 
-/* Sonnenbalken von 6 bis 19 Uhr */
+/* Sonnenbalken von 6 bis 19 Uhr: nur auf größeren Bildschirmen (Duo aufgeklappt, iPad, Mac), nie auf dem iPhone */
 .dsm-chart {
-  display: flex;
+  display: none;
   flex: none;
   align-items: flex-end;
   gap: 2px;
@@ -874,9 +874,11 @@
   .day-short {
     display: inline;
   }
+}
 
+@container daily (min-width: 30rem) {
   .dsm-chart {
-    display: none;
+    display: flex;
   }
 }
 

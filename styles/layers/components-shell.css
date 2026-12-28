@@ -636,14 +636,15 @@
   .mobile-bottom-nav {
     position: fixed;
     top: auto;
-    right: 0.875rem;
+    right: 0.625rem;
     bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px) + var(--dock-nudge, 0px));
-    left: 0.875rem;
+    left: 0.625rem;
     z-index: 99999;
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     max-width: 27rem;
     margin-inline: auto;
-    padding: 0.3125rem;
+    padding: 0.25rem;
     border: 1px solid var(--line-strong);
     border-radius: 2rem;
     background: var(--bar);
@@ -655,14 +656,14 @@
   .mbn-btn {
     position: relative;
     display: flex;
-    flex: 1 1 auto;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 0.1875rem;
+    width: 100%;
     min-width: 0;
     min-height: 3.25rem;
-    padding: 0.25rem 0.1875rem;
+    padding: 0.25rem 0.125rem;
     border: 1px solid transparent;
     border-radius: 1.625rem;
     background: none;
@@ -676,10 +677,11 @@
 
   /* Wie in iOS wächst die Beschriftung der Leiste nicht mit der Schriftgröße mit */
   .mbn-label {
-    font-size: min(12px, 3.05vw);
+    max-width: 100%;
+    font-size: min(12px, 2.7vw);
     font-weight: 600;
     line-height: 1.15;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     white-space: nowrap;
   }
 }

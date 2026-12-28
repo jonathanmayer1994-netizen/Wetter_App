@@ -19,7 +19,7 @@ import { loadModelComparison } from './modelCard.js';
 const MAX_DAYS = 10;
 /** Ohne Aufklappen sichtbar; auf breiten Fenstern zeigt das Stylesheet gleich alle Tage. */
 const PREVIEW_DAYS = 3;
-/** Die kleinen Sonnenbalken reichen von 6 bis 19 Uhr. */
+/** Die kleinen Sonnenbalken reichen von 6 bis 19 Uhr (nur auf größeren Bildschirmen sichtbar). */
 const SUN_BAR_HOURS = Array.from({ length: 13 }, (_, i) => i + 6);
 
 /** Aufgeklappte Tage bleiben offen, wenn neue Werte eintreffen. */
