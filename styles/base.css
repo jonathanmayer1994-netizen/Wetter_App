@@ -35,12 +35,13 @@ html {
  * wie die Navigationsleiste verrutschen lässt.
  */
 body {
-  position: relative;
   width: 100%;
   min-height: 100%;
   background: var(--page-image) no-repeat, var(--page);
   overflow: visible;
   overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
@@ -79,6 +80,8 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* Felder sehen in jedem Browser gleich aus und sind groß genug für den Finger */

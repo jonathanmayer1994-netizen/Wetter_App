@@ -13,7 +13,7 @@ import { state } from '../../core/state.js';
 import { ModelGrid } from './modelGrid.js';
 import { nearestPoint, sampleLayer } from './pointGrid.js';
 import { precipitationAt } from './precipLayer.js';
-import { RainGrid, sampleRain } from './rainGrid.js';
+import { RainField, rainSampler } from './rainField.js';
 import { surfaceHeight } from './terrainView.js';
 
 /** Umkreis in Grad, in dem die eigene Vorhersage des gewählten Ortes in das Gitter einfließt. */
@@ -41,21 +41,29 @@ function homeSupport(ms, field, rain) {
   const height = surfaceHeight(finite(place.elevation) ? place.elevation : NaN, sampleLayer(field, 'elevation', place.lat, place.lon));
   const wetBulb = sampleLayer(field, 'seaWetBulb', place.lat, place.lon) - height * WET_BULB_LAPSE_RATE;
   const wetBulbShift = !phase || Number.isNaN(wetBulb) ? 0 : wetBulbForPhase(phase, wetBulb) - wetBulb;
-  // Das 1-km-Raster ist rund um den Ort genauer als ein weiter Übergang
-  const radius = rain && !Number.isNaN(sampleRain(rain, place.lat, place.lon)) ? HOME_RADIUS.inRaster : Math.max(HOME_RADIUS.min, Math.min(HOME_RADIUS.max, field.lattice.step * HOME_RADIUS.share));
+  // Die Raster sind rund um den Ort genauer als ein weiter Übergang
+  const isInRaster = rain && !Number.isNaN(rainSampler(rain, [place.lat], [place.lon]).rateAt(0, 0));
+  const radius = isInRaster ? HOME_RADIUS.inRaster : Math.max(HOME_RADIUS.min, Math.min(HOME_RADIUS.max, field.lattice.step * HOME_RADIUS.share));
   return { lat: place.lat, lon: place.lon, rate: own.rate, wetBulbShift, radius };
 }
 
-function precipMoment(frame) {
+function precipMoment(frame, rain) {
   const field = modelField(frame.timestampMs);
-  const rain = state.map.instance ? RainGrid.windowAt(frame.timestampMs, mapBounds()) : null;
-  return { radarPath: frame.radarPath, field, rain, home: homeSupport(frame.timestampMs, field, rain) };
+  return { radarPath: frame.radarPath, field, home: homeSupport(frame.timestampMs, field, rain) };
 }
 
-/** Niederschlag der beiden Zeitschritte, zwischen denen die Zeitleiste steht. */
-export const precipMoments = ({ frameA, frameB, morphAlpha }) => ({
-  a: precipMoment(frameA), b: frameB ? precipMoment(frameB) : null, alpha: morphAlpha
-});
+/**
+ * Niederschlag der beiden Zeitschritte, zwischen denen die Zeitleiste steht. Die Raster gelten für den Zeitpunkt selbst, damit der
+ * Regen auch zwischen zwei Schritten weiterzieht.
+ */
+export function precipMoments({ frame, frameA, frameB, morphAlpha }) {
+  const bounds = state.map.instance ? mapBounds() : null;
+  const rain = bounds && RainField.momentAt(frame.timestampMs, bounds);
+  return {
+    a: precipMoment(frameA, rain), b: frameB ? precipMoment(frameB, rain) : null, alpha: morphAlpha,
+    rain, isRainPending: Boolean(bounds) && RainField.isPending(frame.timestampMs, bounds)
+  };
+}
 
 /**
  * Modellwerte eines angetippten Punktes, die Temperatur auf seine Höhe umgerechnet. Ob dort Regen oder Schnee fällt, sagt
@@ -105,6 +113,6 @@ export function pointWeather(spec) {
     temp: values?.temp ?? null, wind: values?.wind ?? null, gusts: values?.gusts ?? null, windDeg: values?.windDeg ?? null,
     cloudCover: values?.cloudCover ?? null,
     source: isRadar ? spec.frame.kind : (hasData ? 'model' : null),
-    isRaster: precip.source === 'raster'
+    cellKm: precip.cellKm, hasRadar: precip.hasRadar
   };
 }

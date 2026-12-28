@@ -8,7 +8,12 @@ import {
 import { fetchRainRadar, parsePointRadar, radarRateAt } from '../core/rainRadar.js';
 import { DwdRadarStore } from '../features/map/dwdRadarStore.js';
 import { latToNormY, lonToNormX } from '../features/map/mapMercator.js';
-import { mockFetch } from './helpers/browser.js';
+import { installStorage, mockFetch } from './helpers/browser.js';
+
+installStorage();
+const { carrySampler, carryShare, isCarryFrame, radarCarryAt } = await import('../features/map/radarCarry.js');
+const { rainSampler } = await import('../features/map/rainField.js');
+const { ICON_D2 } = await import('../features/map/rainSources.js');
 
 test('das eigene Entpacken liefert dasselbe wie zlib und erkennt kaputte Daten', () => {
   let seed = 7;
@@ -53,11 +58,11 @@ test('die Abdeckung reicht über Deutschland und den Rand, nicht bis in die Süd
 });
 
 /** Gepacktes Radarbild mit Werten (0,01 mm je 5 Minuten) an einzelnen Orten */
-function frameWith(points) {
+function frameWith(points, reach = 2) {
   const raw = new Uint16Array(RADAR_COLS * RADAR_ROWS);
   for (const [lat, lon, value] of points) {
     const g = latLonToRadarGrid(lat, lon);
-    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) raw[(Math.round(g.row) + dr) * RADAR_COLS + Math.round(g.col) + dc] = value;
+    for (let dr = -reach; dr <= reach; dr++) for (let dc = -reach; dc <= reach; dc++) raw[(Math.round(g.row) + dr) * RADAR_COLS + Math.round(g.col) + dc] = value;
   }
   return zlib.deflateSync(Buffer.from(raw.buffer)).toString('base64');
 }
@@ -87,6 +92,37 @@ test('ein kaputtes Radarbild wird übergangen, das nächste trotzdem entpackt', 
   assert.equal(await new Promise((resolve) => DwdRadarStore.setOnReady(resolve)), 'gut');
   assert.equal(DwdRadarStore.request('kaputt'), false);
   assert.ok(Math.abs(DwdRadarStore.rateAt(47.73, 10.32, 'gut') - 1.2) < 0.01);
+});
+
+test('nach dem Ende der Radar-Vorhersage zieht ihr letztes Bild weiter und verliert an Gewicht', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const endMs = Date.parse('2026-12-28T12:00:00Z');
+  // Ein Regengebiet zieht in einer Stunde um 0,6 Längengrade nach Osten
+  const frame = (path, timeMs, lon) => ({ path, timeMs, isNowcast: true, data: frameWith([[51, lon, 50]], 25) });
+  DwdRadarStore.setFrames([frame('vorher', endMs - HOUR, 9), frame('zuletzt', endMs, 9.6)]);
+  assert.equal(radarCarryAt(endMs + HOUR), null, 'noch nicht entpackt');
+  await new Promise((resolve) => { DwdRadarStore.setOnReady((path) => { if (path === 'vorher') resolve(undefined); }); });
+
+  const carry = radarCarryAt(endMs + HOUR);
+  const rateAt = carrySampler(carry, [51, 60], [9, 10.2, 11.5], new Map());
+  assert.ok(Math.abs(rateAt(0, 1) - 6) < 0.05, `eine Stunde weiter: ${rateAt(0, 1)}`);
+  assert.equal(rateAt(0, 0), 0, 'an der alten Stelle ist es trocken');
+  assert.ok(Number.isNaN(rateAt(1, 1)), 'ohne Radar kein Wert');
+  assert.ok(isCarryFrame('zuletzt', endMs + HOUR) && !isCarryFrame('zuletzt', endMs + 4 * HOUR) && !isCarryFrame('anderes', endMs + HOUR));
+  assert.equal(radarCarryAt(endMs - HOUR), null, 'vorher gilt das Radar selbst');
+  assert.equal(radarCarryAt(endMs + 3 * HOUR), null);
+  assert.equal(carryShare(0), 1);
+  assert.ok(carryShare(0.25) > carryShare(1) && carryShare(1) > carryShare(2.4) && carryShare(2.4) < 0.1 && carryShare(2.7) === 0);
+
+  // Das Raster des Modells ist trocken: Der Regen kommt allein aus dem Radarbild
+  const { rows, cols } = ICON_D2.raster;
+  const dry = { source: ICON_D2, now: { row0: 0, col0: 0, rows, cols, values: new Uint16Array(rows * cols) }, next: null };
+  const sampler = rainSampler({ part: 0, layers: [dry], motion: null, carry }, [51], [10.2]);
+  assert.ok(Math.abs(sampler.rateAt(0, 0) - 6 * carry.share) < 0.05 && sampler.hasRadar);
+  const alone = rainSampler({ part: 0, layers: [], motion: null, carry }, [51], [10.2]);
+  assert.ok(Math.abs(alone.rateAt(0, 0) - 6) < 0.05 && alone.coverage === carry.share, 'solange die Raster laden, steht nicht nichts da');
+  DwdRadarStore.setFrames([]);
+  assert.equal(radarCarryAt(endMs + HOUR), null, 'nach einem Ausfall des Radars');
 });
 
 test('Messung und Radarvorhersage bleiben getrennt und gelten nur für ihren Zeitpunkt', () => {

@@ -1,5 +1,5 @@
 {
-  "version": "0.71.1",
-  "build": "20261228-1324",
-  "notes": "Das KI-Wettermodell AIFS macht die Temperatur genauer, vor allem ab dem dritten Tag. Mehrfaches Neuladen verbraucht keine zusätzlichen Abrufe mehr, Messwerte, Radar und Warnungen kommen trotzdem sofort neu."
+  "version": "0.72.1",
+  "build": "20261228-1515",
+  "notes": "Feste Navigationsleiste auf iPhone, iPad und Mac, direkter Sprung in die Mitteilungen beim Antippen einer iOS-Mitteilung, stabile Schriftgröße nach Sperren und Aufwecken sowie verbesserte Regen- und Tourenkarte."
 }

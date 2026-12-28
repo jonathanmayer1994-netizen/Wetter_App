@@ -12,6 +12,8 @@ export const RAIN_RASTER = Object.freeze({ lat0: 43.002, lon0: 5.0317, latStep: 
 export const RAIN_UNIT = 0.01;
 export const NO_RAIN_VALUE = 0xffff;
 
+/** @typedef {{ lat0: number, lon0: number, latStep: number, lonStep: number, rows: number, cols: number }} Raster */
+/** @typedef {{ row0: number, row1: number, col0: number, col1: number }} RasterArea */
 /** @typedef {{ row0: number, col0: number, rows: number, cols: number, startMs: number, hours: number, rates: Uint16Array }} RainFile */
 
 /**
@@ -43,5 +45,6 @@ export function readRainFile(buffer) {
     // Fehlwerte sind negativ
     rates[i] = amount < 0 ? NO_RAIN_VALUE : Math.min(NO_RAIN_VALUE - 1, Math.round((amount * factor) / RAIN_UNIT));
   }
-  return { row0: Math.round(row), col0: Math.round(col), rows, cols, startMs: Date.parse(`${since[1]}T${since[2]}:00Z`) + (steps[0] - 1) * HOUR, hours: times, rates };
+  const startMs = Date.parse(`${since[1]}T${since[2]}:00Z`) + (steps[0] - 1) * HOUR;
+  return { row0: Math.round(row), col0: Math.round(col), rows, cols, startMs, hours: times, rates };
 }

@@ -46,7 +46,9 @@ export const SOURCE_GROUPS = [
     id: 'radar', icon: '📡', title: 'Radar und Gewitter', short: 'Radar',
     items: [
       { name: 'DWD-Radarkomposit RV', text: 'Gemessener Niederschlag im 1-km-Raster alle 5 Minuten und Kurzfristvorhersage bis 2 Stunden, für Deutschland und angrenzende Gebiete. Es bestimmt auf der Karte, in der Hauptkarte und auf Touren den Regen der nächsten Stunden. Abruf über Bright Sky.', credit: DWD, license: CC_BY, url: 'https://www.dwd.de/opendata' },
-      { name: 'Karte bis 48 Stunden, Alpenraum', text: 'Stündlicher Niederschlag im 1-km-Raster von GeoSphere Austria, von Norditalien bis Mitteldeutschland (43 bis 51,5° Nord, 5 bis 22,5° Ost). Das ist eine Vorhersage und keine Messung.', credit: 'GeoSphere Austria', license: CC_BY, url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' },
+      { name: 'Karte bis 48 Stunden, Deutschland und Nachbarn', text: 'Stündlicher Niederschlag im 2-km-Raster aus ICON-D2, der mittlere Wert aus 20 Modellläufen. Das ist eine Vorhersage und keine Messung.', credit: DWD, license: CC_BY, url: 'https://www.dwd.de/copyright' },
+      { name: 'Karte bis 48 Stunden, Europa', text: 'Stündlicher Niederschlag im 7-km-Raster aus ICON-EU. Es füllt die Karte außerhalb des 2-km-Rasters und in den letzten Stunden. Das ist eine Vorhersage und keine Messung.', credit: DWD, license: CC_BY, url: 'https://www.dwd.de/copyright' },
+      { name: 'Karte bis 48 Stunden, Alpenraum', text: 'Stündlicher Niederschlag im 1-km-Raster von GeoSphere Austria, von Norditalien bis Mitteldeutschland (43 bis 51,5° Nord, 5 bis 22,5° Ost). Die Karte mittelt ihn mit dem 2-km-Raster des Deutschen Wetterdienstes. Das ist eine Vorhersage und keine Messung.', credit: 'GeoSphere Austria', license: CC_BY, url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' },
       { name: 'Karte bis 48 Stunden, übrige Werte und Gebiete', text: 'Stündliche Modellwerte an einem Raster von Punkten, dazwischen berechnet. Das ist eine Vorhersage und keine Messung.', credit: 'Open-Meteo', license: CC_BY, url: 'https://open-meteo.com/' },
       { name: 'Gewitterrisiko', text: 'Aus Wettercode und Gewitterenergie (CAPE) der Vorhersage berechnet. Die App zeigt keine gemessenen Blitze.', credit: 'Open-Meteo', license: CC_BY, url: 'https://open-meteo.com/' }
     ]
@@ -76,10 +78,9 @@ export const SOURCE_GROUPS = [
     id: 'maps', icon: '🗺️', title: 'Karten, Gelände und Orte', short: 'Karten und Orte',
     items: [
       { name: 'OpenStreetMap', text: 'Kartendaten für alle Karten. Auch die Beispieltouren Grünten, Ponten und Allgäu-Runde folgen Wegen aus OpenStreetMap.', credit: '© OpenStreetMap-Mitwirkende', license: { name: 'ODbL', url: 'https://opendatacommons.org/licenses/odbl/1-0/' }, url: 'https://www.openstreetmap.org/copyright' },
-      { name: 'OpenFreeMap', text: 'Helle und dunkle Karte im Schema von OpenMapTiles.', credit: 'OpenFreeMap © OpenMapTiles, Data from OpenStreetMap', url: 'https://openfreemap.org/' },
-      { name: 'OpenTopoMap', text: 'Topografische Karte mit Höhenlinien für Touren.', credit: '© OpenTopoMap', license: { name: 'CC BY-SA 3.0', url: 'https://creativecommons.org/licenses/by-sa/3.0/deed.de' }, url: 'https://opentopomap.org/' },
+      { name: 'OpenFreeMap', text: 'Grundlage der Wetterkarte und der Tourenkarte im Schema von OpenMapTiles.', credit: 'OpenFreeMap © OpenMapTiles, Data from OpenStreetMap', url: 'https://openfreemap.org/' },
       {
-        name: 'Terrain Tiles (AWS)', text: 'Geländehöhen für Karte, Hänge und Touren.', credit: 'Mapzen und die unten genannten Stellen', url: 'https://registry.opendata.aws/terrain-tiles/',
+        name: 'Terrain Tiles (AWS)', text: 'Geländehöhen für Schummerung, Höhenlinien, Hänge und Touren.', credit: 'Mapzen und die unten genannten Stellen', url: 'https://registry.opendata.aws/terrain-tiles/',
         more: {
           title: 'Alle Datenquellen der Geländehöhen', lang: 'en',
           lines: [

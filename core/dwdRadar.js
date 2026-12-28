@@ -10,7 +10,7 @@ export const RADAR_COLS = 1100;
 export const RADAR_ROWS = 1200;
 export const RADAR_STEP_MS = 5 * 60 * 1000;
 const RADAR_NOWCAST_MIN = 120;
-export const RADAR_ATTRIBUTION = 'Radar: © DWD (via Bright Sky)';
+export const RADAR_ATTRIBUTION = '© DWD (Radar via Bright Sky)';
 
 const DEG = Math.PI / 180;
 const A = 6378137;

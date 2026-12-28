@@ -110,6 +110,16 @@ def test_sample(t):
     app.pause(700)
     frame = app.js("() => ['#sports-map-container', '.tour-dock'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom, r.height]; })")
     t.check(frame[0][2] > 400 and frame[1][0] >= frame[0][1] - 1 and frame[1][1] <= 875, "Karte und Höhenprofil teilen sich den Bildschirm", frame)
+    # Alle vier Ebenen müssen auch in der größten Stufe scharf gezeichnet sein: zwei Bildpunkte je Punkt, nichts hochgezogen
+    app.js("() => window.state.sports.map.setView([47.05, 11.6], 18, { animate: false })")
+    drawn = """(pane) => {
+      const tiles = [...document.querySelectorAll(`#sports-map-container .leaflet-${pane}-pane canvas.leaflet-tile-loaded`)];
+      const size = window.state.sports.map.getSize();
+      const isInked = (tile) => tile.getContext('2d').getImageData(0, 0, tile.width, tile.height).data.some((v, i) => i % 4 === 3 && v > 0);
+      return tiles.length >= Math.floor(size.x / 256) * Math.floor(size.y / 256) && tiles.every((tile) => tile.offsetWidth === 256 && tile.width >= 256 * Math.min(2, devicePixelRatio)) && tiles.some(isInked);
+    }"""
+    for pane, name in (("tile", "Flächen"), ("terrain", "Schummerung und Höhenlinien"), ("lines", "Wege und Namen")):
+        t.check(app.until(f"() => ({drawn})({pane!r})"), f"{name} sind in Stufe 18 scharf gezeichnet")
     app.click("#sports-map-close-btn")
     app.pause(300)
     is_open = "() => document.getElementById('sports-map-wrapper').classList.contains('sports-map-fullscreen')"

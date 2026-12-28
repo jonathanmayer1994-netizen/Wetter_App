@@ -1,13 +1,24 @@
-/** BEST WEATHER — Tour: Strecke auf der Karte mit Wetter an den Stationen */
+/**
+ * BEST WEATHER — Tour: Strecke auf der Karte mit Wetter an den Stationen
+ *
+ * Die Karte zeichnet die App selbst: Flächen (topoStyle.js), Gelände (terrainLayer.js), dann Wege und Namen. So bleibt sie in jeder
+ * Stufe scharf. Angesehene Kacheln liegen auf dem Gerät (tileBytes.js) und sind auch ohne Empfang da.
+ */
 
 import '../../vendor/leaflet/leaflet.js';
 import { escapeHtml } from '../../core/domUtils.js';
 import { createSlopeLayer, SLOPE_CLASSES } from '../../core/geo/terrainTiles.js';
 import { state } from '../../core/state.js';
+import { createVectorLayer } from '../map/baseMap.js';
 import { clock, temp } from './format.js';
 import { currentSport, positionPoint, setPosition } from './session.js';
+import { createTopoTerrainLayer } from './terrainLayer.js';
+import { topoAreaStyle, topoLineStyle } from './topoStyle.js';
 
 const byId = (id) => document.getElementById(id);
+const MAX_ZOOM = 18;
+/** Ebenen unter der Strecke, von unten nach oben */
+const PANES = { terrain: 210, slopes: 220, lines: 230 };
 const LABEL_SIZE = { width: 96, height: 30 };
 const isFullscreen = () => Boolean(byId('sports-map-wrapper')?.classList.contains('sports-map-fullscreen'));
 const PRIORITY = { start: 0, finish: 1, top: 2, waypoint: 3, pass: 4, between: 5 };
@@ -31,8 +42,12 @@ let slopeLayer = null;
 function createMap() {
   const container = byId('sports-map-container');
   if (!container) return null;
-  const map = L.map(container, { zoomControl: false, attributionControl: false, maxZoom: 17 });
-  L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxNativeZoom: 17, maxZoom: 17, subdomains: ['a', 'b', 'c'], crossOrigin: 'anonymous' }).addTo(map);
+  const map = L.map(container, { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: MAX_ZOOM });
+  for (const [name, zIndex] of Object.entries(PANES)) Object.assign(map.createPane(name).style, { zIndex: String(zIndex), pointerEvents: 'none' });
+  const onError = (err) => console.warn('[Tour] Karte nicht verfügbar:', err.message);
+  createVectorLayer(topoAreaStyle, { pane: 'tilePane', maxZoom: MAX_ZOOM, onError }).addTo(map);
+  createTopoTerrainLayer({ pane: 'terrain', maxZoom: MAX_ZOOM }).addTo(map);
+  createVectorLayer(topoLineStyle, { pane: 'lines', maxZoom: MAX_ZOOM }).addTo(map);
   map.on('zoomend moveend', arrangeLabels);
   new ResizeObserver(() => requestAnimationFrame(() => map.invalidateSize({ animate: false, pan: false }))).observe(container);
   state.sports.map = map;
@@ -113,7 +128,7 @@ export function showSlopes(isOn) {
   const { map } = state.sports;
   if (!map) return;
   slopeLayer?.remove();
-  slopeLayer = isOn ? createSlopeLayer(L).addTo(map) : null;
+  slopeLayer = isOn ? createSlopeLayer(L, { pane: 'slopes' }).addTo(map) : null;
   byId('sports-slope-overlay-btn')?.setAttribute('aria-pressed', String(isOn));
   const legend = byId('sports-slope-legend');
   if (!legend) return;

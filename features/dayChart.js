@@ -15,6 +15,10 @@ import { toLocationClockHM } from '../core/timeUtils.js';
 const HOURS = 24;
 /** Mindesthöhe der Regenachse in mm, damit kleine Mengen auch klein aussehen. */
 const RAIN_AXIS_MM = 2;
+/** Kleinste Schrift der App (--text-xs); darunter wird die Wertezeile kürzer statt kleiner. */
+const SMALLEST_TEXT_PX = 12;
+/** Was dann entfällt, in dieser Reihenfolge: das Wort „Uhr“, das Regenrisiko */
+const SHORTENED = ['is-short', 'is-tight'];
 
 const across = (hour) => (Math.max(0, Math.min(HOURS, hour)) / HOURS) * 100;
 const degrees = (celsius) => (finite(celsius) ? `${Math.round(convertTemp(celsius))}°` : '–');
@@ -67,10 +71,11 @@ const readoutText = (day, h) => {
   const sun = minutesOfSun(day, h);
   const [amount, chance] = [day.precip[h], day.pop[h]];
   return {
-    time: `${h} bis ${h + 1} Uhr`,
+    time: `${h} bis ${h + 1}`,
     temp: degrees(day.temps[h]),
     sun: sun === null ? '–' : `${sun} min`,
-    rain: amount === null ? '–' : `${formatNumber(amount, 1)} mm${chance === null ? '' : ` (${Math.round(chance)} %)`}`,
+    rain: amount === null ? '–' : `${formatNumber(amount, 1)} mm`,
+    chance: amount === null || chance === null ? '' : ` (${Math.round(chance)} %)`,
     rainIcon: amount >= 0.1 || chance >= 10 ? phaseOfHour(day, h).icon : '💧'
   };
 };
@@ -98,8 +103,8 @@ export function renderDayChart(card, { day, midnightTemp = null, isToday = false
     <div class="day-chart-hud">
       <span class="dch-idle">Diagramm berühren für genaue Werte</span>
       <span class="dch-active" hidden>
-        <strong class="dch-val-time"></strong><span>🌡️ <span class="dch-val-temp"></span></span>
-        <span>☀️ <span class="dch-val-sun"></span></span><span><span class="dch-precip-icon">💧</span> <span class="dch-val-precip"></span></span>
+        <strong class="dch-val-time"><span class="dch-val-hours"></span><span class="dch-unit"> Uhr</span></strong><span>🌡️ <span class="dch-val-temp"></span></span>
+        <span>☀️ <span class="dch-val-sun"></span></span><span><span class="dch-precip-icon">💧</span> <span class="dch-val-precip"><span class="dch-val-rain"></span><span class="dch-val-chance"></span></span></span>
       </span>
     </div>
     <div class="day-chart${hasSunTimes ? ' has-sky' : ''}">
@@ -118,29 +123,68 @@ export function renderDayChart(card, { day, midnightTemp = null, isToday = false
   setupReadout(card, day);
 }
 
+/**
+ * Hält die Werte einer Stunde in einer Zeile. Maßgeblich ist der längste Text des Tages: Er bestimmt Schriftgröße und Platz jeder
+ * Angabe, deshalb springt beim Ziehen nichts.
+ */
+function fitReadout(row, texts, write) {
+  const parts = /** @type {HTMLElement[]} */ ([...row.children]);
+  const longest = (key) => texts.reduce((best, r) => (r[key].length > best.length ? r[key] : best), '');
+  row.classList.remove(...SHORTENED);
+  row.style.fontSize = '';
+  parts.forEach((part) => { part.style.minWidth = ''; });
+  write({ ...texts[0], ...Object.fromEntries(['time', 'temp', 'sun', 'rain', 'chance'].map((key) => [key, longest(key)])) });
+
+  const isTooWide = () => row.scrollWidth > row.clientWidth;
+  const shrink = () => {
+    row.style.fontSize = '';
+    for (let size = parseFloat(getComputedStyle(row).fontSize); isTooWide() && size > SMALLEST_TEXT_PX;) {
+      size = Math.max(SMALLEST_TEXT_PX, size - 0.5);
+      row.style.fontSize = `${size}px`;
+    }
+  };
+  shrink();
+  for (const step of SHORTENED) {
+    if (!isTooWide()) break;
+    row.classList.add(step);
+    shrink();
+  }
+  const widths = parts.map((part) => part.getBoundingClientRect().width);
+  parts.forEach((part, i) => { part.style.minWidth = `${widths[i]}px`; });
+}
+
 function setupReadout(card, day) {
   const plot = /** @type {HTMLElement} */ (card.querySelector('.day-chart-svg-wrap'));
   const [idle, active, band] = ['.dch-idle', '.dch-active', '.dc-hour'].map((s) => /** @type {HTMLElement} */ (card.querySelector(s)));
   const set = (name, value) => { card.querySelector(name).textContent = value; };
+  const texts = Array.from({ length: HOURS }, (_, h) => readoutText(day, h));
   let selected = 12;
+  let fittedFor = '';
 
   const describe = (h) => {
-    const r = readoutText(day, h);
+    const r = texts[h];
     plot.setAttribute('aria-valuenow', String(h));
-    plot.setAttribute('aria-valuetext', `${h} bis ${h + 1} Uhr: ${r.temp}, ${r.sun} Sonne, ${r.rain} Niederschlag`);
+    plot.setAttribute('aria-valuetext', `${h} bis ${h + 1} Uhr: ${r.temp}, ${r.sun} Sonne, ${r.rain}${r.chance} Niederschlag`);
     return r;
   };
-  const show = (hour) => {
-    selected = Math.max(0, Math.min(HOURS - 1, hour));
-    const r = describe(selected);
-    set('.dch-val-time', r.time);
+  const write = (r) => {
+    set('.dch-val-hours', r.time);
     set('.dch-val-temp', r.temp);
     set('.dch-val-sun', r.sun);
     set('.dch-precip-icon', r.rainIcon);
-    set('.dch-val-precip', r.rain);
-    band.style.left = `${across(selected)}%`;
+    set('.dch-val-rain', r.rain);
+    set('.dch-val-chance', r.chance);
+  };
+  const show = (hour) => {
+    selected = Math.max(0, Math.min(HOURS - 1, hour));
     idle.hidden = true;
     active.hidden = band.hidden = false;
+    // Neu einpassen, wenn das Gerät gedreht oder die Schriftgröße geändert wurde
+    const space = `${active.clientWidth} ${getComputedStyle(document.documentElement).fontSize}`;
+    if (space !== fittedFor) fitReadout(active, texts, write);
+    fittedFor = space;
+    write(describe(selected));
+    band.style.left = `${across(selected)}%`;
   };
   const showAt = (/** @type {PointerEvent} */ e) => {
     const box = plot.getBoundingClientRect();

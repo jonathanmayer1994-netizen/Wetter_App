@@ -1106,13 +1106,35 @@
   color: var(--text-3);
 }
 
+/* Immer eine Zeile: features/dayChart.js verkleinert die Schrift, bis der längste Text des Tages passt */
 .dch-active {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.875rem;
+  gap: 0.6em;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--text-1);
   font-variant-numeric: tabular-nums;
+}
+
+.dch-active > * {
+  flex: none;
+}
+
+/* Feste Breite, auch solange das Symbol noch nicht gezeichnet ist */
+.dch-precip-icon {
+  display: inline-flex;
+  justify-content: center;
+  width: 1.15em;
+  overflow: clip;
+}
+
+.dch-active.is-tight {
+  gap: 0.35em;
+}
+
+.dch-active.is-short .dch-unit,
+.dch-active.is-tight .dch-val-chance {
+  display: none;
 }
 
 .day-chart {

@@ -131,9 +131,12 @@ export function renderRainChart(container, { steps, endLabel, kept, ...data }) {
   if (keptIndex >= 0) show(keptIndex);
 }
 
-/** Nach einer Berührung bleibt das Feld offen, bis daneben getippt wird. */
+/** Nach einer Berührung bleibt das Feld offen, bis daneben getippt wird, mit der Maus, bis sie woanders ist. */
 export function setupRainChart() {
-  document.addEventListener('pointerdown', (e) => {
+  const closeOutside = (e) => {
     if (openMs !== null && !/** @type {Element} */ (e.target).closest?.('.rain-chart-plot')) closeOpen();
-  });
+  };
+  document.addEventListener('pointerdown', closeOutside);
+  // Wird das Diagramm unter dem Zeiger neu gezeichnet, meldet Safari sein Verlassen nicht
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') closeOutside(e); });
 }

@@ -36,6 +36,8 @@ export const API_SERVICES = [
   { id: 'geosphere', name: 'GeoSphere Austria', hosts: /^dataset\.api\.hub\.geosphere\.at$/, official: { hour: 240 }, own: { minute: 60, hour: 180, day: 1500 } },
   // Ohne veröffentlichte Zahl gilt eine Menge, die ein Mensch beim Benutzen nicht erreicht
   { id: 'brightsky', name: 'Bright Sky (DWD)', hosts: /^api\.brightsky\.dev$/, official: {}, own: { minute: 120, hour: 900, day: 3000 } },
+  // Die Karte lädt je Stunde der Zeitleiste eine kleine Datei
+  { id: 'dwd', name: 'Deutscher Wetterdienst (Karte)', hosts: /^maps\.dwd\.de$/, official: {}, own: { minute: 300, hour: 2000, day: 8000 } },
   { id: 'met-norway', name: 'MET Norway', hosts: /^api\.met\.no$/, official: { minute: 1200 }, own: { minute: 20, hour: 100, day: 400 } },
   { id: 'iem', name: 'Iowa Environmental Mesonet', hosts: /^mesonet\.agron\.iastate\.edu$/, official: { minute: 60 }, own: { minute: 10, hour: 60, day: 300 } }
 ];

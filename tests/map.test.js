@@ -13,7 +13,7 @@ const { buildFrames, describeFrameTime, frameIndexForTime, getInterpolatedRadarS
 const { MIN_MAP_ZOOM, ModelGrid, VIEW_POINTS, pointValuesAt } = await import('../features/map/modelGrid.js');
 const { PointGrid, nearestPoint, sampleLayer } = await import('../features/map/pointGrid.js');
 const { pollenAt } = await import('../features/map/pollenGrid.js');
-const { PRECIP_STEPS, phaseIndex, precipColor, precipTier, tierColor } = await import('../features/map/precipColors.js');
+const { PRECIP_CLASSES, PRECIP_STEPS, phaseIndex, precipColor, precipTier, tierColor } = await import('../features/map/precipColors.js');
 const { pointWeather } = await import('../features/map/mapWeather.js');
 const { precipitationAt } = await import('../features/map/precipLayer.js');
 const { WET_BULB_LAPSE_RATE, phaseFromSnowShare, snowShareFromWetBulb } = await import('../core/physics/precipAndComfort.js');
@@ -209,7 +209,10 @@ test('Pollen an einer Stelle: stärkste Art zuerst, ohne Daten keine Angabe', ()
 // --- Farben, Gelände und Adressen ---
 
 test('Farbstufen des Niederschlags', () => {
-  assert.deepEqual([0, 0.05, 0.1, 2.4, 2.5, 9.9, 10, 24.9, 25, 80, NaN].map(precipTier), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 0]);
+  assert.deepEqual([0, 0.05, 0.1, 0.29, 0.3, 1, 2.4, 2.5, 5, 9.9, 10, 24.9, 25, 80, NaN].map(precipTier), [0, 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 6, 7, 7, 0]);
+  for (const { until, tiers } of PRECIP_CLASSES) {
+    if (until) assert.deepEqual([precipTier(until - 0.01), precipTier(until)], [tiers.at(-1), tiers.at(-1) + 1], `die Legende stimmt bei ${until} mm/h`);
+  }
   assert.deepEqual([0, 0.3, 0.9].map(phaseIndex), [1, 2, 3]);
   const out = [0, 0, 0, 0];
   precipColor(0, 0.01, 0, 0, true, out);
@@ -220,8 +223,8 @@ test('Farbstufen des Niederschlags', () => {
   const [below, above] = [tierColor(2, 1, false), tierColor(3, 1, false)];
   assert.ok(out[0] >= Math.min(below[0], above[0]) && out[0] <= Math.max(below[0], above[0]), 'an der Grenze ein Übergang');
   for (const isDark of [true, false]) {
-    const colors = [1, 2, 3].flatMap((phase) => [1, 2, 3, 4].map((tier) => tierColor(tier, phase, isDark).join()));
-    assert.equal(new Set(colors).size, 6, 'vier Farben für Regen, je eine für Schneeregen und Schnee');
+    const colors = [1, 2, 3].flatMap((phase) => [1, 2, 3, 4, 5, 6, 7].map((tier) => tierColor(tier, phase, isDark).join()));
+    assert.equal(new Set(colors).size, 21, 'jede Stufe jeder Art ist zu unterscheiden');
   }
 });
 

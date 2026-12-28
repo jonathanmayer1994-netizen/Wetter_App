@@ -21,13 +21,15 @@ import { clearMapLabels, updateMapLabels } from './map/mapLabels.js';
 import { updateMapLegend } from './map/mapLegend.js';
 import {
   ensureFreshMapRadar, getActiveInterpolatedRadarSpec, getInterpolatedRadarSpec, realignRadarTimelineTimestamps, setTimelineRenderer,
-  setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, toggleRadarPlay
+  setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, toggleRadarPlay, updateKindChip
 } from './map/mapTimeline.js';
+import { weatherMapStyle } from './map/mapStyle.js';
 import { hideRoute, focusRoute, isRouteShown, START_ZOOM, syncRoute } from './map/mapRoute.js';
 import { mapBounds } from './map/mapWeather.js';
 import { MIN_MAP_ZOOM, ModelGrid } from './map/modelGrid.js';
 import { PollenGrid } from './map/pollenGrid.js';
-import { RainGrid } from './map/rainGrid.js';
+import { isCarryFrame } from './map/radarCarry.js';
+import { RainField } from './map/rainField.js';
 import { updateTerrainView } from './map/terrainView.js';
 import { initMapSolarTransition, isMapCurrentlyDark, updateMapSolarTransition } from './mapSolar.js';
 
@@ -88,7 +90,7 @@ function requestMapData() {
   if (!map || !isMapVisible()) return;
   const bounds = mapBounds();
   ModelGrid.request(bounds);
-  if ((state.map.activeOverlay || 'precip') === 'precip') RainGrid.request(bounds, getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now());
+  if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(bounds, getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now());
   if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds, 280);
   if (['precip', 'temp'].includes(state.map.activeOverlay)) updateTerrainView(bounds, map.getZoom(), refreshMap);
 }
@@ -96,14 +98,14 @@ function requestMapData() {
 setTimelineRenderer(renderMap);
 ModelGrid.onChange = refreshMap;
 PollenGrid.onChange = refreshMap;
-RainGrid.onChange = () => {
-  syncMapHudControls();
+RainField.setOnChange(() => {
+  updateKindChip();
   refreshMap();
-};
+});
 DwdRadarStore.setOnReady((path) => {
   const spec = getActiveInterpolatedRadarSpec();
   // Vorausgeladene Radarbilder zeichnen die Karte nur neu, wenn sie gerade sichtbar sind
-  if (spec && [spec.frameA, spec.frameB].some((frame) => frame?.radarPath === path)) refreshMap();
+  if (spec && ([spec.frameA, spec.frameB].some((frame) => frame?.radarPath === path) || isCarryFrame(path, spec.frame.timestampMs))) refreshMap();
 });
 
 // --- Aufbau ---------------------------------------------------------------------------------------------------
@@ -208,6 +210,7 @@ function setupMapMovement(map) {
     });
   });
   map.on('moveend', () => {
+    syncMapHudControls();
     if (!isMapVisible() || state.map._suppressNextMoveEndRender) return;
     syncTopReliefVisibility();
     requestMapData();
@@ -270,15 +273,15 @@ function setMapBaseLayer(key) {
   }
 
   const { maxZoom } = conf;
-  state.map.baseTileLayer = createVectorLayer(conf.vector, {
-    labels: false, pane: 'tilePane', maxZoom, onError: (err) => console.warn('[Karte] Basiskarte nicht verfügbar:', err.message)
+  state.map.baseTileLayer = createVectorLayer(weatherMapStyle(conf.vector, { labels: false }), {
+    pane: 'tilePane', maxZoom, onError: (err) => console.warn('[Karte] Basiskarte nicht verfügbar:', err.message)
   }).addTo(map);
   state.map.hillshadeTileLayer = createReliefLayer({ pane: 'hillshadePane', mode: conf.relief, opacity: conf.isDark ? 0.8 : 0.55, maxZoom }).addTo(map);
   if (conf.topRelief) {
     state.map.topReliefLayer = createReliefLayer({ pane: 'topReliefPane', mode: 'multiply', opacity: 0.44, maxZoom, className: 'map-relief-tile' });
     syncTopReliefVisibility();
   }
-  state.map.baseLabelsLayer = createVectorLayer(conf.vector, { labels: true, pane: 'labelsOverlayPane', maxZoom }).addTo(map);
+  state.map.baseLabelsLayer = createVectorLayer(weatherMapStyle(conf.vector, { labels: true }), { pane: 'labelsOverlayPane', maxZoom }).addTo(map);
   updateMapSolarTransition();
   updateMapLegend();
   syncMapHudControls();

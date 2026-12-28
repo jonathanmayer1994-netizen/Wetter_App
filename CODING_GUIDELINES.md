@@ -333,7 +333,7 @@ const rain = hourly.precipitation[i];
 ## 10. Abrufe bei Diensten
 
 - JSON von Wetter- und Ortsdiensten läuft **nur** über `resilientFetch` aus `httpClient.js`. Das bringt Zwischenspeicher, Zeitgrenze, Pause nach 429, gemeinsame Abrufe und Ersatz bei Ausfall mit.
-- Direktes `fetch` gibt es nur für eigene Dateien, Kartenkacheln, die Regendatei der Karte und das Push-Relay.
+- Direktes `fetch` gibt es nur für eigene Dateien, Kartenkacheln, die Regendateien der Karte und das Push-Relay.
 - `core/apiBudget.js` zählt jeden Abruf und hält ihn vor der Grenze des Anbieters zurück. Ein neuer Dienst bekommt dort seine Grenze. Abrufe, ohne die die App auskommt, tragen `optional: true`.
 - Jeder Abruf eines Ortes bekommt ein `signal` und lässt sich abbrechen.
 - `AbortError` ist kein Fehler. Er wird weitergereicht und nie gemeldet.
@@ -573,7 +573,7 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 ## 20. Service Worker und Updates
 
 - `sw.js` gilt nur für die Web-App. Er hebt eine Version vollständig auf oder gar nicht. Dateien verschiedener Versionen dürfen sich nie mischen.
-- Wetterdaten speichert er nicht, das macht `httpClient.js`.
+- Wetterdaten und Kartenkacheln speichert er nicht, das machen `httpClient.js` und `core/geo/tileBytes.js`.
 - Eine neue Version wird angeboten und erst nach Zustimmung aktiv. Kein erzwungenes Neuladen.
 - Dateiliste und Kennung schreibt `scripts/generate-sw-manifest.mjs` beim Bauen. Nie von Hand ändern.
 - Eine Mitteilung wird immer angezeigt, auch wenn ihr Inhalt beschädigt ist. Sonst entzieht der Browser die Erlaubnis.

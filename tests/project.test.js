@@ -27,7 +27,7 @@ test('jeder Server, den die App ansprechen darf, steht in der Datenschutzerklär
 });
 
 test('Hintergrund-Skripte werden so gestartet, dass der Build sie findet', () => {
-  for (const [file, worker] of [['core/backgroundCanvas.js', '../background.worker.js'], ['features/tour/session.js', '../../gpx.worker.js'], ['features/map/rainGrid.js', '../../rain.worker.js']]) {
+  for (const [file, worker] of [['core/backgroundCanvas.js', '../background.worker.js'], ['features/tour/session.js', '../../gpx.worker.js'], ['features/map/rainReader.js', '../../rain.worker.js']]) {
     assert.ok(read(file).includes(`new Worker(new URL('${worker}', import.meta.url), { type: 'module' })`), file);
   }
 });

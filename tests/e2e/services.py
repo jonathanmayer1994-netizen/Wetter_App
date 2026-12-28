@@ -18,9 +18,11 @@ import struct
 import zlib
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 CET = timezone(timedelta(hours=1))
+MAP_TILE = Path(__file__).parent.parent / "fixtures/map-14.pbf"
 NOW = datetime(2026, 11, 24, 13, 20, tzinfo=CET)
 TODAY = NOW.replace(hour=0, minute=0)
 HOUR = timedelta(hours=1)
@@ -97,11 +99,6 @@ def terrain_tile():
             row += bytes((int(value) >> 8, int(value) & 255, int((value % 1) * 256)))
         rows.append(bytes(row))
     return png(256, 256, rows)
-
-
-@lru_cache(maxsize=None)
-def picture_tile():
-    return png(1, 1, [bytes((120, 130, 110))])
 
 
 class UnknownRequest(Exception):
@@ -411,6 +408,19 @@ class Services:
         amounts = tuple(round(self.hour_values(t.astimezone(CET), 700)["precipitation"] * 100) for t in times)
         return rain_file(rows[0], len(rows), cols[0], len(cols), start.strftime("%Y-%m-%d %H:%M:%S"), amounts)
 
+    def rain_image(self, url):
+        """Eine Stunde aus ICON-D2 oder ICON-EU mit denselben Mengen; nicht vorhandene Läufe meldet der Dienst als Text."""
+        subsets = dict(re.fullmatch(r"(\w+)\((.*)\)", part).groups() for part in parse_qs(urlsplit(url).query)["subset"])
+        end, run = (datetime.fromisoformat(subsets[key].strip('"').replace("Z", "+00:00")) for key in ("time", "REFERENCE_TIME"))
+        if not timedelta(0) < end - run <= timedelta(hours=48) or run > NOW - timedelta(hours=2):
+            return b"<ows:ExceptionReport/>", "application/xml"
+        south, north = (float(v) for v in subsets["Lat"].split(","))
+        west, east = (float(v) for v in subsets["Long"].split(","))
+        amount = self.hour_values(end.astimezone(CET), 700)["precipitation"]
+        if "Probabilities" in subsets.get("ENSEMBLE_PRODUCT", ""):
+            amount = 100 if amount >= 0.1 else 0
+        return rain_tiff(south, west, north, east, amount), "image/tiff"
+
     # --- Verteiler -------------------------------------------------------------------------------------------------
 
     def answer(self, url):
@@ -452,6 +462,8 @@ class Services:
             if path.endswith("/nwp-v2-1h-1km"):
                 return 200, self.rain_forecast(query), "application/x-netcdf"
             data = {"stations": []} if path.endswith("/metadata") else {"timestamps": [], "features": []}
+        elif host == "maps.dwd.de":
+            return (200, *self.rain_image(url))
         elif host == "data.geo.admin.ch":
             data = {"type": "FeatureCollection", "features": []}
         elif host in ("api.weather.gov", "api.weather.gc.ca"):
@@ -468,12 +480,11 @@ class Services:
             data = {"bulletins": [self.bulletin("AT-07-SELLRAIN", "AT-07-14"), self.bulletin("DE-BY-ALL", "DE-BY-10")]}
         elif host == "tiles.openfreemap.org":
             if path != "/planet":
-                return 200, b"", "application/x-protobuf"
+                # Echte Kachel aus Vals in Tirol (© OpenStreetMap-Mitwirkende, ODbL); die gröberen Stufen bleiben leer
+                return 200, MAP_TILE.read_bytes() if "/14/" in path else b"", "application/x-protobuf"
             data = {"tilejson": "3.0.0", "tiles": ["https://tiles.openfreemap.org/planet/20261118_001001_pt/{z}/{x}/{y}.pbf"], "minzoom": 0, "maxzoom": 14}
         elif host == "elevation-tiles-prod.s3.amazonaws.com":
             return 200, terrain_tile(), "image/png"
-        elif host.endswith("tile.opentopomap.org"):
-            return 200, picture_tile(), "image/png"
         if data is None:
             raise UnknownRequest(url)
         return 200, data, "application/json"
@@ -507,6 +518,30 @@ def radar_picture(is_raining):
     empty = bytes(2 * cols)
     raw = b"".join(bytes(line) if abs(y - row) <= 30 else empty for y in range(rows))
     return base64.b64encode(zlib.compress(raw)).decode()
+
+
+@lru_cache(maxsize=64)
+def rain_tiff(south, west, north, east, amount):
+    """GeoTIFF mit überall derselben Menge, aufgebaut wie beim Geodienst des DWD."""
+    step, size = 0.05, 64
+    width, height = (int((to - start) / step) + 3 for start, to in ((west, east), (south, north)))
+    tiles = -(-width // size) * -(-height // size)
+    packed = zlib.compress(struct.pack(">d", amount) * size * size)
+    transform = struct.pack(">16d", step, 0, 0, west - step, 0, -step, 0, north + step, *([0] * 7), 1)
+    fields = [(256, 3, width), (257, 3, height), (258, 3, 64), (259, 3, 32946), (277, 3, 1), (322, 3, size), (323, 3, size), (324, 4, None), (325, 4, None), (339, 3, 3), (34264, 12, None)]
+    extra = 8 + 2 + 12 * len(fields) + 4
+    at = extra + len(transform) + 8 * tiles
+    lists = {324: struct.pack(f">{tiles}I", *[at] * tiles), 325: struct.pack(f">{tiles}I", *[len(packed)] * tiles)}
+    out = b"MM" + struct.pack(">HIH", 42, 8, len(fields))
+    for tag, kind, value in fields:
+        if tag == 34264:
+            out += struct.pack(">HHII", tag, kind, 16, extra)
+        elif tag in lists:
+            place = extra + len(transform) + (4 * tiles if tag == 325 else 0)
+            out += struct.pack(">HHI", tag, kind, tiles) + (lists[tag] if tiles == 1 else struct.pack(">I", place))
+        else:
+            out += struct.pack(">HHIHH", tag, kind, 1, value, 0)
+    return out + bytes(4) + transform + lists[324] + lists[325] + packed
 
 
 @lru_cache(maxsize=8)

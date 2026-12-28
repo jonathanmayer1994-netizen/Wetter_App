@@ -30,16 +30,30 @@
   const IOS_STANDARD_PX = 17;
 
   /**
-   * Übernimmt die Textgröße aus den iOS-Einstellungen. Alle Größen der App hängen davon ab, deshalb ist bei schmalen
-   * Fenstern früher Schluss: Mindestens 300 Bildpunkte der gewohnten Breite müssen übrig bleiben.
+   * Übernimmt die Textgröße aus den iOS-/macOS-Einstellungen ohne Nebeneffekte.
+   * Die Messung läuft in einem eigenen Hilfselement statt direkt an `<html>`: So überschreibt
+   * WebKit nach Sperren/Aufwecken nie die bestehende Schriftgröße und skaliert nichts doppelt.
    */
+  function readOsBodySizePx() {
+    if (!window.CSS?.supports?.('font', '-apple-system-body')) return NaN;
+    const probe = document.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;top:-9999px;left:0;visibility:hidden;pointer-events:none;font:-apple-system-body;-webkit-text-size-adjust:100%;text-size-adjust:100%;';
+    probe.textContent = 'M';
+    const host = document.body || root;
+    host.appendChild(probe);
+    const size = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    return size;
+  }
+
   function applyTextSize() {
-    if (!window.CSS?.supports?.('font', '-apple-system-body')) return;
-    root.style.font = '-apple-system-body';
-    const size = parseFloat(getComputedStyle(root).fontSize);
-    root.style.font = '';
-    const scale = Math.min(size / IOS_STANDARD_PX, 1.6, window.innerWidth / 300);
-    root.style.fontSize = scale > 1.02 ? `${Math.round(scale * 100)}%` : '';
+    const size = readOsBodySizePx();
+    if (!Number.isFinite(size) || size < 10 || size > 60) return;
+    const maxScale = Math.max(1, Math.min(1.6, window.innerWidth / 300));
+    const scale = Math.min(size / IOS_STANDARD_PX, maxScale);
+    const next = scale > 1.02 ? `${Math.round(scale * 100)}%` : '';
+    if (root.style.fontSize !== next) root.style.fontSize = next;
   }
 
   // --- Höhe des Fensters -----------------------------------------------------------------------------------------------
@@ -78,13 +92,17 @@
   window.addEventListener('pageshow', () => {
     applyTheme();
     applyHeight();
+    requestAnimationFrame(applyTextSize);
   }, { passive: true });
   window.addEventListener('orientationchange', () => [60, 260].forEach((ms) => setTimeout(applyHeight, ms)), { passive: true });
   window.visualViewport?.addEventListener('resize', applyHeight, { passive: true });
   document.addEventListener('focusout', () => setTimeout(applyHeight, 80));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    applyTextSize();
-    setTimeout(applyHeight, 40);
+    // Erst nach dem ersten sichtbaren Bild messen, wenn WebKit das Display wieder aufgebaut hat
+    requestAnimationFrame(() => {
+      applyTextSize();
+      setTimeout(applyHeight, 40);
+    });
   });
 })();

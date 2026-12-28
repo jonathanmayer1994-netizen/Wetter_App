@@ -10,8 +10,34 @@ import {
 } from '../notification-store.js';
 
 const byId = (id) => document.getElementById(id);
+const PENDING_NOTIF_CACHE = 'bw-pending-notif-v1';
+const PENDING_NOTIF_URL = '/__bw_pending_notif__';
+const PENDING_MAX_AGE_MS = 60 * 1000;
 /** Mitteilung, die jemand gerade angetippt hat */
 let highlightId = null;
+
+async function clearPendingOpen() {
+  try {
+    const cache = await window.caches?.open(PENDING_NOTIF_CACHE);
+    await cache?.delete(PENDING_NOTIF_URL);
+  } catch (_) {
+    // Cache API nicht verfügbar
+  }
+}
+
+async function consumePendingOpen() {
+  try {
+    const cache = await window.caches?.open(PENDING_NOTIF_CACHE);
+    const res = await cache?.match(PENDING_NOTIF_URL);
+    if (!res) return;
+    await cache.delete(PENDING_NOTIF_URL);
+    const data = await res.json();
+    if (!data || Date.now() - Number(data.ts || 0) > PENDING_MAX_AGE_MS) return;
+    openFromNotification({ tab: data.tab, id: data.id || null });
+  } catch (_) {
+    // Cache API nicht verfügbar oder beschädigter Eintrag
+  }
+}
 
 async function renderUnreadDot() {
   byId('notif-unread-dot').hidden = !(await getUnreadNotificationCount());
@@ -84,14 +110,27 @@ export function setupFeed() {
   // Die App wurde durch Antippen einer Mitteilung gestartet
   const params = new URLSearchParams(window.location.search);
   if (params.has('openNotif')) {
+    clearPendingOpen();
     openFromNotification({ tab: params.get('tab'), id: params.get('notifId') });
     for (const key of ['openNotif', 'tab', 'overlay', 'notifId']) params.delete(key);
     const rest = params.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+  } else {
+    consumePendingOpen();
   }
   navigator.serviceWorker?.addEventListener('message', ({ data }) => {
-    if (data?.type === 'NOTIFICATION_OPENED') openFromNotification({ tab: data.tab, id: data.notifId });
+    if (data?.type === 'NOTIFICATION_OPENED') {
+      clearPendingOpen();
+      openFromNotification({ tab: data.tab, id: data.notifId });
+    }
   });
-  window.addEventListener('bw:openNotificationFeed', (/** @type {CustomEvent} */ e) => openFromNotification({ tab: e.detail?.tab, id: e.detail?.id ?? null }));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) consumePendingOpen();
+  });
+  window.addEventListener('pageshow', consumePendingOpen);
+  window.addEventListener('bw:openNotificationFeed', (/** @type {CustomEvent} */ e) => {
+    clearPendingOpen();
+    openFromNotification({ tab: e.detail?.tab, id: e.detail?.id ?? null });
+  });
   renderUnreadDot();
 }

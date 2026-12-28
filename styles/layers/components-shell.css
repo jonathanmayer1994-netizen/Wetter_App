@@ -143,6 +143,7 @@
   max-width: 76.25rem;
   min-height: var(--app-height, 100dvh);
   margin-inline: auto;
+  overflow-x: clip;
   padding-block: calc(env(safe-area-inset-top, 0px) + 0.75rem) calc(env(safe-area-inset-bottom, 0px) + 3rem);
   padding-inline: max(var(--layout-side), env(safe-area-inset-left, 0px)) max(var(--layout-side), env(safe-area-inset-right, 0px));
 }
@@ -628,9 +629,13 @@
 }
 
 @media (max-width: 768px) and (orientation: portrait) {
-  /* `--dock-nudge` hält die Leiste auf iOS an ihrem Platz (core/dockAnchor.js) */
+  /*
+   * Eigene GPU-Ebene + `--dock-nudge` / `--dock-offset-y` halten die Leiste auf iOS auch bei
+   * schnellem Scrollen, Tastatur-, Tab- oder Höhenwechseln sicher am unteren Rand (WebKit 297779).
+   */
   .mobile-bottom-nav {
     position: fixed;
+    top: auto;
     right: 0.875rem;
     bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px) + var(--dock-nudge, 0px));
     left: 0.875rem;
@@ -643,6 +648,8 @@
     border-radius: 2rem;
     background: var(--bar);
     box-shadow: var(--bar-shadow);
+    transform: translate3d(0, var(--dock-offset-y, 0px), 0);
+    backface-visibility: hidden;
   }
 
   .mbn-btn {

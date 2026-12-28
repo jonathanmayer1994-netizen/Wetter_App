@@ -1,8 +1,8 @@
 /**
  * BEST WEATHER — Service Worker (nur Web-App)
  *
- * Drei Aufgaben: Er speichert alle Dateien einer Version gemeinsam, hebt angesehene Bildkacheln der Tourkarte auf und
- * zeigt Push-Mitteilungen an. Wetterdaten speichert die App selbst (httpClient.js), hier laufen sie nur durch.
+ * Zwei Aufgaben: Er speichert alle Dateien einer Version gemeinsam und zeigt Push-Mitteilungen an. Wetterdaten (httpClient.js)
+ * und Kartenkacheln (core/geo/tileBytes.js) speichert die App selbst, hier laufen sie nur durch.
  *
  * Kennung und Dateiliste schreibt scripts/generate-sw-manifest.mjs beim Bauen an den Anfang dieser Datei. Fehlen sie
  * wie im Quellordner, kommt alles aus dem Netz.
@@ -12,11 +12,6 @@ const VERSION = self.__BW_BUILD_HASH || '';
 const APP_FILES = self.__BW_PRECACHE_MANIFEST || [];
 const CACHE_PREFIX = 'best-weather-';
 const APP_CACHE = `${CACHE_PREFIX}app-${VERSION}`;
-const TILE_CACHE = `${CACHE_PREFIX}picture-tiles`;
-const MAX_TILES = 1000;
-const TILE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-/** Bildkacheln der Tourkarte */
-const isPictureTile = ({ hostname }) => hostname.endsWith('.tile.opentopomap.org');
 
 // --- App-Dateien ---------------------------------------------------------------------------------------------
 
@@ -42,11 +37,8 @@ self.addEventListener('install', (event) => event.waitUntil(storeAppFiles()));
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
   const names = await caches.keys();
   await Promise.all(names
-    .filter((name) => name.startsWith(CACHE_PREFIX) && name !== APP_CACHE && name !== TILE_CACHE)
+    .filter((name) => name.startsWith(CACHE_PREFIX) && name !== APP_CACHE)
     .map((name) => caches.delete(name)));
-  // Kacheln, die keine Karte mehr anfragt, würden sonst nur Platz belegen
-  const tiles = await caches.open(TILE_CACHE);
-  await Promise.all((await tiles.keys()).filter(({ url }) => !isPictureTile(new URL(url))).map((tile) => tiles.delete(tile)));
   await self.clients.claim();
 })()));
 
@@ -72,42 +64,12 @@ async function serveAppFile(request, { pathname }) {
   }
 }
 
-// --- Bildkacheln der Tourkarte ------------------------------------------------------------------------------------
-
-let storedTiles = 0;
-
-async function storeTile(cache, request, response) {
-  const headers = new Headers(response.headers);
-  headers.set('x-bw-stored-at', String(Date.now()));
-  await cache.put(request, new Response(await response.blob(), { headers }));
-  storedTiles += 1;
-  if (storedTiles % 50 !== 1) return;
-  // Die Liste beginnt mit der ältesten Kachel
-  const tiles = await cache.keys();
-  await Promise.all(tiles.slice(0, Math.max(0, tiles.length - MAX_TILES)).map((tile) => cache.delete(tile)));
-}
-
-async function serveTile(event) {
-  const { request } = event;
-  const cache = await caches.open(TILE_CACHE);
-  const stored = await cache.match(request);
-  if (stored && Date.now() - Number(stored.headers.get('x-bw-stored-at')) < TILE_MAX_AGE_MS) return stored;
-  const loading = fetch(request).then((response) => {
-    if (response.status === 200) event.waitUntil(storeTile(cache, request, response.clone()).catch(() => {}));
-    return response;
-  });
-  if (!stored) return loading;
-  event.waitUntil(loading.catch(() => {}));
-  return stored;
-}
-
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET') return;
-  if (isPictureTile(url)) event.respondWith(serveTile(event));
   // `netcheck` prüft, ob gerade Empfang besteht, und muss deshalb ins Netz
-  else if (VERSION && url.origin === self.location.origin && !url.searchParams.has('netcheck')) event.respondWith(serveAppFile(request, url));
+  if (VERSION && url.origin === self.location.origin && !url.searchParams.has('netcheck')) event.respondWith(serveAppFile(request, url));
 });
 
 // --- Push-Mitteilungen ------------------------------------------------------------------------------------------
@@ -193,16 +155,51 @@ async function showMessage(payload) {
 
 self.addEventListener('push', (event) => event.waitUntil(showMessage(readPayload(event.data))));
 
-/** Holt die App nach vorn oder öffnet sie am passenden Tab. */
-async function openApp({ id, tab = 'tab-overview' }) {
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const { pathname } = new URL(self.registration.scope);
-  const app = windows.find(({ url }) => [pathname, `${pathname}index.html`].includes(new URL(url).pathname));
-  if (app) {
-    app.postMessage({ type: 'NOTIFICATION_OPENED', tab, notifId: id });
-    return app.focus();
+const PENDING_NOTIF_CACHE = 'bw-pending-notif-v1';
+const PENDING_NOTIF_URL = '/__bw_pending_notif__';
+
+/** Merkt die angetippte Mitteilung kurzzeitig, falls iOS die App erst aufwecken muss. */
+async function storePendingOpen({ id, tab }) {
+  try {
+    const cache = await caches.open(PENDING_NOTIF_CACHE);
+    await cache.put(
+      PENDING_NOTIF_URL,
+      new Response(JSON.stringify({ id: id || null, tab: tab || 'tab-overview', ts: Date.now() }), {
+        headers: { 'Content-Type': 'application/json' }
+      })
+    );
+  } catch (_) {
+    // Ohne Cache API bleiben URL-Parameter und postMessage aktiv
   }
-  return self.clients.openWindow(`./index.html?${new URLSearchParams({ openNotif: '1', tab, notifId: id || '' })}`);
+}
+
+/** Holt die App nach vorn oder öffnet sie am passenden Tab — immer mit offener Mitteilungsliste. */
+async function openApp({ id, tab = 'tab-overview' }) {
+  const safeTab = typeof tab === 'string' && tab.startsWith('tab-') ? tab : 'tab-overview';
+  const query = new URLSearchParams({ openNotif: '1', tab: safeTab, notifId: id || '' });
+  const targetUrl = new URL(`./index.html?${query}`, self.registration.scope).href;
+  await storePendingOpen({ id, tab: safeTab });
+
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const scopePath = new URL(self.registration.scope).pathname.replace(/\/$/, '');
+  const app = windows.find(({ url }) => {
+    try {
+      const p = new URL(url).pathname.replace(/\/$/, '');
+      return p === scopePath || p === `${scopePath}/index.html`;
+    } catch {
+      return false;
+    }
+  });
+  if (app) {
+    try {
+      await app.focus();
+      app.postMessage({ type: 'NOTIFICATION_OPENED', tab: safeTab, notifId: id || null });
+      return app;
+    } catch (_) {
+      // Auf iOS schlägt focus() bei eingefrorenen Fenstern gelegentlich fehl -> neu öffnen
+    }
+  }
+  return self.clients.openWindow(targetUrl);
 }
 
 self.addEventListener('notificationclick', (event) => {

@@ -13,9 +13,12 @@ import { normXToLon, normYToLat } from './mapMercator.js';
 /** Ein entpacktes Bild braucht 1,3 MB, eine ganze Zeitleiste hat 25. */
 const MAX_DECODED = 32;
 const VIEW_STEPS = 1024;
+const HOUR = 60 * 60 * 1000;
 
 /** @type {Map<string, string>} Kennung → gepacktes Bild */
 let packed = new Map();
+/** @type {{ last: { path: string, timeMs: number }, before: { path: string, timeMs: number } } | null} */
+let end = null;
 /** @type {Map<string, Uint8Array>} Kennung → entpacktes Bild, zuletzt benutzte am Ende */
 const decoded = new Map();
 let queue = [];
@@ -69,7 +72,13 @@ export const DwdRadarStore = {
     packed = new Map(frames.map((frame) => [frame.path, frame.data]));
     for (const path of [...decoded.keys()]) if (!packed.has(path)) decoded.delete(path);
     queue = queue.filter((path) => packed.has(path));
+    const last = frames.filter((frame) => frame.isNowcast).at(-1);
+    const before = last && frames.find((frame) => frame.timeMs === last.timeMs - HOUR);
+    end = before ? { last, before } : null;
   },
+
+  /** Letztes Bild der Radar-Vorhersage und das eine Stunde davor oder null. */
+  forecastEnd: () => (end && packed.has(end.last.path) && packed.has(end.before.path) ? end : null),
 
   /** true, wenn das Bild bereit ist; sonst wird es entpackt, eines nach dem anderen, damit die Karte flüssig bleibt. */
   request(path) {

@@ -60,6 +60,22 @@ Die letzte Zeile ist der Normalfall für einen Wohnort: Dort hilft die Anpassung
 
 Widget und Siri der iOS-App laden selbst, deshalb ist das Lernen im iOS-Bau aus (`LEARNS_LOCAL_TEMPERATURE`). Die Werte entlang einer Tour, das Kartenbild und Mitteilungen des Push-Dienstes nennen die Temperatur des Wetterdienstes.
 
+## Regen auf der Karte
+
+| Zeit | Quelle | Raster |
+| --- | --- | --- |
+| Rückblick bis +2 Stunden | Radar des DWD, danach dessen Vorhersage | 1 km |
+| +2 bis gut +4½ Stunden | letztes Radarbild auf seiner Zugbahn, geht in die Raster darunter über (`radarCarry.js`) | 1 km |
+| bis +48 Stunden | Alpenraum: GeoSphere Austria und ICON-D2 je zur Hälfte | 1 und 2 km |
+| | Deutschland und Nachbarn: Ensemble ICON-D2 mit 20 Läufen | 2 km |
+| | übriges Europa und ab etwa +42 Stunden: ICON-EU | 7 km |
+| | außerhalb Europas: Punktgitter von Open-Meteo | grob, je nach Stufe |
+
+- **Aus 20 Läufen wird ein Bild.** Das Mittel allein verwischt Schauer zu Flächen. `rainPattern.js` stellt mit der Regenwahrscheinlichkeit die nasse Fläche und die Spitzen wieder her, die Menge bleibt.
+- **Zwischen zwei Stunden zieht der Regen weiter** (`rainMotion.js`), statt an zwei Stellen halb zu erscheinen.
+- **Grenze:** Auch das feinste Raster ist eine Vorhersage. Wo genau ein einzelner Schauer in zehn Stunden fällt, weiß kein Modell.
+- Geprüft wurde an Radarbildern vom 27. und 28. Dezember 2026, also an einer einzigen Wetterlage. Für Sommergewitter fehlt die Prüfung noch.
+
 ## Grenzen der kostenlosen Dienste
 
 `core/apiBudget.js` zählt jeden Abruf vor dem Senden, in gleitenden Fenstern und so, wie der Anbieter zählt (bei Open-Meteo je Ort, je zehn Werte, je zwei Wochen).
@@ -69,6 +85,7 @@ Widget und Siri der iOS-App laden selbst, deshalb ist das Lernen im iOS-Bau aus 
 | Open-Meteo | 600 je Minute, 5.000 je Stunde, 10.000 am Tag, 300.000 im Monat | 480 / 3.000 / 6.000 / 120.000 | **nein**, auch nicht mit Werbung oder Abo |
 | GeoSphere Austria | 240 je Stunde | 180 | ja, CC BY 4.0 |
 | Bright Sky (DWD) | keine Zahl | 120 je Minute, 3.000 am Tag | ja, CC BY 4.0 |
+| Geodienst des DWD (Karte) | keine Zahl | 300 je Minute, 8.000 am Tag | ja, CC BY 4.0 |
 | MET Norway | 20 je Sekunde und Anwendung | 20 je Minute, 400 am Tag | ja, CC BY 4.0; die Anwendung muss erkennbar sein (im Browser über die Herkunftsadresse) |
 | Iowa Environmental Mesonet | 1 je Sekunde | 10 je Minute, 300 am Tag | ja, mit Nennung |
 

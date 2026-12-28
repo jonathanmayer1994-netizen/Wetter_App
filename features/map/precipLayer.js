@@ -1,9 +1,9 @@
 /**
  * BEST WEATHER — Niederschlagskarte
  *
- * Wo das DWD-Radar misst, zeigt die Karte das Radar und bis zwei Stunden voraus dessen Vorhersage. Danach folgt im
- * Alpenraum die Vorhersage im 1-km-Raster (rainGrid.js), sonst das Gitter des Wettermodells; am Rand des Rasters gehen
- * beide ineinander über. Ob Regen oder Schnee fällt, folgt aus Temperatur und Feuchte des Modells und der Geländehöhe.
+ * Wo das DWD-Radar misst, zeigt die Karte das Radar und bis zwei Stunden voraus dessen Vorhersage. Danach folgen in Europa die
+ * Raster aus rainField.js, sonst das Punktgitter des Wettermodells; am Rand der Raster gehen beide ineinander über. Ob Regen
+ * oder Schnee fällt, folgt aus Temperatur und Feuchte des Modells und der Geländehöhe.
  */
 
 import { WET_RATE } from '../../core/conditions.js';
@@ -12,20 +12,22 @@ import { DwdRadarStore } from './dwdRadarStore.js';
 import { normXToLon, normYToLat } from './mapMercator.js';
 import { sampleLayer, samplerOf } from './pointGrid.js';
 import { TIER_EDGE, phaseIndex, precipColor, solidTier, tierColor } from './precipColors.js';
-import { RAIN_RASTER } from './rainFile.js';
-import { rainAtCell, sampleRain } from './rainGrid.js';
+import { rainSampler } from './rainField.js';
 import { heightAt, surfaceHeight, terrainState } from './terrainView.js';
 
 /**
  * @typedef {object} PrecipMoment Niederschlag eines Zeitpunkts
  * @property {string} radarPath Radarbild oder '' ohne Radar
  * @property {import('./pointGrid.js').ModelField | null} field
- * @property {ReturnType<import('./rainGrid.js').RainRaster['windowAt']>} [rain] Vorhersage im 1-km-Raster
  * @property {{ lat: number, lon: number, rate: number, wetBulbShift: number, radius: number } | null} [home] eigene Vorhersage des gewählten Ortes
  */
 
-const rasterRow = (lat) => (lat - RAIN_RASTER.lat0) / RAIN_RASTER.latStep;
-const rasterCol = (lon) => (lon - RAIN_RASTER.lon0) / RAIN_RASTER.lonStep;
+/** @typedef {import('./rainField.js').RainMoment} RainMoment */
+/**
+ * @typedef {{ a: PrecipMoment, b?: PrecipMoment | null, alpha?: number, rain?: RainMoment | null, isRainPending?: boolean }} PrecipSpec
+ *   `rain` gilt genau für den gezeigten Zeitpunkt; solange es noch lädt (`isRainPending`), zählt auch das grobe Punktgitter nicht
+ */
+
 const mix = (a, b, share) => (share === 0 ? a : a * (1 - share) + b * share);
 
 /** Gewicht der eigenen Vorhersage des gewählten Ortes: 1 am Ort, mit der Entfernung gegen 0 */
@@ -37,44 +39,42 @@ const homeWeight = (home, lat, lon) => Math.exp(-(((lat - home.lat) / home.radiu
  */
 export const modelRate = (rate) => (rate < 0.05 ? rate * 2 : (rate < 0.2 ? 0.1 + ((rate - 0.05) * 2) / 3 : rate));
 
-/** So viele Zellen breit geht das 1-km-Raster an seinem Rand in das Modellgitter über. */
-const RASTER_EDGE = 30;
-/** Gewicht des Rasters in einer Zeile oder Spalte: 0 am Rand, 1 im Inneren */
-const rasterShare = (cell, count) => Math.max(0, Math.min(1, Math.min(cell, count - 1 - cell) / RASTER_EDGE));
-
-/** Vorhersage aus dem 1-km-Raster und dem Modellgitter; fehlt eine der beiden, gilt die andere. */
+/** Vorhersage aus den Rastern und dem Punktgitter; fehlt eine der beiden, gilt die andere. */
 const joinForecasts = (fine, coarse, share) => {
   if (Number.isNaN(fine)) return coarse;
   return Number.isNaN(coarse) ? fine : mix(coarse, fine, share);
 };
 
-/** @returns {{ rate: number, source: 'radar' | 'raster' | 'model' | null }} */
-function momentAt(moment, lat, lon) {
-  if (moment.radarPath) {
-    const rate = DwdRadarStore.rateAt(lat, lon, moment.radarPath);
-    if (!Number.isNaN(rate)) return { rate, source: 'radar' };
-  }
-  const { rain, field, home } = moment;
-  const fine = rain ? sampleRain(rain, lat, lon) : NaN;
-  const isFine = !Number.isNaN(fine);
-  const share = Math.min(rasterShare(rasterRow(lat), RAIN_RASTER.rows), rasterShare(rasterCol(lon), RAIN_RASTER.cols));
-  const forecast = joinForecasts(fine, field ? modelRate(sampleLayer(field, 'rate', lat, lon)) : NaN, share);
-  // Rund um den gewählten Ort zählt dessen eigene Vorhersage
-  const rate = home ? mix(forecast, home.rate, homeWeight(home, lat, lon)) : forecast;
-  return { rate, source: Number.isNaN(rate) ? null : (isFine ? 'raster' : 'model') };
-}
+/**
+ * @typedef {object} PointPrecip
+ * @property {number | null} rate
+ * @property {'radar' | 'raster' | 'model' | null} source
+ * @property {number | null} cellKm feinstes Raster, das mitzählt
+ * @property {boolean} hasRadar Zählt im Raster das letzte Radarbild mit?
+ * @property {'rain' | 'sleet' | 'snow' | null} phase
+ */
 
 /**
  * Niederschlag an einem Punkt nach derselben Regel wie das gezeichnete Bild.
  * @param {number} lat
  * @param {number} lon
- * @param {{ a: PrecipMoment, b?: PrecipMoment | null, alpha?: number }} spec
+ * @param {PrecipSpec} spec
  * @param {number} terrain Geländehöhe oder NaN
- * @returns {{ rate: number | null, source: 'radar' | 'raster' | 'model' | null, phase: 'rain' | 'sleet' | 'snow' | null }}
+ * @returns {PointPrecip}
  */
-export function precipitationAt(lat, lon, { a, b = null, alpha = 0 }, terrain) {
-  const first = momentAt(a, lat, lon);
-  const second = b && alpha > 0 ? momentAt(b, lat, lon) : null;
+export function precipitationAt(lat, lon, { a, b = null, alpha = 0, rain = null, isRainPending = false }, terrain) {
+  const sampler = rain ? rainSampler(rain, [lat], [lon]) : null;
+  const fine = sampler ? sampler.rateAt(0, 0) : NaN;
+  const rateIn = (/** @type {PrecipMoment} */ { radarPath, field, home }) => {
+    const measured = radarPath ? DwdRadarStore.rateAt(lat, lon, radarPath) : NaN;
+    if (!Number.isNaN(measured)) return { rate: measured, source: /** @type {const} */ ('radar') };
+    const forecast = joinForecasts(fine, field && !isRainPending ? modelRate(sampleLayer(field, 'rate', lat, lon)) : NaN, sampler?.coverage ?? 0);
+    // Rund um den gewählten Ort zählt dessen eigene Vorhersage
+    const rate = home ? mix(forecast, home.rate, homeWeight(home, lat, lon)) : forecast;
+    return { rate, source: Number.isNaN(rate) ? null : (Number.isNaN(fine) ? /** @type {const} */ ('model') : /** @type {const} */ ('raster')) };
+  };
+  const first = rateIn(a);
+  const second = b && alpha > 0 ? rateIn(b) : null;
   const rate = second ? mix(first.rate, second.rate, alpha) : first.rate;
   const near = second && alpha >= 0.5 ? { moment: b, source: second.source } : { moment: a, source: first.source };
   const { field, home } = near.moment;
@@ -84,7 +84,11 @@ export function precipitationAt(lat, lon, { a, b = null, alpha = 0 }, terrain) {
     const wetBulb = sampleLayer(field, 'seaWetBulb', lat, lon) - height * WET_BULB_LAPSE_RATE + (home ? home.wetBulbShift * homeWeight(home, lat, lon) : 0);
     if (!Number.isNaN(wetBulb)) phase = phaseFromSnowShare(snowShareFromWetBulb(wetBulb));
   }
-  return { rate: Number.isNaN(rate) ? null : Math.round(rate * 100) / 100, source: near.source, phase };
+  const isRaster = near.source === 'raster';
+  return {
+    rate: Number.isNaN(rate) ? null : Math.round(rate * 100) / 100, source: near.source,
+    cellKm: isRaster ? sampler.cellKm : null, hasRadar: isRaster && sampler.hasRadar, phase
+  };
 }
 
 // --- Zeichnen --------------------------------------------------------------------------------------
@@ -110,7 +114,7 @@ function ensurePool(size) {
 /** @type {{ key: string, grid: ReturnType<typeof buildGrid> } | null} */
 let lastGrid = null;
 
-/** Rechenpunkte des Ausschnitts mit Koordinaten, Geländehöhe und Lage im 1-km-Raster */
+/** Rechenpunkte des Ausschnitts mit Koordinaten und Geländehöhe; `rainCache` behält deren Lage in den Regenrastern */
 function buildGrid(vp) {
   const cols = Math.ceil(vp.width / STEP) + 1;
   const rows = Math.ceil(vp.height / STEP) + 1;
@@ -120,11 +124,7 @@ function buildGrid(vp) {
   const lat = normY.map(normYToLat);
   const height = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) height[r * cols + c] = heightAt(normX[c], normY[r]);
-  const [rainRow, rainCol] = [lat.map(rasterRow), lon.map(rasterCol)];
-  return {
-    cols, rows, normX, normY, lon, lat, height, rainRow, rainCol,
-    rowShare: rainRow.map((v) => rasterShare(v, RAIN_RASTER.rows)), colShare: rainCol.map((v) => rasterShare(v, RAIN_RASTER.cols))
-  };
+  return { cols, rows, normX, normY, lon, lat, height, rainCache: new Map() };
 }
 
 function gridOf(vp) {
@@ -136,26 +136,27 @@ function gridOf(vp) {
 /** Glocke rund um den gewählten Ort, je Spalte und Zeile vorberechnet. */
 const bell = (values, center, radius) => Float32Array.from(values, (v) => Math.exp(-(((v - center) / radius) ** 2)));
 
-function prepareMoment(moment, grid) {
+function prepareMoment(moment, grid, isRainPending) {
   const radar = moment.radarPath && DwdRadarStore.request(moment.radarPath)
     ? DwdRadarStore.prepareView(moment.radarPath, grid.normX[0], grid.normX[grid.cols - 1], grid.normY[0], grid.normY[grid.rows - 1])
     : null;
-  const { home, field, rain = null } = moment;
+  const { home, field } = moment;
   return {
-    radar, home, rain, model: field ? samplerOf(field, 'rate') : null,
+    radar, home, model: field && !isRainPending ? samplerOf(field, 'rate') : null,
     homeCols: home ? bell(grid.lon, home.lon, home.radius * 1.5) : null,
     homeRows: home ? bell(grid.lat, home.lat, home.radius) : null
   };
 }
 
-function rateOf(prepared, grid, r, c) {
+/** Rate eines Zeitpunkts; `rain` rechnet erst, wenn dort kein Radar misst. */
+function rateOf(prepared, rain, grid, r, c) {
   if (prepared.radar) {
     const measured = DwdRadarStore.rateInView(prepared.radar, grid.normX[c], grid.normY[r]);
     if (!Number.isNaN(measured)) return measured;
   }
-  let rate = prepared.rain ? rainAtCell(prepared.rain, grid.rainRow[r], grid.rainCol[c]) : NaN;
-  const share = Math.min(grid.rowShare[r], grid.colShare[c]);
-  if (prepared.model && (share < 1 || Number.isNaN(rate))) rate = joinForecasts(rate, modelRate(prepared.model(grid.lat[r], grid.lon[c])), share);
+  const fine = rain ? rain.rateAt(r, c) : NaN;
+  const needsModel = prepared.model && (Number.isNaN(fine) || rain.coverage < 1);
+  const rate = needsModel ? joinForecasts(fine, modelRate(prepared.model(grid.lat[r], grid.lon[c])), rain?.coverage ?? 0) : fine;
   return prepared.home ? mix(rate, prepared.home.rate, prepared.homeRows[r] * prepared.homeCols[c]) : rate;
 }
 
@@ -197,10 +198,11 @@ const FOG_COLOR = { dark: [156, 128, 162, 98], light: [124, 122, 136, 96] };
 const packed = (/** @type {number[]} */ [r, g, b, a]) => ((Math.round(a) << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
 
 /** Rate, Schneeanteil und tiefe Wolken aller Rechenpunkte. @returns {{ isWet: boolean, isFoggy: boolean }} */
-function fillPool(grid, { a, b, alpha, showPhase, showFog }) {
+function fillPool(grid, { a, b, alpha, rain, isRainPending, showPhase, showFog }) {
   const { cols, rows, lat, lon, height } = grid;
-  const first = prepareMoment(a, grid);
-  const second = b && alpha > 0 ? prepareMoment(b, grid) : null;
+  const first = prepareMoment(a, grid, isRainPending);
+  const second = b && alpha > 0 ? prepareMoment(b, grid, isRainPending) : null;
+  const sampler = rain ? rainSampler(rain, lat, lon, grid.rainCache) : null;
   const field = (alpha >= 0.5 && b?.field) || a.field || b?.field || null;
   const homeMoment = alpha >= 0.5 && second?.home ? second : first;
   const shift = homeMoment.home?.wetBulbShift || 0;
@@ -212,8 +214,8 @@ function fillPool(grid, { a, b, alpha, showPhase, showFog }) {
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
-      let rate = rateOf(first, grid, r, c);
-      if (second) rate = mix(rate, rateOf(second, grid, r, c), alpha);
+      let rate = rateOf(first, sampler, grid, r, c);
+      if (second) rate = mix(rate, rateOf(second, sampler, grid, r, c), alpha);
       if (rate >= WET_RATE * 0.4) {
         pool.rate[i] = rate;
         if (rate >= WET_RATE) isWet = true;
@@ -237,14 +239,14 @@ function fillPool(grid, { a, b, alpha, showPhase, showFog }) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ originX: number, originY: number, worldSize: number, width: number, height: number, zoom: number }} vp
- * @param {{ a: PrecipMoment, b?: PrecipMoment | null, alpha?: number, isDark: boolean, showPhase: boolean, showFog: boolean }} spec
+ * @param {PrecipSpec & { isDark: boolean, showPhase: boolean, showFog: boolean }} spec
  */
-export function drawPrecipitation(ctx, vp, { a, b = null, alpha = 0, isDark, showPhase, showFog }) {
+export function drawPrecipitation(ctx, vp, { a, b = null, alpha = 0, rain = null, isRainPending = false, isDark, showPhase, showFog }) {
   const { width, height } = vp;
   const grid = gridOf(vp);
   const { cols, rows } = grid;
   ensurePool(cols * rows);
-  const { isWet, isFoggy } = fillPool(grid, { a, b, alpha, showPhase, showFog });
+  const { isWet, isFoggy } = fillPool(grid, { a, b, alpha, rain, isRainPending, showPhase, showFog });
   if (!isWet && !isFoggy) {
     ctx.clearRect(0, 0, width, height);
     return;

@@ -1,4 +1,4 @@
-"""Web-App mit Service Worker: Start ohne Netz, neue Versionen, Bildkacheln und Push-Mitteilungen (prüft den fertigen Bau)"""
+"""Web-App mit Service Worker: Start ohne Netz, neue Versionen, Tourkarte und Push-Mitteilungen (prüft den fertigen Bau)"""
 
 import json
 import os
@@ -20,8 +20,8 @@ CACHES = """async () => {
   for (const name of await caches.keys()) out[name] = (await (await caches.open(name)).keys()).map((request) => request.url);
   return out;
 }"""
-PICTURES = "() => [...document.querySelectorAll('.leaflet-container img.leaflet-tile')].filter((img) => img.src.includes('opentopomap') && img.naturalWidth > 0).length > 3"
-NO_NETWORK = [r"ERR_INTERNET_DISCONNECTED|ERR_FAILED|ERR_EMPTY_RESPONSE|status of 503|Could not connect|offline|Failed to load resource"]
+TOUR_MAP = "() => document.querySelectorAll('#sports-map-container .leaflet-terrain-pane canvas.leaflet-tile-loaded').length > 3"
+NO_NETWORK = [r"ERR_INTERNET_DISCONNECTED|ERR_FAILED|ERR_EMPTY_RESPONSE|status of 503|Could not connect|offline|Failed to load resource|due to access control checks"]
 
 
 def stamp(folder):
@@ -69,11 +69,11 @@ def test_install_and_offline(t, build):
     weather = [is_stored for url, is_stored in answers if "api.open-meteo.com" in url]
     t.check(not any(weather), "Wetterabfragen laufen am Service Worker vorbei", weather)
 
-    if IS_CHROMIUM:
-        t.section("Bilder der Tourkarte")
-        app.tab("tab-sports")
-        t.check(app.until(PICTURES), "werden angezeigt")
-        t.check(app.until("async () => (await (await caches.open('best-weather-picture-tiles')).keys()).length > 3"), "und bleiben auf dem Gerät")
+    t.section("Tourkarte")
+    app.tab("tab-sports")
+    t.check(app.until(TOUR_MAP), "zeigt das Gelände")
+    # Das Speichern läuft nach dem Zeichnen weiter
+    app.pause(800)
 
     t.section("Ohne Netz")
     app.allowed_logs = NO_NETWORK
@@ -90,8 +90,8 @@ def test_install_and_offline(t, build):
     for tab in ("tab-mountain", "tab-sports", "tab-settings", "tab-map"):
         app.tab(tab)
         t.check(app.until(f"() => [...document.querySelectorAll('#{tab} .glass-card, #{tab} .leaflet-container')].some((el) => el.getClientRects().length > 0)"), f"öffnet {tab}")
-        if IS_CHROMIUM and tab == "tab-sports":
-            t.check(app.until(PICTURES), "zeigt gespeicherte Bilder der Tourkarte")
+        if tab == "tab-sports":
+            t.check(app.until(TOUR_MAP), "zeigt die gespeicherte Tourkarte")
     app.page.goto(f"{app.url}/privacy.html")
     t.check("Datenschutz" in app.text("h1"), "Datenschutzerklärung öffnet", app.text("h1"))
     app.page.goto(f"{app.url}/gibt-es-nicht.html")
@@ -127,8 +127,8 @@ def test_updates(t, build):
     t.check(not app.js(notice) and app.text("#daily-title") == title, "die alte läuft heil weiter", app.text("#daily-title"))
 
     t.section("Neue Version")
-    tiles = ["https://a.tile.opentopomap.org/9/1/1.png", "https://tiles.maps.eox.at/9/1/1.jpg"]
-    app.js("async (urls) => { const cache = await caches.open('best-weather-picture-tiles'); for (const url of urls) await cache.put(url, new Response('x')); }", tiles)
+    # Bis Version 0.71 lagen hier Bildkacheln der alten Tourkarte
+    app.js("async () => (await caches.open('best-weather-picture-tiles')).put('https://a.tile.opentopomap.org/9/1/1.png', new Response('x'))")
     (build / "sw.js").write_text(good)
     app.reload()
     t.check(app.until(notice, 10000), "wird angeboten")
@@ -140,8 +140,7 @@ def test_updates(t, build):
     t.equal(app.text("#daily-title"), f"{title} neu", "„Jetzt laden“ schaltet um")
     now = list(app_cache(app))
     t.check(len(now) == 1 and now != first, "die alte Version ist gelöscht", [first, now])
-    kept = app.js(CACHES)["best-weather-picture-tiles"]
-    t.check(tiles[0] in kept and tiles[1] not in kept, "Kacheln entfernter Karten sind weg, die der Tourkarte bleiben", kept)
+    t.check("best-weather-picture-tiles" not in app.js(CACHES), "die Bildkacheln der alten Tourkarte sind weg", list(app.js(CACHES)))
     t.check(not app.js(notice), "danach kein weiterer Hinweis")
     t.close(app)
 

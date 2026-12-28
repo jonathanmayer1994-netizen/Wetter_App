@@ -86,7 +86,9 @@ class App:
         self.errors, self.logs = [], []
         self.allowed_logs = []
         page.on("pageerror", lambda e: self.errors.append(str(e)[:300]))
-        page.on("console", lambda m: self.logs.append(f"{m.text[:300]} {m.location.get('url', '')}") if m.type == "error" else None)
+        # Bei langen Adressen steht der Grund erst am Ende
+        shorten = lambda text: text if len(text) <= 300 else f"{text[:200]} … {text[-100:]}"  # noqa: E731
+        page.on("console", lambda m: self.logs.append(f"{shorten(m.text)} {m.location.get('url', '')}") if m.type == "error" else None)
 
     def start(self, query="", place=None):
         self.page.goto(f"{self.url}/index.html{query}", wait_until="domcontentloaded")

@@ -19,7 +19,7 @@ import { updateMapSolarTransition } from '../mapSolar.js';
 import { DwdRadarStore } from './dwdRadarStore.js';
 import { mapBounds, pointWeather } from './mapWeather.js';
 import { ModelGrid } from './modelGrid.js';
-import { RainGrid } from './rainGrid.js';
+import { RainField } from './rainField.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -219,6 +219,17 @@ function paintLine(hasRadar) {
   }));
 }
 
+/** Woher der gezeigte Niederschlag stammt; solange die Vorhersage noch lädt, sagt das Feld das. */
+export function updateKindChip(spec = getActiveInterpolatedRadarSpec()) {
+  const chip = byId('radar-mode-chip');
+  if (!chip || !spec) return;
+  const kind = hasRadarHere() ? spec.frame.kind : 'model';
+  const isPending = kind === 'model' && (state.map.activeOverlay || 'precip') === 'precip' && Boolean(state.map.instance)
+    && RainField.isPending(spec.frame.timestampMs, mapBounds());
+  setText('radar-mode-chip', isPending ? 'Wird geladen …' : KIND_LABELS[kind]);
+  chip.dataset.kind = kind;
+}
+
 function updateTimelineUI(spec, { skipNeedle = false } = {}) {
   const { frame, floatIdx } = spec;
   const time = describeFrameTime(frame);
@@ -226,9 +237,7 @@ function updateTimelineUI(spec, { skipNeedle = false } = {}) {
   const kind = hasRadar ? frame.kind : 'model';
   setText('radar-time-display', `${time.day}, ${time.clock} Uhr`);
   setText('map-relative', time.relative);
-  setText('radar-mode-chip', KIND_LABELS[kind]);
-  const chip = byId('radar-mode-chip');
-  if (chip) chip.dataset.kind = kind;
+  updateKindChip(spec);
   paintLine(hasRadar);
   if (!skipNeedle) byId('ms-scrubber-needle')?.style.setProperty('left', percent(floatIdx));
   if (!state.map.radarPlaying) byId('radar-time-slider')?.setAttribute('aria-valuetext', `${time.day}, ${time.clock} Uhr, ${time.relative}, ${KIND_LABELS[kind]}`);
@@ -267,7 +276,7 @@ export function showUnifiedRadarFrame(index, options = {}) {
   refreshScrubberHud(spec);
   if (state.map.instance) {
     if (!options.isFast) ModelGrid.request(mapBounds(), 120);
-    if ((state.map.activeOverlay || 'precip') === 'precip') RainGrid.request(mapBounds(), spec.frame.timestampMs, 120);
+    if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(mapBounds(), spec.frame.timestampMs, 120);
   }
   renderFrame(spec, options);
 }

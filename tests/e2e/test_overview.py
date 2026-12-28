@@ -340,6 +340,34 @@ def test_ice(t):
     t.close(app)
 
 
+def test_hour_readout(t):
+    """Werte einer Stunde über dem Tagesdiagramm: immer eine Zeile, auch mit langen Texten, schmalem Gerät und großer Schrift"""
+    t.section("Werte einer Stunde in einer Zeile")
+    read = """() => { const row = document.querySelector('#inline-accordion-1 .dch-active'); const r = row.getBoundingClientRect(); const parts = [...row.children].map((e) => e.getBoundingClientRect());
+      return { tops: new Set(parts.map((b) => Math.round(b.top + b.height / 2))).size, inside: parts.at(-1).right <= r.right + 1, left: parts.map((b) => Math.round(b.left)).join(), font: parseFloat(getComputedStyle(row).fontSize), text: row.innerText.replace(/\\s+/g, ' ') }; }"""
+    for size, scale in ((320, 568), 1), ((375, 667), 1), ((402, 874), 1), ((402, 874), 1.6), ((466, 678), 1):
+        services = Services()
+        services.events[(1, 12)] = {"precipitation": 12.5, "weather_code": 65, "precipitation_probability": 100}
+        app = t.open(size, services=services, init=f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.fontSize = '{scale * 100:.0f}%'; }});")
+        app.click("#daily-item-1 .daily-interactive-row")
+        app.pause(300)
+        app.all("#inline-accordion-1 .day-chart-svg-wrap").focus()
+        app.press("Home")
+        app.press("Home")
+        rows = []
+        for _ in range(24):
+            rows.append(app.js(read))
+            app.press("ArrowRight")
+        name = f"{size[0]} px, Schrift {scale * 100:.0f} %"
+        t.check(all(r["tops"] == 1 and r["inside"] for r in rows), f"{name}: jede Stunde passt in eine Zeile", next((r for r in rows if r["tops"] > 1 or not r["inside"]), ""))
+        t.equal(len({r["left"] for r in rows}), 1, f"{name}: beim Ziehen springt nichts")
+        t.check(min(r["font"] for r in rows) >= 12, f"{name}: Schrift bleibt lesbar", rows[0]["font"])
+        if size[0] >= 402 and scale == 1:
+            t.check("12,5 mm (100 %)" in rows[12]["text"], f"{name}: mit Regenrisiko", rows[12]["text"])
+        app.shot(f"Stundenwerte {name}")
+        t.close(app)
+
+
 def test_local_temperature(t):
     """Die Vorhersage war an der Station zwei Wochen lang 4 °C zu warm."""
     services = Services()
@@ -399,6 +427,7 @@ def run(t):
     test_warnings(t)
     test_warning_days(t)
     test_ice(t)
+    test_hour_readout(t)
     test_local_temperature(t)
 
 

@@ -1,25 +1,41 @@
 /**
  * BEST WEATHER — Farben der Niederschlagskarte
  *
- * Wenige, große Stufen: vier Farben für Regen, je eine für Schneeregen und Schnee. Wie stark es schneit, zeigt die Dichte
- * der Flocken in precipLayer.js. Genaue Mengen nennt die Karte zum angetippten Punkt.
+ * Vier benannte Stärken wie in der Vorhersage. Leichter und mäßiger Regen haben darin feinere Abstufungen, sonst wäre ein
+ * Landregen auf der Karte eine einzige Fläche. Schneeregen und Schnee werden mit der Stärke deckender. Genaue Mengen nennt die
+ * Karte zum angetippten Punkt.
  */
 
 import { HEAVY_RATE, MODERATE_RATE, WET_RATE } from '../../core/conditions.js';
 
 /** Ab dieser Rate (mm/h) warnt der Deutsche Wetterdienst vor Unwetter durch Starkregen. */
 const VERY_HEAVY_RATE = 25;
-/** Untergrenzen der Farbstufen 2 bis 4 in mm/h; Stufe 1 beginnt bei WET_RATE. */
-export const PRECIP_STEPS = Object.freeze([MODERATE_RATE, HEAVY_RATE, VERY_HEAVY_RATE]);
+/** Untergrenzen der Farbstufen ab der zweiten in mm/h; Stufe 1 beginnt bei WET_RATE und ist kaum mehr als Niesel. */
+export const PRECIP_STEPS = Object.freeze([0.3, 1, MODERATE_RATE, 5, HEAVY_RATE, VERY_HEAVY_RATE]);
+/** Benannte Stärken mit ihrer Obergrenze und ihren Farbstufen */
+export const PRECIP_CLASSES = Object.freeze([
+  { name: 'leicht', until: MODERATE_RATE, tiers: [1, 2, 3] },
+  { name: 'mäßig', until: HEAVY_RATE, tiers: [4, 5] },
+  { name: 'stark', until: VERY_HEAVY_RATE, tiers: [6] },
+  { name: 'sehr stark', until: null, tiers: [7] }
+]);
 
 const RAIN = {
-  dark: [[92, 178, 255, 118], [30, 78, 232, 156], [250, 196, 24, 188], [226, 36, 44, 204]],
-  light: [[60, 146, 246, 158], [22, 66, 214, 158], [245, 180, 14, 190], [212, 28, 36, 204]]
+  dark: [[132, 200, 255, 72], [92, 178, 255, 118], [54, 130, 250, 146], [30, 78, 232, 166], [24, 44, 176, 188], [250, 196, 24, 188], [226, 36, 44, 204]],
+  light: [[112, 180, 250, 112], [60, 146, 246, 158], [38, 108, 232, 158], [22, 66, 214, 164], [18, 38, 150, 178], [245, 180, 14, 190], [212, 28, 36, 204]]
 };
-const SLEET = { dark: [44, 200, 176, 142], light: [16, 166, 146, 146] };
-const SNOW = { dark: [222, 242, 255, 158], light: [150, 214, 250, 168] };
+/** Deckkraft von Schneeregen und Schnee je Farbstufe */
+const FROZEN_ALPHA = [96, 132, 160, 182, 200, 214, 224];
+const SLEET = { dark: [44, 200, 176], light: [16, 166, 146] };
+const SNOW = { dark: [222, 242, 255], light: [150, 214, 250] };
+const withAlpha = (/** @type {number[]} */ color) => FROZEN_ALPHA.map((alpha) => [...color, alpha]);
+/** Farben je Darstellung, Art (Regen, Schneeregen, Schnee) und Stufe */
+const COLORS = {
+  dark: [RAIN.dark, withAlpha(SLEET.dark), withAlpha(SNOW.dark)],
+  light: [RAIN.light, withAlpha(SLEET.light), withAlpha(SNOW.light)]
+};
 
-/** Farbstufe 0 (trocken) bis 4. */
+/** Farbstufe 0 (trocken) bis 7. */
 export function precipTier(rate) {
   if (!(rate >= WET_RATE)) return 0;
   let tier = 1;
@@ -31,11 +47,7 @@ export function precipTier(rate) {
 export const phaseIndex = (snowShare) => (snowShare >= 0.68 ? 3 : (snowShare >= 0.22 ? 2 : 1));
 
 /** Farbe einer Stufe als [r, g, b, a]. */
-export function tierColor(tier, phase, isDark) {
-  const mode = isDark ? 'dark' : 'light';
-  if (phase === 3) return SNOW[mode];
-  return phase === 2 ? SLEET[mode] : RAIN[mode][tier - 1];
-}
+export const tierColor = (tier, phase, isDark) => COLORS[isDark ? 'dark' : 'light'][phase - 1][tier - 1];
 
 const EDGE = 0.65;
 /** Ab diesem Abstand von der Grenze ist die Niederschlagsart eindeutig (größte Breite des Übergangs). */

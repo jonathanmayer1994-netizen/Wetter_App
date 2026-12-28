@@ -111,7 +111,7 @@ def test_phone(t):
         t.equal(app.visible("#map-wind-compass-widget"), overlay == "wind", "  Kompass nur beim Wind")
         t.equal(app.visible("#map-pollen-filter-bar"), overlay == "pollen", "  Pollenauswahl nur beim Pollenflug")
         if overlay == "precip":
-            t.check("DWD (via Bright Sky)" in app.text("#ms-map-attribution"), "  Radarquelle genannt")
+            t.check("© DWD (Radar via Bright Sky)" in app.text("#ms-map-attribution"), "  Radarquelle genannt")
         if overlay == "pollen":
             t.check("Copernicus CAMS" in app.text("#ms-map-attribution"), "  Pollenquelle genannt")
     t.check(len(set(pictures.values())) >= 6, "jede Ebene sieht anders aus", pictures)
@@ -314,13 +314,14 @@ def test_fine_forecast(t):
     t.section("Vorhersage im 1-km-Raster")
     asked = lambda: [url for url in app.services.requests if "nwp-v2-1h-1km" in url]  # noqa: E731
     app.until("() => document.getElementById('ms-map-attribution').textContent.includes('GeoSphere Austria')")
-    t.check("GeoSphere Austria" in app.text("#ms-map-attribution"), "Quelle genannt", app.text("#ms-map-attribution"))
+    t.check("GeoSphere Austria" in app.text("#ms-map-attribution") and "© DWD" in app.text("#ms-map-attribution"), "beide Quellen genannt", app.text("#ms-map-attribution"))
     app.page.mouse.click(120, 300)
     app.wait("() => window.state.map.inspectedPoint")
     app.pause(1200)
     loaded = len(asked())
     t.check(1 <= loaded <= 2, "alle Stunden mit höchstens zwei Abrufen", asked())
-    for clock, rain in (("2026-11-24T16:20", "0,8 mm/h"), ("2026-11-24T18:00", "0,0 mm/h"), ("2026-11-25T14:00", "4,0 mm/h"), ("2026-11-25T15:00", "0,0 mm/h")):
+    # Bis kurz vor 18 Uhr zählt das letzte Radarbild (1,2 mm/h) noch mit, um 16 Uhr zu etwa zwei Dritteln
+    for clock, rain in (("2026-11-24T16:00", "1,1 mm/h"), ("2026-11-24T16:20", "0,8 mm/h"), ("2026-11-24T18:00", "0,0 mm/h"), ("2026-11-25T14:00", "4,0 mm/h"), ("2026-11-25T15:00", "0,0 mm/h")):
         go_to(app, clock)
         t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
         t.check("1-km-Raster" in app.text("#map-point-weather-card"), "  aus dem feinen Raster", app.text("#map-point-weather-card"))
@@ -328,18 +329,28 @@ def test_fine_forecast(t):
     t.equal(len(asked()), loaded, "die Zeitleiste fragt nichts nach")
     t.close(app)
 
-    services = Services()
-    services.down.add("dataset.api.hub.geosphere.at")
-    app = t.open(PHONE, services=services)
-    app.allowed_logs = [r"status of 503"]
-    open_map(app)
-    app.page.mouse.click(120, 300)
-    app.wait("() => window.state.map.inspectedPoint")
-    app.pause(800)
-    go_to(app, "2026-11-25T14:00")
-    t.equal(app.text("#mpw-rain-val"), "4,0 mm/h", "fällt der Dienst aus, gilt das Modellgitter")
-    t.check("1-km" not in app.text("#map-point-weather-card"), "  und die Karte nennt es nicht 1-km-Raster")
-    t.close(app)
+    dwd = [url for url in app.services.requests if "maps.dwd.de" in url]
+    t.check(len(dwd) == len(set(dwd)) and len(dwd) <= 130, "jede Datei des DWD höchstens einmal", len(dwd))
+
+    failures = (
+        ({"dataset.api.hub.geosphere.at"}, "2-km-Raster", "ohne das 1-km-Modell zählt das 2-km-Raster"),
+        ({"maps.dwd.de"}, "1-km-Raster", "ohne den DWD zählt das 1-km-Modell"),
+        ({"dataset.api.hub.geosphere.at", "maps.dwd.de"}, "Zwischen den Modellpunkten", "fallen beide aus, gilt das Modellgitter"),
+    )
+    for down, source, name in failures:
+        services = Services()
+        services.down.update(down)
+        app = t.open(PHONE, services=services)
+        app.allowed_logs = [r"status of 503"]
+        open_map(app)
+        app.page.mouse.click(120, 300)
+        app.wait("() => window.state.map.inspectedPoint")
+        go_to(app, "2026-11-25T14:00")
+        app.until(f"() => document.getElementById('map-point-weather-card').textContent.includes({json.dumps(source)})")
+        t.check(source in app.text("#map-point-weather-card"), name, app.text("#map-point-weather-card"))
+        t.equal(app.text("#mpw-rain-val"), "4,0 mm/h", "  mit derselben Menge")
+        t.equal(app.text("#radar-mode-chip"), "Wettermodell", "  und die Leiste meldet kein Laden mehr")
+        t.close(app)
 
 
 def test_no_selection(t):
@@ -365,7 +376,7 @@ def test_no_selection(t):
         app.pause(300)
         t.equal(drag((300, 150), (1200, 850)), "", f"quer über {tab}")
         free = app.js("""() => [...document.querySelectorAll('body *')].filter((e) => !e.matches('input, textarea, select, option') && !e.closest('svg')
-          && getComputedStyle(e).userSelect !== 'none').map((e) => e.id || e.className || e.tagName).slice(0, 5)""")
+          && (getComputedStyle(e).userSelect ?? getComputedStyle(e).webkitUserSelect) !== 'none').map((e) => e.id || e.className || e.tagName).slice(0, 5)""")
         t.equal(free, [], "  kein Text ist markierbar")
     app.page.fill("#location-search-input", "Kempten")
     app.page.locator("#location-search-input").press("ControlOrMeta+a")

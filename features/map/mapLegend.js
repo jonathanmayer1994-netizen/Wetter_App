@@ -9,7 +9,7 @@ import { formatNumber } from '../../core/metrics.js';
 import { state } from '../../core/state.js';
 import { isMapCurrentlyDark } from '../mapSolar.js';
 import { CAPE_COLORS, POLLEN_COLORS, TEMP_COLORS, temperatureColor } from './fieldLayers.js';
-import { PRECIP_STEPS, tierColor } from './precipColors.js';
+import { PRECIP_CLASSES, tierColor } from './precipColors.js';
 import { WIND_COLORS, windColor } from './windLayer.js';
 
 /** Name, Symbol und Kurztext je Wetterebene, wie im Menü der Karte. */
@@ -32,9 +32,10 @@ const chip = (color, label) => `<span class="map-legend-chip"><i style="backgrou
 
 function precipLegend(isDark) {
   const hasPhase = state.map.precipPhaseEnabled !== false;
-  const names = ['leicht', 'mäßig', 'stark', 'sehr stark'];
-  const steps = names.map((name, i) => /** @type {[string, string]} */ ([
-    rgb(tierColor(i + 1, 1, isDark)), i < PRECIP_STEPS.length ? `${name} <span>bis ${formatNumber(PRECIP_STEPS[i], PRECIP_STEPS[i] % 1 ? 1 : 0)}</span>` : name
+  // Feinere Abstufungen einer Stärke stehen nebeneinander im selben Farbfeld
+  const swatch = (tiers) => `linear-gradient(90deg, ${tiers.map((tier, i) => `${rgb(tierColor(tier, 1, isDark))} ${(i / tiers.length) * 100}% ${((i + 1) / tiers.length) * 100}%`).join(', ')})`;
+  const steps = PRECIP_CLASSES.map(({ name, until, tiers }) => /** @type {[string, string]} */ ([
+    swatch(tiers), until ? `${name} <span>bis ${formatNumber(until, until % 1 ? 1 : 0)}</span>` : name
   ]));
   return {
     title: hasPhase ? 'Regen in mm/h' : 'Niederschlag in mm/h',

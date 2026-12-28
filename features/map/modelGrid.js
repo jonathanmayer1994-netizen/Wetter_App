@@ -8,11 +8,11 @@ import { LAPSE_RATE, WET_BULB_LAPSE_RATE, phaseFromCode, wetBulbForPhase } from 
 import { phaseDuring, precipAs } from '../../core/physics/snowAtHeight.js';
 import { AlpineStorage } from '../../storage.js';
 import { PointGrid, num } from './pointGrid.js';
-import { rasterWindow } from './rainGrid.js';
+import { hasRainRaster } from './rainField.js';
 
 const HOUR = 60 * 60 * 1000;
 /**
- * Punkte je Ausschnitt. Im 1-km-Raster von rainGrid.js braucht der Regen das Gitter nicht, sonst zeichnet es ihn allein.
+ * Punkte je Ausschnitt. In den Rastern von rainField.js braucht der Regen das Gitter nicht, sonst zeichnet es ihn allein.
  * Ist das Budget verbraucht, reichen `few`.
  */
 export const VIEW_POINTS = Object.freeze({ few: 45, usual: 100, rain: 240 });
@@ -89,16 +89,10 @@ function isBudgetSpent(nowMs) {
   return spent.isOver;
 }
 
-/** Liegt der Ausschnitt ganz im 1-km-Raster? */
-const isInRainRaster = (bounds) => {
-  const [inside, whole] = [rasterWindow(bounds), rasterWindow(bounds, 1e6)];
-  return Boolean(inside && whole) && inside.row0 > whole.row0 && inside.row1 < whole.row1 && inside.col0 > whole.col0 && inside.col1 < whole.col1;
-};
-
 /** Wie viele Punkte ein Ausschnitt haben darf. */
 export function viewPoints(bounds, nowMs = Date.now()) {
   if (isBudgetSpent(nowMs)) return VIEW_POINTS.few;
-  return isInRainRaster(bounds) ? VIEW_POINTS.usual : VIEW_POINTS.rain;
+  return hasRainRaster(bounds) ? VIEW_POINTS.usual : VIEW_POINTS.rain;
 }
 
 export const ModelGrid = new PointGrid({
