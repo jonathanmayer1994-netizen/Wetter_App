@@ -103,7 +103,9 @@ jobs:
           BW_ROOT: dist-web
         run: python tests/e2e/run_smoke.py
 
+      # Auch nach einer roten Suite, damit ein Lauf alle Fehler zeigt
       - name: Check every target device
+        if: success() || failure()
         env:
           BW_ROOT: dist-web
         run: python tests/e2e/visual_matrix.py

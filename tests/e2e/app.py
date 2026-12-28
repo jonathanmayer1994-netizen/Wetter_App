@@ -185,11 +185,20 @@ def precise_positions(urls):
     return found
 
 
+def annotate(title, failures):
+    """Rote Prüfungen als Meldung am CI-Lauf. Das Protokoll zeigt GitHub nur nach Anmeldung, die Meldungen jedem."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    text = "\n".join(line[:600] for line in failures).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"\n::error title={title.replace(',', ' ').replace(':', ' ')}::{text}", flush=True)
+
+
 class Suite:
     def __init__(self, title, playwright, channel=None):
         self.title, self.playwright = title, playwright
         self.engine = os.environ.get("BW_ENGINE", "chromium")
         self.passed, self.failed, self.apps, self.servers = 0, [], [], []
+        self.details = []
         self.browser = getattr(playwright, self.engine).launch(channel=channel if self.engine == "chromium" else None)
 
     def section(self, name):
@@ -200,8 +209,10 @@ class Suite:
             self.passed += 1
             print(f"  ✓ {label}", flush=True)
         else:
+            line = f"{label}{f' → {detail}' if detail != '' else ''}"
             self.failed.append(label)
-            print(f"  ✗ {label}{f' → {detail}' if detail != '' else ''}", flush=True)
+            self.details.append(line)
+            print(f"  ✗ {line}", flush=True)
         return bool(ok)
 
     def equal(self, actual, expected, label):
@@ -254,6 +265,8 @@ class Suite:
             server.shutdown()
         total = self.passed + len(self.failed)
         print(f"\n{self.title}: {self.passed} von {total} Prüfungen bestanden" + (f"\nNicht bestanden: {'; '.join(self.failed)}" if self.failed else ""), flush=True)
+        if self.failed:
+            annotate(self.title, self.details)
         return 1 if self.failed or not total else 0
 
 
