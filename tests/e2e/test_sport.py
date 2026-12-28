@@ -122,6 +122,29 @@ def test_sample(t):
     t.close(app)
 
 
+# Rohe Emojis sind je nach Betriebssystem verschieden breit. So breit brechen die Zeilen um, bis die App sie durch Symbole ersetzt
+WIDE_EMOJI = """document.addEventListener('DOMContentLoaded', () => {
+  const font = new FontFace('WideEmoji', 'local("Apple Color Emoji"), local("Noto Color Emoji")', { sizeAdjust: '400%', unicodeRange: 'U+2600-27BF, U+1F300-1FAFF' });
+  document.fonts.add(font);
+  font.load().catch(() => {});
+  document.documentElement.style.setProperty('--font-main', 'WideEmoji, sans-serif');
+});"""
+
+
+def test_wide_emoji(t):
+    app = t.open(PHONE, init=WIDE_EMOJI)
+    open_sport(app)
+    t.section("Bester Tag, wo Emojis breiter sind als die Symbole")
+    row = app.all("#sp-10day-list .tour-day").nth(3)
+    row.scroll_into_view_if_needed()
+    y = row.bounding_box()["y"]
+    row.click()
+    app.pause(300)
+    after = app.all("#sp-10day-list .tour-day").nth(3).bounding_box()["y"]
+    t.check(abs(after - y) < 3, "die Seite springt beim Antippen nicht", [y, after])
+    t.close(app)
+
+
 def test_planning(t):
     app = t.open(PHONE)
     open_sport(app)
@@ -327,6 +350,7 @@ def test_weather_map(t, size, name):
 
 def run(t):
     test_sample(t)
+    test_wide_emoji(t)
     test_planning(t)
     test_ski(t)
     test_files(t)

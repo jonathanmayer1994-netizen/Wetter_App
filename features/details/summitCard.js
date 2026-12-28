@@ -1,7 +1,7 @@
 /** BEST WEATHER — Bergansicht: Lage am Gipfel */
 
 import { describeNow } from '../../core/conditions.js';
-import { escapeHtml, formatTemp } from '../../core/domUtils.js';
+import { escapeHtml, formatTemp, softHyphens } from '../../core/domUtils.js';
 import { forecastClock, getRunningHourIndex } from '../../core/forecastIndex.js';
 import { describeDirection, finite, formatNumber } from '../../core/metrics.js';
 import { findThunderstorms } from '../../core/nowcastEngine.js';
@@ -76,7 +76,7 @@ export function renderSummitCard() {
     now.isWet && finite(a.snowLevelMeters)
       ? ['Schneefallgrenze', metres(a.snowLevelMeters), `Nullgradgrenze ${metres(a.freezingLevelMeters)}`]
       : ['Nullgradgrenze', metres(a.freezingLevelMeters), ''],
-    ['Himmel', now.label, cloudText(weather.hourly, from)]
+    ['Himmel', softHyphens(now.label), cloudText(weather.hourly, from)]
   ];
   const title = document.getElementById('summit-title');
   if (title) title.textContent = `${place.name}${finite(place.elevation) ? ` · ${formatNumber(place.elevation)} m` : ''}`;

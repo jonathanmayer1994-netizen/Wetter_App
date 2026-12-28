@@ -58,7 +58,7 @@ function renderSunTile(daily) {
   // Vor Sonnenaufgang zählt der Aufgang, nach Sonnenuntergang der von morgen
   const isOver = sun && !sun.isUp && sun.progress >= 1;
   const next = isOver ? describeSun(daily, today + 1, offset) : sun;
-  setText('sunset-label', sun?.isUp ? 'Sonnenuntergang' : (isOver ? 'Sonnenaufgang morgen' : 'Sonnenaufgang'));
+  setText('sunset-label', sun?.isUp ? 'Sonnen\u00ADuntergang' : (isOver ? 'Sonnen\u00ADaufgang morgen' : 'Sonnen\u00ADaufgang'));
   setText('sunset-time-val', (sun?.isUp ? sun.sunset : next?.sunrise) || '–');
   setText('sunrise-time-val', (sun?.isUp ? sun.sunrise : sun?.sunset) || '–');
   setText('sun-other-label', sun?.isUp ? 'Aufgang' : 'Untergang');

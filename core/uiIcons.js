@@ -205,32 +205,42 @@ function applyI2Icons(root = document.body) {
   }
 }
 
-let _observerStarted = false;
+/** @type {MutationObserver | null} */
+let observer = null;
+
+function drawChanged(/** @type {MutationRecord[]} */ records) {
+  const roots = new Set();
+  for (const rec of records) {
+    if (rec.type === 'characterData') roots.add(rec.target);
+    else rec.addedNodes.forEach((n) => roots.add(n));
+  }
+  for (const node of roots) {
+    if (node.isConnected && (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE)) applyI2Icons(node);
+  }
+  // Die eigenen Ersetzungen müssen nicht noch einmal geprüft werden
+  observer?.takeRecords();
+}
+
+/**
+ * Zeichnet die Symbole der letzten Änderungen sofort statt erst nach dem laufenden Skript. Nötig vor dem Messen: Das Emoji des
+ * Systems ist je nach Gerät breiter als das Symbol, eine Zeile kann damit umbrechen und die Höhe stimmt nicht.
+ */
+export function drawPendingIcons() {
+  if (observer) drawChanged(observer.takeRecords());
+}
 
 /**
  * Ersetzt einmal alles und danach jede Änderung. Der MutationObserver läuft, bevor der Browser zeichnet, deshalb ist das
  * Emoji des Systems nie zu sehen.
  */
 export function startI2IconEngine() {
-  if (_observerStarted || typeof document === 'undefined') return;
-  _observerStarted = true;
+  if (observer || typeof document === 'undefined') return;
 
   applyI2Icons(document.body);
 
   if (typeof MutationObserver === 'undefined') return;
-  const obs = new MutationObserver((records) => {
-    const roots = new Set();
-    for (const rec of records) {
-      if (rec.type === 'characterData') roots.add(rec.target);
-      else rec.addedNodes.forEach((n) => roots.add(n));
-    }
-    for (const node of roots) {
-      if (node.isConnected && (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE)) applyI2Icons(node);
-    }
-    // Die eigenen Ersetzungen müssen nicht noch einmal geprüft werden
-    obs.takeRecords();
-  });
-  obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  observer = new MutationObserver(drawChanged);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
 const _lastIconText = new WeakMap();

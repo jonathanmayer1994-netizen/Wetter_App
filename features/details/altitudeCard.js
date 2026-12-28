@@ -51,7 +51,7 @@ function renderHours() {
 
 function windText({ wind, gusts, windDirText }) {
   if (!finite(wind)) return '–';
-  return `<span class="value-unit">${formatNumber(wind)} km/h</span>${windDirText ? ` ${windDirText}` : ''}${finite(gusts) ? `<small>Böen ${formatNumber(gusts)}</small>` : ''}`;
+  return `<span class="value-unit">${formatNumber(wind)} <span>km/h</span></span>${windDirText ? ` ${windDirText}` : ''}${finite(gusts) ? `<small>Böen ${formatNumber(gusts)}</small>` : ''}`;
 }
 
 function levelRow(level, place) {
@@ -75,7 +75,7 @@ function renderLevels() {
   const amount = finite(profile.precip) && profile.precip > 0 ? ` (${formatNumber(profile.precip, 1)} mm)` : '';
   slot.innerHTML = `<table class="altitude-table">
     <caption class="visually-hidden">Wetter nach Höhe, ${escapeHtml(hourName(profile, { isLong: true }))}</caption>
-    <thead><tr><th scope="col">Höhe</th><th scope="col">Temperatur</th><th scope="col">Wind</th><th scope="col">Nieder&shy;schlag${amount}</th></tr></thead>
+    <thead><tr><th scope="col">Höhe</th><th scope="col">Tempe&shy;ratur</th><th scope="col">Wind</th><th scope="col">Nieder&shy;schlag${amount}</th></tr></thead>
     <tbody>${rows.map((r) => r.html).join('')}</tbody></table>`;
   const label = byId('altitude-time');
   if (label) label.textContent = hourName(profile, { isLong: true });

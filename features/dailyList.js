@@ -4,7 +4,7 @@
  */
 
 import { state } from '../core/state.js';
-import { escapeHtml, formatTemp, formatTempDelta } from '../core/domUtils.js';
+import { escapeHtml, formatTemp, formatTempDelta, softHyphens } from '../core/domUtils.js';
 import { describeDay, getDayHours, getDaySunshine, glazeByHour } from '../core/dayData.js';
 import { convertTemp, getTodayDailyIndex, parseLocalDateKey } from '../core/forecastIndex.js';
 import { describeUv, finite, formatNumber } from '../core/metrics.js';
@@ -105,7 +105,7 @@ function rowHtml(row) {
   return `
     <button type="button" class="daily-interactive-row" aria-expanded="false" aria-controls="inline-accordion-${index}">
       <span class="daily-date-cell"><strong>${isToday ? 'Heute' : `<span class="day-full">${dateText(dateKey, { weekday: 'long' })}</span><span class="day-short">${shortWeekday(dateKey)}</span>`}</strong><small>${dateText(dateKey, { day: 'numeric', month: 'short' })}</small></span>
-      <span class="daily-condition-cell"><span class="daily-icon-box">${summary.icon}</span><span class="daily-cond-text">${escapeHtml(summary.label)}</span></span>
+      <span class="daily-condition-cell"><span class="daily-icon-box">${summary.icon}</span><span class="daily-cond-text">${escapeHtml(softHyphens(summary.label))}</span></span>
       <span class="daily-temp-cell"><span class="dt-min">${degrees(row.low)}</span><span class="dt-sep">/</span><strong class="dt-max">${degrees(row.high)}</strong></span>
       <span class="daily-expand-chevron">›</span>
       <span class="daily-sun-cell"><span class="dsm-hours">☀️ ${row.sunText}</span><span class="dsm-chart">${sunBars(row)}</span><span class="daily-astro-pill">🌅 ${day.sunriseText} 🌇 ${day.sunsetText}</span></span>

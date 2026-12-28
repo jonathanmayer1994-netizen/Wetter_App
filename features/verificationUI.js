@@ -6,7 +6,7 @@
  */
 
 import { state } from '../core/state.js';
-import { escapeHtml, formatTemp, formatTempDelta } from '../core/domUtils.js';
+import { escapeHtml, formatTemp, formatTempDelta, softHyphens } from '../core/domUtils.js';
 import { WMO_CODES } from '../core/constants.js';
 import { placeOffsetSec } from '../core/forecastIndex.js';
 import { MEASUREMENT_LIMITS, isMeasurementFresh } from '../core/measurements.js';
@@ -17,12 +17,14 @@ import {
 
 /** Uhrzeit am gewählten Ort */
 const clock = (ms) => toLocationClockHM(ms, placeOffsetSec());
+/** Eigenes Element, damit die Einheit in engen Spalten unter die Zahl rutschen kann */
+const withUnit = (number, unit) => `${number} <span>${unit}</span>`;
 const formatValue = (row, value) => (row.id === 'temperature'
   ? formatTemp(value, { decimals: 1, unit: state.unit })
-  : `${Math.round(value)} ${row.unit}`);
+  : withUnit(Math.round(value), row.unit));
 const formatDiff = (row, value) => (row.id === 'temperature'
   ? formatTempDelta(value, { decimals: 1, unit: state.unit, signed: true })
-  : `${value > 0 ? '+' : ''}${Math.round(value)} ${row.unit}`);
+  : withUnit(`${value > 0 ? '+' : ''}${Math.round(value)}`, row.unit));
 
 /** Kurzer Satz zur Messung für Kopfbereich und Karte; null, wenn es keine frische gibt. */
 export function describeMeasurement(measurement, { withValue = true } = {}) {
@@ -40,12 +42,12 @@ function renderComparison(measurement) {
   const rows = compareWithMeasurement(state.weatherData, measurement);
   if (!rows.length) return '';
   return `
-    <table class="vfy-table">
-      <thead><tr><th scope="col"><span class="visually-hidden">Größe</span></th><th scope="col">Gemessen</th><th scope="col">Vorhersage</th><th scope="col">Unterschied</th></tr></thead>
+    <div class="vfy-table-box"><table class="vfy-table">
+      <thead><tr><th scope="col"><span class="visually-hidden">Größe</span></th><th scope="col">Ge&shy;messen</th><th scope="col">Vorher&shy;sage</th><th scope="col">Unter&shy;schied</th></tr></thead>
       <tbody>${rows.map((row) => `
-        <tr><th scope="row">${row.label}</th><td>${formatValue(row, row.measured)}</td><td>${formatValue(row, row.forecast)}</td><td>${formatDiff(row, row.diff)}</td></tr>`).join('')}
+        <tr><th scope="row">${softHyphens(row.label)}</th><td>${formatValue(row, row.measured)}</td><td>${formatValue(row, row.forecast)}</td><td>${formatDiff(row, row.diff)}</td></tr>`).join('')}
       </tbody>
-    </table>
+    </table></div>
     <p class="vfy-note">Der Unterschied verändert die Vorhersage nicht. Eine Station misst an einem Punkt, das Modell rechnet für eine Fläche.</p>`;
 }
 
@@ -57,12 +59,12 @@ function renderHistory(place) {
     : `Mittlere Abweichung: ${formatTempDelta(meanError, { decimals: 1, unit: state.unit })} aus ${pairs.length} Stunden.`;
   return `
     <h3 class="vfy-subtitle">Letzte 24 Stunden</h3>
-    <table class="vfy-table">
-      <thead><tr><th scope="col">Uhrzeit</th><th scope="col">Gemessen</th><th scope="col">Vorhergesagt</th><th scope="col">Unterschied</th></tr></thead>
+    <div class="vfy-table-box"><table class="vfy-table">
+      <thead><tr><th scope="col">Uhrzeit</th><th scope="col">Ge&shy;messen</th><th scope="col">Vorher&shy;gesagt</th><th scope="col">Unter&shy;schied</th></tr></thead>
       <tbody>${pairs.slice(0, 8).map((p) => `
         <tr><th scope="row">${clock(p.ms)}</th><td>${formatTemp(p.measured, { decimals: 1, unit: state.unit })}</td><td>${formatTemp(p.forecast, { decimals: 1, unit: state.unit })} <small>(${p.leadHours} h vorher)</small></td><td>${formatTempDelta(p.diff, { decimals: 1, unit: state.unit, signed: true })}</td></tr>`).join('')}
       </tbody>
-    </table>
+    </table></div>
     <p class="vfy-note">${summary}</p>`;
 }
 

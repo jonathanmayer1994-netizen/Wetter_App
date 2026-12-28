@@ -6,6 +6,7 @@ Protokoll, keine gesperrten Adressen, keine unbekannten Abfragen und kein Stando
 
 BW_ROOT=dist-web  prüft den fertigen Bau statt der Quelldateien
 BW_ENGINE=webkit  prüft mit der Technik von Safari, wenn sie für Playwright installiert ist
+BW_FONT=Verdana   prüft mit breiterer Schrift und ohne Silbentrennung, wie auf Geräten ohne die von Apple und in der CI
 """
 
 import functools
@@ -193,6 +194,15 @@ def annotate(title, failures):
     print(f"\n::error title={title.replace(',', ' ').replace(':', ' ')}::{text}", flush=True)
 
 
+# Andere Schrift und keine Silbentrennung: Chromium hat auf Linux kein deutsches Wörterbuch
+OTHER_FONT = """document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.style.setProperty('--font-main', '%s');
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('* { hyphens: manual !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+});"""
+
+
 class Suite:
     def __init__(self, title, playwright, channel=None):
         self.title, self.playwright = title, playwright
@@ -237,6 +247,8 @@ class Suite:
             context.add_init_script(f"if (!sessionStorage.getItem('bw-test')) {{ sessionStorage.setItem('bw-test', '1'); {items} }}")
         if init:
             context.add_init_script(init)
+        if os.environ.get("BW_FONT"):
+            context.add_init_script(OTHER_FONT % os.environ["BW_FONT"])
         app = App(self, context, context.new_page(), services, f"http://127.0.0.1:{server.server_port}")
         self.apps.append(app)
         return app.start(query, place) if start else app

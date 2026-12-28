@@ -26,4 +26,4 @@ python3 tests/e2e/visual_matrix.py          # alle Zielgeräte mit Bildern, Pfli
 | `test_ios.py` | iOS-Fassung: Leiste von Swift, Widgets, Regen auf dem Sperrbildschirm, Sicherung |
 | `visual_matrix.py` | Darstellung auf 19 Geräten und Lagen, dunkel und hell, normale und größte Schrift |
 
-`BW_ROOT=dist-web` prüft den fertigen Bau statt der Quelldateien, `BW_ENGINE=webkit` die Technik von Safari, `BW_SHOTS=<Ordner>` speichert Bilder.
+`BW_ROOT=dist-web` prüft den fertigen Bau statt der Quelldateien, `BW_ENGINE=webkit` die Technik von Safari, `BW_FONT=Verdana` eine breitere Schrift wie in der CI, `BW_SHOTS=<Ordner>` speichert Bilder.

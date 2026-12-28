@@ -493,7 +493,8 @@
   padding-right: 0;
 }
 
-/* Bei großer Schrift trennen sich lange Wörter, statt über Kachel oder Karte hinauszuragen */
+/* Bei großer Schrift trennen sich lange Wörter, statt über Kachel oder Karte hinauszuragen. Nicht jeder Browser hat ein deutsches
+   Wörterbuch: Lange Wörter in engen Spalten brauchen zusätzlich feste Trennstellen (&shy;). */
 .card-title,
 .fact-grid,
 .altitude-table,

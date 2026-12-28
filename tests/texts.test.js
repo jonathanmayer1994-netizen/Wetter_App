@@ -7,6 +7,7 @@ import { gpx, mountain } from './helpers/track.js';
 installStorage();
 globalThis.document = /** @type {any} */ ({ getElementById: () => null, querySelector: () => null, addEventListener: () => {}, documentElement: { classList: { contains: () => false } } });
 globalThis.window = /** @type {any} */ (globalThis);
+const { softHyphens } = await import('../core/domUtils.js');
 const { describeFoehn } = await import('../core/foehn.js');
 const { formatRate } = await import('../core/conditions.js');
 const { state } = await import('../core/state.js');
@@ -199,4 +200,12 @@ test('die Tageszeile nennt die schwerste Warnung mit Stufe und Uhrzeit, Tage ohn
   assert.equal(describeDayWarnings('2026-07-02', null), null);
   assert.equal(describeWarningSource(result), 'Deutscher Wetterdienst, geprüft heute, 14:05 Uhr');
   assert.equal(describeWarningSource({ ...result, status: 'unavailable' }), 'Deutscher Wetterdienst, nicht aktuell geprüft, Stand heute, 14:05 Uhr');
+});
+
+test('Lange Wetterwörter bekommen Trennstellen, der Text selbst bleibt gleich', () => {
+  assert.equal(softHyphens('Überwiegend sonnig'), 'Über\u00ADwiegend sonnig');
+  assert.equal(softHyphens('Gewitter und Hagel'), 'Ge\u00ADwitter und Hagel');
+  assert.equal(softHyphens('Leichter Schneefall'), 'Leichter Schnee\u00ADfall');
+  assert.equal(softHyphens('Sonnig'), 'Sonnig');
+  assert.equal(softHyphens('Gefrierender Regen').replaceAll('\u00AD', ''), 'Gefrierender Regen');
 });

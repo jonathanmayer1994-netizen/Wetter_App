@@ -73,3 +73,17 @@ export function getLocalCalendarDateKey(ts = Date.now()) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+/** Lange Wetterwörter mit ihren Trennstellen */
+const SOFT_HYPHEN_WORDS = [
+  'Über|wiegend', 'Ge|witter', 'ge|witter', 'Regen|schauer', 'Schnee|schauer', 'Schnee|fall', 'Schnee|regen', 'Schnee|griesel',
+  'Niesel|regen', 'Dauer|regen', 'Raureif|nebel', 'Glatt|eis', 'Gefrie|render', 'gefrie|render', 'Wechsel|haft', 'Tempe|ratur'
+];
+const SOFT_HYPHENS = new Map(SOFT_HYPHEN_WORDS.map((word) => [word.replace('|', ''), word.replace('|', '\u00AD')]));
+const SOFT_HYPHEN_PATTERN = new RegExp([...SOFT_HYPHENS.keys()].join('|'), 'g');
+
+/**
+ * Setzt Trennstellen in lange Wetterwörter. `hyphens: auto` allein reicht nicht: Manchen Browsern fehlt das deutsche Wörterbuch.
+ * Nur für die Anzeige, nicht für Vergleiche.
+ */
+export const softHyphens = (text) => String(text).replace(SOFT_HYPHEN_PATTERN, (word) => SOFT_HYPHENS.get(word));

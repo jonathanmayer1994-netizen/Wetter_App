@@ -313,22 +313,31 @@ body.has-no-weather :is(.hourly-card, .bento-grid, .daily-card, .expert-accordio
 }
 
 /* Schmale Karte bei großer Schrift */
-.altitude-levels {
+.altitude-levels,
+.vfy-table-box {
   container-type: inline-size;
-}
-
-@container (max-width: 17rem) {
-  .altitude-table {
-    font-size: var(--text-xs);
-  }
-
-  .altitude-table :is(th, td) {
-    padding-inline: 0.1875rem;
-  }
 }
 
 .altitude-table .value-unit {
   white-space: nowrap;
+}
+
+@container (max-width: 17rem) {
+  .altitude-table,
+  .vfy-table {
+    font-size: var(--text-xs);
+  }
+
+  :is(.altitude-table, .vfy-table) :is(th, td) {
+    padding-inline: 0.125rem;
+  }
+}
+
+/* Größte Schrift: Lieber steht die Einheit unter der Zahl, als dass die Tabelle über den Rand ragt */
+@container (max-width: 13.5rem) {
+  .altitude-table .value-unit {
+    white-space: normal;
+  }
 }
 
 .altitude-table th small {
