@@ -12,12 +12,13 @@ import { currentValues } from '../core/conditions.js';
 import { isSamePlace, validateLocation } from '../core/contracts.js';
 import { airQualityAt, fetchAirQuality } from '../core/airQuality.js';
 import { holdPage } from '../core/holdPage.js';
+import { applyLocalTemperature, loadLocalTemperature } from '../core/localTemperature.js';
 import { fetchNearbyMeasurement } from '../core/measurements.js';
 import { describePlaceWeather, loadAlpineSources, loadPlaceForecast } from '../core/placeWeather.js';
 import { fetchRainRadar } from '../core/rainRadar.js';
 import { rememberForecast, rememberMeasurement } from '../core/verification.js';
 import { getNativeNetworkOnline, isNativeIosApp, isNativeNetworkOnline } from '../core/nativeBridge.js';
-import { IS_IOS_TARGET } from '../core/platformFeatures.js';
+import { IS_IOS_TARGET, LEARNS_LOCAL_TEMPERATURE } from '../core/platformFeatures.js';
 import { toLocationDateKey } from '../core/timeUtils.js';
 import { announceWeatherUpdate } from '../core/weatherUpdates.js';
 import { AlpineStorage } from '../storage.js';
@@ -43,6 +44,10 @@ const RADAR_EVERY_MS = 5 * MINUTE;
 const NEARBY_KM = 10;
 const NEARBY_HEIGHT_M = 200;
 
+/** So lange wartet die erste Anzeige auf die an Messungen angepasste Temperatur, damit die Zahl nicht gleich wieder springt. */
+const WAIT_FOR_LEARNING_MS = 1500;
+const LEARNING_TIMEOUT_MS = 10000;
+
 let activeRequest = null;
 let nextAttemptAt = 0;
 let lastRenderAt = 0;
@@ -53,6 +58,9 @@ let onPlaceChanged = () => {};
 const NO_SOURCES = { isComplete: false, terrain: null, foehn: null, bulletin: null, stations: null };
 
 const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || isNativeNetworkOnline() === false;
+
+/** Ergebnis eines Abrufs oder null, wenn er länger dauert; er läuft dann weiter. */
+const within = (promise, ms) => Promise.race([promise, new Promise((resolve) => { setTimeout(resolve, ms, null); })]);
 
 /** @param {{ onNewPlace?: () => void }} [options] */
 export function initPlaceLoader({ onNewPlace } = {}) {
@@ -181,16 +189,24 @@ export async function loadLocation(loc, { forceRefresh = false } = {}) {
   showLoading(20);
   const options = { signal: request.signal, forceRefresh };
   // Unabhängig von der Vorhersage und deshalb gleich mit angefordert
+  const measuring = fetchNearbyMeasurement(place, options).catch(() => null);
+  const learning = LEARNS_LOCAL_TEMPERATURE ? measuring.then((measured) => loadLocalTemperature(place, measured, options)).catch((err) => {
+    if (err?.name !== 'AbortError') console.warn('Temperatur nicht an Messungen angepasst:', err?.message || err);
+    return null;
+  }) : Promise.resolve(null);
   const extras = Promise.all([
     fetchAirQuality(place, { ...options, profile: state.pollenProfile }).catch(() => null),
-    fetchNearbyMeasurement(place, options).catch(() => null),
+    measuring,
     loadAlpineSources(place, options).catch(() => null)
   ]);
   // Das Radar trifft meist vor der Vorhersage ein, darf sie aber nie aufhalten
   const radar = refreshRainRadar({ signal: request.signal });
 
   try {
-    const { terrain, weatherData } = await loadPlaceForecast(place, options);
+    const { terrain, weatherData: fromService } = await loadPlaceForecast(place, options);
+    // Ein gespeicherter Stand bleibt, wie er ist: Die Anpassung gehört zum heutigen Lauf der Modelle
+    const canLearn = !fromService._stale && !fromService._provider;
+    let weatherData = applyLocalTemperature(fromService, canLearn ? await within(learning, WAIT_FOR_LEARNING_MS) : null);
     if (!isCurrent()) return { ok: false, aborted: true };
     // Fehlt die Höhe des Ortes, gilt die Geländehöhe, mit der der Wetterdienst gerechnet hat
     if (place.elevation === null && Number.isFinite(weatherData.elevation)) place.elevation = Math.round(weatherData.elevation);
@@ -203,9 +219,10 @@ export async function loadLocation(loc, { forceRefresh = false } = {}) {
     renderPlace();
     showLoading(75);
 
-    const [[airQuality, measurement, alpine]] = await Promise.all([extras, radar]);
+    const [[airQuality, measurement, alpine], adjustment] = await Promise.all([extras, canLearn && !weatherData._local ? within(learning, LEARNING_TIMEOUT_MS) : null, radar]);
     if (!isCurrent()) return { ok: false, aborted: true };
-    Object.assign(state, { airQuality, measurement, sources: { ...NO_SOURCES, ...alpine, terrain: state.sources.terrain, isComplete: true } });
+    if (adjustment) weatherData = applyLocalTemperature(fromService, adjustment);
+    Object.assign(state, { weatherData, airQuality, measurement, sources: { ...NO_SOURCES, ...alpine, terrain: state.sources.terrain, isComplete: true } });
     if (!weatherData._stale) {
       rememberForecast(place, weatherData);
       AlpineStorage.savePlaceWeather({ loc: place, timestamp: weatherData._fetchedAt, weatherData, ...state.sources, airQuality });

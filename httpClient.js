@@ -3,9 +3,11 @@
  *
  * Reihenfolge: Arbeitsspeicher, Gerätespeicher, Netz. Jede Antwort behält die Uhrzeit ihres wirklichen Abrufs.
  * Fällt ein Dienst aus, kommt die letzte brauchbare Antwort, ausdrücklich als veraltet gekennzeichnet. Meldet er zu viele
- * Anfragen (429), bleibt er so lange ungefragt, wie er es verlangt.
+ * Anfragen (429), bleibt er so lange ungefragt, wie er es verlangt. Damit es dazu nicht kommt, zählt core/apiBudget.js jeden
+ * Abruf und hält ihn vor der Grenze des Anbieters zurück.
  */
 
+import { spendRequest } from './core/apiBudget.js';
 import { httpCache } from './core/database.js';
 import { toLocationDateKey } from './core/timeUtils.js';
 
@@ -103,8 +105,12 @@ function pauseAfter(res, reason) {
 
 // --- Netz ------------------------------------------------------------------------------------------------------
 
-async function request(url, { controller, timeoutMs, headers }) {
+async function request(url, { controller, timeoutMs, headers, asText, optional }) {
   const service = serviceOf(url);
+  const budget = spendRequest(url, { optional });
+  if (!budget.ok) {
+    throw new HttpStatusError(429, `${budget.service}: eigene Abrufgrenze erreicht, frei in ${Math.ceil(budget.waitMs / MINUTE)} Minuten`, { url, retryAfterMs: budget.waitMs });
+  }
   let isTimeout = false;
   const timer = setTimeout(() => {
     isTimeout = true;
@@ -112,8 +118,8 @@ async function request(url, { controller, timeoutMs, headers }) {
   }, timeoutMs);
   try {
     // „no-cache“ fragt immer beim Dienst nach; unverändert antwortet er kurz mit 304 statt mit den ganzen Daten
-    const res = await fetch(url, { signal: controller.signal, cache: 'no-cache', headers: { Accept: 'application/json', ...headers } });
-    if (res.ok) return await res.json();
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-cache', headers: { Accept: asText ? 'text/csv' : 'application/json', ...headers } });
+    if (res.ok) return await (asText ? res.text() : res.json());
     const reason = (await res.json().catch(() => null))?.reason || res.statusText || '';
     const retryAfterMs = res.status === 429 ? pauseAfter(res, reason) : 0;
     if (retryAfterMs) pauseService(service, retryAfterMs);
@@ -162,15 +168,16 @@ const isOutage = (err) => !(err instanceof HttpStatusError) || err.status === 42
  * @param {string} url
  * @param {{
  *   ttlMs?: number, staleTtlMs?: number, timeoutMs?: number, persist?: boolean, allowStaleOnError?: boolean, forceRefresh?: boolean,
- *   cacheKey?: string, headers?: Record<string, string>, signal?: AbortSignal, transformResponse?: (json: any) => any,
+ *   cacheKey?: string, headers?: Record<string, string>, asText?: boolean, optional?: boolean, signal?: AbortSignal, transformResponse?: (json: any) => any,
  *   onMeta?: (meta: { fetchedAt: number, stale: boolean }) => void
  * }} [options]
  *   `ttlMs`: so lange gilt eine Antwort als frisch (0 = nichts speichern) · `staleTtlMs`: so lange hilft sie bei einem Ausfall ·
- *   `transformResponse` verkleinert die Antwort vor dem Speichern · `onMeta` meldet den wirklichen Abruf
+ *   `transformResponse` verkleinert die Antwort vor dem Speichern · `onMeta` meldet den wirklichen Abruf ·
+ *   `asText` liest CSV statt JSON · `optional`: Wird es bei einem Dienst knapp, entfällt dieser Abruf vor den wichtigen
  */
 export async function resilientFetch(url, {
   ttlMs = 3 * MINUTE, staleTtlMs = DAY, timeoutMs = 9000, persist = true, allowStaleOnError = true, forceRefresh = false,
-  cacheKey = url, headers, signal, transformResponse, onMeta
+  cacheKey = url, headers, asText = false, optional = false, signal, transformResponse, onMeta
 } = {}) {
   signal?.throwIfAborted();
   const deliver = ({ data, ts }, stale) => {
@@ -188,7 +195,7 @@ export async function resilientFetch(url, {
     if (waitMs) throw new HttpStatusError(429, `${serviceOf(url)} macht noch ${Math.ceil(waitMs / SECOND)} Sekunden Pause`, { url, retryAfterMs: waitMs });
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Keine Internetverbindung');
     const entry = await share(cacheKey, signal, async (controller) => {
-      const json = await request(url, { controller, timeoutMs, headers });
+      const json = await request(url, { controller, timeoutMs, headers, asText, optional });
       const loaded = { data: transformResponse ? transformResponse(json) : json, ts: Date.now(), keepMs: Math.max(ttlMs, staleTtlMs) };
       if (ttlMs > 0) {
         remember(cacheKey, loaded);

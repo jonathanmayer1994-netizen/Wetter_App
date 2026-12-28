@@ -52,8 +52,10 @@ function describeDayRow(daily, hourly, index, isToday) {
   const summary = describeDay(daily, hourly, index);
   const temps = day.temps.filter(finite);
   const sunshine = getDaySunshine(daily, day, index);
-  const rain = daily.precipitation_sum?.[index] ?? 0;
-  const snow = daily.snowfall_sum?.[index] ?? 0;
+  // Fehlt ein Teil des Tages, etwa beim Ersatzdienst die Stunden vor jetzt, zählt wie in describeDay, was bekannt ist
+  const known = (amounts) => amounts.filter(finite).reduce((sum, v) => sum + v, 0);
+  const rain = daily.precipitation_sum?.[index] ?? known(day.precip);
+  const snow = daily.snowfall_sum?.[index] ?? known(day.snow);
   return {
     index, dateKey, day, summary, isToday, rain, snow,
     low: Math.min(...[daily.temperature_2m_min?.[index], ...temps].filter(finite)),
@@ -70,7 +72,8 @@ function describeDayRow(daily, hourly, index, isToday) {
   };
 }
 
-function precipChip({ rain, snow, chance, isIcy, isSnowOnly }) {
+function precipChip({ day, rain, snow, chance, isIcy, isSnowOnly }) {
+  if (!day.precip.some(finite)) return '<span class="daily-precip-dry">–</span>';
   const share = chance === null ? '' : `${Math.round(chance)} %`;
   const amounts = [
     rain > 0.05 && !isSnowOnly && `${isIcy ? '🧊' : '💧'} ${quantity(rain)} mm`,

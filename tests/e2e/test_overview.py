@@ -204,7 +204,7 @@ def test_sheets(t, app):
 
 def test_models(t, app):
     t.section("Wie sicher ist die Vorhersage?")
-    asked = lambda: sum("models=" in url for url in app.services.requests)
+    asked = lambda: sum("precipitation,wind_speed_10m&models=" in url for url in app.services.requests)
     button = app.all("#expert-mode-toggle-btn")
     app.click("#expert-mode-toggle-btn")
     t.equal(button.get_attribute("aria-expanded"), "true", "ein Tipp öffnet den Vergleich")
@@ -340,6 +340,35 @@ def test_ice(t):
     t.close(app)
 
 
+def test_local_temperature(t):
+    """Die Vorhersage war an der Station zwei Wochen lang 4 °C zu warm."""
+    services = Services()
+    services.station_error = 4.0
+    app = t.open(services=services)
+    app.wait("() => window.state.weatherData?._local")
+    app.pause(200)
+    t.section("Temperatur an Messungen angepasst")
+    raw, local = app.js("() => { const w = window.state.weatherData; const i = w.hourly.time.findIndex((x) => x.endsWith('T14:00')); return [w._local.serviceTemperature[i], w.hourly.temperature_2m[i]]; }")
+    t.check(-1.7 < local - raw < -0.8, "1,4 km neben der Station gilt ein Teil der Abweichung", (raw, local))
+    t.equal(app.text("#hero-current-temp"), "7", "Hauptkarte nennt den angepassten Wert")
+    now = app.js("() => document.querySelector('.hourly-item.current-now .hourly-temp').textContent")
+    t.equal(now, "7°", "Kachel „Jetzt“ ebenso")
+    t.equal(app.text("#hero-source-badge"), "Open-Meteo, Temperatur angepasst", "Quelle nennt die Änderung")
+    t.check("2,0 mm" in app.text("#daily-item-0 .daily-interactive-row"), "Regen bleibt unverändert", app.text("#daily-item-0 .daily-interactive-row"))
+    card = app.js("() => document.getElementById('verification-dashboard-section').textContent.replace(/\\s+/g, ' ')")
+    t.check("4,1 °C" in card and "8,5 °C" in card and "lernt die App" in card, "Karte vergleicht mit dem Wert des Dienstes und nennt den eigenen", card[:500])
+    app.tab("tab-settings")
+    app.click("#settings-open-networks-btn")
+    app.pause(200)
+    source = app.text("#sources-current-forecast")
+    t.check("Messungen der Station Kempten angepasst" in source and "Am stärksten gewichtet" in source, "Quellenseite erklärt die Gewichtung", source)
+    app.click("#api-usage summary")
+    usage = app.text("#api-usage-list")
+    t.check("Open-Meteo" in usage and "6.000" in usage, "Zähler der Abrufe mit eigener Grenze", usage)
+    t.equal(cut_texts(app, ["#api-usage-list th", "#api-usage-list td"]), [], "Tabelle passt auf das iPhone")
+    t.close(app)
+
+
 def run(t):
     app = t.open(PHONE)
     app.pause(300)
@@ -356,6 +385,7 @@ def run(t):
     test_warnings(t)
     test_warning_days(t)
     test_ice(t)
+    test_local_temperature(t)
 
 
 main("Übersicht", run)

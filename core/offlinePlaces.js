@@ -8,7 +8,10 @@
 import { AlpineStorage } from '../storage.js';
 import { fetchAirQuality } from './airQuality.js';
 import { isSamePlace, validateLocation } from './contracts.js';
+import { applyLocalTemperature, loadLocalTemperature } from './localTemperature.js';
+import { fetchNearbyMeasurement } from './measurements.js';
 import { loadAlpineSources, loadPlaceForecast } from './placeWeather.js';
+import { LEARNS_LOCAL_TEMPERATURE } from './platformFeatures.js';
 
 const MAX_PLACES = 6;
 
@@ -20,12 +23,15 @@ export function placesForOffline(current, favorites = []) {
 
 /** Speichert einen Ort; false, wenn der Wetterdienst keine frische Vorhersage liefert. */
 async function savePlace(place, pollenProfile) {
-  const [{ terrain, weatherData }, alpine, airQuality] = await Promise.all([
+  const [{ terrain, weatherData: fromService }, alpine, airQuality, adjustment] = await Promise.all([
     loadPlaceForecast(place, { forceRefresh: true }),
     loadAlpineSources(place),
-    fetchAirQuality(place, { profile: pollenProfile }).catch(() => null)
+    fetchAirQuality(place, { profile: pollenProfile }).catch(() => null),
+    // Dieselbe Temperatur wie beim Öffnen des Ortes mit Netz
+    LEARNS_LOCAL_TEMPERATURE ? fetchNearbyMeasurement(place).then((measured) => loadLocalTemperature(place, measured)).catch(() => null) : null
   ]);
-  if (weatherData._stale) return false;
+  if (fromService._stale) return false;
+  const weatherData = applyLocalTemperature(fromService, adjustment);
   if (place.elevation === null && Number.isFinite(weatherData.elevation)) place.elevation = Math.round(weatherData.elevation);
   return AlpineStorage.savePlaceWeather({ loc: place, timestamp: weatherData._fetchedAt, weatherData, terrain, ...alpine, airQuality });
 }

@@ -152,6 +152,21 @@ function toHour(p) {
 
 /** Baut aus den Stationszeilen eine Vorhersage im Open-Meteo-Format. */
 export function buildForecastFromMosmix(rows, station, place, { nowMs = Date.now(), timeZone = guessTimeZone(place.lat, place.lon) } = {}) {
+  const heightGap = Math.round(place.elevation - station.height);
+  return buildForecastFromRows(rows, station, place, {
+    nowMs, timeZone,
+    provider: {
+      id: 'dwd',
+      name: 'Deutscher Wetterdienst',
+      url: 'https://www.dwd.de/',
+      detail: `Station ${prettyStationName(station.station_name)} (${Math.round(station.height).toLocaleString('de-DE')} m)`,
+      calculated: ['Gefühlte Temperatur', ...(Math.abs(heightGap) >= 50 ? [`Umrechnung der Temperatur um ${Math.abs(heightGap).toLocaleString('de-DE')} m Höhe`] : [])]
+    }
+  });
+}
+
+/** Gemeinsam für alle Ersatzdienste: Stundenzeilen mit den Feldnamen von Bright Sky, Mengen am Ende der Stunde gestempelt. */
+export function buildForecastFromRows(rows, station, place, { nowMs, timeZone, provider }) {
   const points = (rows || []).map((row) => toPoint(row, station, place)).filter(Boolean).sort((a, b) => a.tMs - b.tMs);
   if (points.length < 24) return null;
   const sampleAt = sampler(points);
@@ -193,7 +208,6 @@ export function buildForecastFromMosmix(rows, station, place, { nowMs = Date.now
   const current = currentValues({ utc_offset_seconds: offset, hourly }, nowMs);
   if (!current) return null;
 
-  const heightGap = Math.round(place.elevation - station.height);
   return {
     latitude: place.lat,
     longitude: place.lon,
@@ -203,13 +217,7 @@ export function buildForecastFromMosmix(rows, station, place, { nowMs = Date.now
     current,
     hourly,
     daily: summarizeDays(days, hourly),
-    _provider: {
-      id: 'dwd',
-      name: 'Deutscher Wetterdienst',
-      url: 'https://www.dwd.de/',
-      detail: `Station ${prettyStationName(station.station_name)} (${Math.round(station.height).toLocaleString('de-DE')} m)`,
-      calculated: ['Gefühlte Temperatur', ...(Math.abs(heightGap) >= 50 ? [`Umrechnung der Temperatur um ${Math.abs(heightGap).toLocaleString('de-DE')} m Höhe`] : [])]
-    }
+    _provider: provider
   };
 }
 

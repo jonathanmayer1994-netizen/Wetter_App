@@ -1,7 +1,8 @@
 /**
  * BEST WEATHER — Vorhersage eines Ortes
  *
- * Quelle ist Open-Meteo, bei einem Ausfall der Deutsche Wetterdienst. Die Werte bleiben, wie sie sind. Ausnahmen sind
+ * Quelle ist Open-Meteo, bei einem Ausfall der Deutsche Wetterdienst, danach MET Norway. Die Werte bleiben hier, wie sie sind; die
+ * Temperatur passt localTemperature.js erst danach an Messungen an. Ausnahmen sind
  * Nullgrad- und Schneefallgrenze (alpinePhysics.js) und Schnee statt Regen darüber (snowAtHeight.js), beide an Messungen
  * geprüft. Was sich exakt aus den Stundenwerten ergibt, wird ergänzt statt mit abgefragt.
  */
@@ -11,6 +12,7 @@ import { ANCHOR_LEVEL, BASE_LEVELS, completeLayers, LAYER_FIELDS, pressureAtHeig
 import { validateCurrentWeather, validateHourlyWeather } from './contracts.js';
 import { summarizeDays } from './dayData.js';
 import { fetchFallbackForecast } from './fallbackForecast.js';
+import { fetchNorwayForecast } from './metNorway.js';
 import { computeDewPoint } from './physics/precipAndComfort.js';
 import { snowInsteadOfRain } from './physics/snowAtHeight.js';
 import { locationTimeMs, toLocationDateKey } from './timeUtils.js';
@@ -148,14 +150,16 @@ export async function fetchForecast(place, /** @type {LoadOptions & { isMountain
   }
 
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  // Der Ersatzdienst rechnet seine Stationswerte auf die Höhe des Ortes um und braucht sie deshalb
+  // Die Ersatzdienste rechnen auf die Höhe des Ortes um und brauchen sie deshalb
   if (!isOffline && finite(place.elevation)) {
-    try {
-      const fallback = await fetchFallbackForecast(place, { signal, forceRefresh, nowMs });
-      if (fallback) return { ...fallback, _stale: false };
-    } catch (err) {
-      if (err?.name === 'AbortError') throw err;
-      console.warn('Ersatzvorhersage nicht erreichbar:', err?.message || err);
+    for (const load of [fetchFallbackForecast, fetchNorwayForecast]) {
+      try {
+        const fallback = await load(place, { signal, forceRefresh, nowMs, knownTimeZone: raw?.timezone });
+        if (fallback) return { ...fallback, _stale: false };
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        console.warn('Ersatzvorhersage nicht erreichbar:', err?.message || err);
+      }
     }
   }
   if (prepared) return { ...prepared, _fetchedAt: meta.fetchedAt, _stale: true };

@@ -43,7 +43,7 @@ html[data-device-profile="duo-outer"] .app-layout {
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr);
   }
 
-  html[data-device-profile="duo-book"] .networks-card > :is(.section-desc, .sources-nav),
+  html[data-device-profile="duo-book"] .networks-card > :is(.section-desc, .sources-nav, .api-usage),
   html[data-device-profile="duo-book"] .source-group > :not(ul) {
     max-width: calc(50% - var(--hinge-gap) / 2);
   }

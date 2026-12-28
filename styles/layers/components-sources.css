@@ -27,6 +27,24 @@
   text-decoration: none;
 }
 
+.api-usage > summary {
+  min-height: 2.75rem;
+  padding-block: 0.9375rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.api-usage th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+
+.api-usage[open] {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .source-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

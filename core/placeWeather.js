@@ -60,8 +60,8 @@ const isAlpine = (place) => Boolean(place.isMountain) || place.elevation >= ALPI
 const mayHaveBulletin = (place) => isAlpine(place) || (isInNorwayBox(place.lat, place.lon) && place.elevation >= 200);
 
 /**
- * Vorhersage eines Ortes, bei Bergen mit der Geländeform. Die Werte bleiben, wie sie vom Wetterdienst kommen;
- * Messwerte lädt core/measurements.js getrennt.
+ * Vorhersage eines Ortes, bei Bergen mit der Geländeform, mit den Werten des Wetterdienstes. Messwerte lädt core/measurements.js,
+ * die Temperatur passt danach core/localTemperature.js an.
  * @param {{ lat: number, lon: number, elevation: number | null, isMountain?: boolean }} place
  */
 export async function loadPlaceForecast({ lat, lon, elevation, isMountain = false }, /** @type {LoadOptions} */ { signal, forceRefresh = false } = {}) {

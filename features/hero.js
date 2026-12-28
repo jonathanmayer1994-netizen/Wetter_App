@@ -75,8 +75,9 @@ function renderSource(weather) {
   const badge = byId('hero-source-badge');
   if (!badge) return;
   badge.setAttribute('href', provider.url);
-  badge.title = `Vorhersage: ${provider.name}`;
-  badge.innerHTML = `${ICON_STATION}<span>${escapeHtml([provider.name, provider.detail].filter(Boolean).join(' · '))}</span>`;
+  const local = weather?._local;
+  badge.title = `Vorhersage: ${provider.name}${local ? `, Temperatur angepasst an Messungen in ${local.stationName}` : ''}`;
+  badge.innerHTML = `${ICON_STATION}<span>${escapeHtml(local ? `${provider.name}, Temperatur angepasst` : [provider.name, provider.detail].filter(Boolean).join(' · '))}</span>`;
 }
 
 export function updateLocationHeaderUI() {

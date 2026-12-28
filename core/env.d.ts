@@ -16,6 +16,8 @@ interface LoadOptions {
   /** Gespeicherte Antwort übergehen */
   forceRefresh?: boolean;
   nowMs?: number;
+  /** Aus einer früheren Vorhersage für diesen Ort, für Ersatzdienste ohne eigene Angabe */
+  knownTimeZone?: string;
 }
 
 interface Navigator {

@@ -41,14 +41,20 @@ export function describeMeasurement(measurement, { withValue = true } = {}) {
 function renderComparison(measurement) {
   const rows = compareWithMeasurement(state.weatherData, measurement);
   if (!rows.length) return '';
+  const local = state.weatherData?._local;
+  const degrees = (value) => formatTempDelta(value, { decimals: 1, unit: state.unit });
+  const skill = local?.skill ? ` Für den nächsten Tag lag der Dienst an dieser Station zuletzt im Mittel ${degrees(local.skill.service)} daneben, mit Anpassung ${degrees(local.skill.app)}.` : '';
+  const note = local
+    ? `Aus diesem Unterschied und den Messungen der letzten zwei Wochen lernt die App. Jetzt zeigt sie ${formatTemp(state.weatherData.current.temperature_2m, { decimals: 1, unit: state.unit })}.${skill} Regen, Wind und Warnungen bleiben unverändert.`
+    : 'Der Unterschied verändert die Vorhersage nicht. Eine Station misst an einem Punkt, das Modell rechnet für eine Fläche.';
   return `
     <div class="vfy-table-box"><table class="vfy-table">
-      <thead><tr><th scope="col"><span class="visually-hidden">Größe</span></th><th scope="col">Ge&shy;messen</th><th scope="col">Vorher&shy;sage</th><th scope="col">Unter&shy;schied</th></tr></thead>
+      <thead><tr><th scope="col"><span class="visually-hidden">Größe</span></th><th scope="col">Ge&shy;messen</th><th scope="col">${local ? 'Wetter&shy;dienst' : 'Vorher&shy;sage'}</th><th scope="col">Unter&shy;schied</th></tr></thead>
       <tbody>${rows.map((row) => `
         <tr><th scope="row">${softHyphens(row.label)}</th><td>${formatValue(row, row.measured)}</td><td>${formatValue(row, row.forecast)}</td><td>${formatDiff(row, row.diff)}</td></tr>`).join('')}
       </tbody>
     </table></div>
-    <p class="vfy-note">Der Unterschied verändert die Vorhersage nicht. Eine Station misst an einem Punkt, das Modell rechnet für eine Fläche.</p>`;
+    <p class="vfy-note">${escapeHtml(note)}</p>`;
 }
 
 function renderHistory(place) {

@@ -22,8 +22,10 @@ export const SOURCE_GROUPS = [
   {
     id: 'weather', icon: '☀️', title: 'Vorhersage und Messwerte', short: 'Wetter',
     items: [
-      { name: 'Open-Meteo', text: 'Vorhersage für zehn Tage, Werte alle 15 Minuten, Schneehöhe und der Vergleich dreier Wettermodelle. Open-Meteo bündelt unter anderem ICON (DWD), IFS (ECMWF), GFS (NOAA), AROME (Météo-France) und ICON-CH (MeteoSchweiz).', credit: 'Weather data by Open-Meteo.com', license: CC_BY, url: 'https://open-meteo.com/' },
+      { name: 'Open-Meteo', text: 'Vorhersage für zehn Tage, Werte alle 15 Minuten, Schneehöhe und der Vergleich dreier Wettermodelle, dazu ältere Läufe, aus denen die App für die Temperatur lernt. Open-Meteo bündelt unter anderem ICON (DWD), IFS (ECMWF), GFS (NOAA), AROME und ARPEGE (Météo-France), UKMO (Met Office), GEM (Environment and Climate Change Canada), MET Nordic (MET Norway) und ICON-CH (MeteoSchweiz).', credit: 'Weather data by Open-Meteo.com', license: CC_BY, url: 'https://open-meteo.com/' },
       { name: 'Deutscher Wetterdienst über Bright Sky', text: 'Messwerte deutscher Wetterstationen. Fällt Open-Meteo aus, kommt auch die Ersatzvorhersage (MOSMIX) von dort, aber nur in der Nähe einer Vorhersagestation.', credit: DWD, license: CC_BY, url: 'https://brightsky.dev/' },
+      { name: 'MET Norway', text: 'Weltweite Ersatzvorhersage für zwei bis drei Tage, wenn Open-Meteo und der Deutsche Wetterdienst nicht helfen.', credit: 'Data from MET Norway', license: CC_BY, url: 'https://www.met.no/en/free-meteorological-data' },
+      { name: 'Iowa Environmental Mesonet', text: 'Wettermeldungen der Flughäfen (METAR) außerhalb Deutschlands, Österreichs und der Schweiz, als Messwert und zum Anpassen der Temperatur.', credit: 'Iowa Environmental Mesonet, Iowa State University', url: 'https://mesonet.agron.iastate.edu/' },
       { name: 'GeoSphere Austria', text: 'Messwerte österreichischer Wetterstationen (TAWES).', credit: 'GeoSphere Austria', license: CC_BY, url: 'https://data.hub.geosphere.at/' },
       { name: 'MeteoSchweiz', text: 'Messwerte und gemessene Schneehöhen in der Schweiz.', credit: 'Quelle: MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/' },
       { name: 'Lawinenwarndienste der Euregio', text: 'Messwerte der Bergstationen in Tirol, Südtirol und dem Trentino. Den Betreiber nennt die App bei der Messung.', credit: 'Lawinen.report', license: CC_BY, url: 'https://lawinen.report/weather/measurements' }
@@ -103,7 +105,7 @@ export const SOURCE_GROUPS = [
   {
     id: 'own', icon: '🧮', title: 'Eigene Berechnungen', short: 'Berechnungen',
     items: [
-      { name: 'Best Weather', text: 'Werte in anderer Höhe, Schneefallgrenze und Schnee statt Regen darüber, Sonne am Hang, Gehzeiten, Tour-Check und die Texte berechnet die App selbst aus den Daten oben. Die Ergebnisse sind Schätzungen. Die Wetterdaten werden dafür gerundet, zwischen Orten und Zeiten interpoliert oder kombiniert. Sie sind also gegenüber dem Original verändert, und kein Anbieter hat das geprüft oder empfohlen.' }
+      { name: 'Best Weather', text: 'Die an Messungen angepasste Temperatur, Werte in anderer Höhe, Schneefallgrenze und Schnee statt Regen darüber, Sonne am Hang, Gehzeiten, Tour-Check und die Texte berechnet die App selbst aus den Daten oben. Die Ergebnisse sind Schätzungen und keine amtlichen Angaben oder Warnungen. Die Wetterdaten werden dafür gerundet, zwischen Orten und Zeiten interpoliert oder kombiniert. Sie sind also gegenüber dem Original verändert, und kein Anbieter hat das geprüft oder empfohlen.' }
     ]
   },
   {

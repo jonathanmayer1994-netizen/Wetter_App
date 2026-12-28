@@ -1,15 +1,16 @@
 /**
  * BEST WEATHER — Echte Messwerte amtlicher Wetterstationen
  *
- * Vorhersage und Messung bleiben getrennt: Nichts aus dieser Datei verändert die Modellwerte.
+ * Diese Datei liest nur Messungen. Was die App daraus für die Temperatur lernt, steht in localTemperature.js.
  * Eine Station zählt nur, wenn sie nah genug steht und ähnlich hoch liegt, und nur mit Werten,
  * die sie selbst gemessen hat (Bright Sky füllt Lücken sonst mit der nächsten Station auf).
  *
  * DE: Deutscher Wetterdienst über Bright Sky · AT: GeoSphere Austria (TAWES)
- * CH: MeteoSchweiz (data.geo.admin.ch) · Tirol, Südtirol, Trentino: Lawinenwarndienste
+ * CH: MeteoSchweiz (data.geo.admin.ch) · Tirol, Südtirol, Trentino: Lawinenwarndienste · sonst: Flughäfen (airportReports.js)
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { fetchAirportReports, loadAirports } from './airportReports.js';
 import { calculateHaversineDistanceKm } from './domUtils.js';
 import { locateWarningArea } from './geo/areaLookup.js';
 
@@ -78,7 +79,8 @@ export function prettyStationName(raw) {
     .replace(/\s(An|Am|Auf|Bei|Der|Des|Im|In|Ob|Und|Vom|Von|Zu)(?=\s)/g, (part) => part.toLowerCase());
 }
 
-function buildMeasurement(place, station, values, { network, url, timeMs }) {
+/** `historyId` ist die Kennung, unter der stationHistory.js die letzten Wochen dieser Station findet. */
+function buildMeasurement(place, station, values, { network, url, timeMs, historyId = '' }) {
   const fit = compareStation(place, station);
   const measured = {
     temperature: round1(num(values.temperature)),
@@ -98,6 +100,7 @@ function buildMeasurement(place, station, values, { network, url, timeMs }) {
     distanceKm: fit.distanceKm,
     heightDiffM: fit.heightDiffM,
     timeMs,
+    station: historyId ? { historyId, lat: station.lat, lon: station.lon, elevation: Math.round(station.elevation) } : null,
     ...measured
   };
 }
@@ -109,7 +112,8 @@ export function isMeasurementFresh(measurement, nowMs = Date.now()) {
 // --- Deutschland: Bright Sky ---------------------------------------------------------------
 
 const DWD_META = { network: 'Deutscher Wetterdienst', url: 'https://www.dwd.de/' };
-const brightSkyStation = (s) => ({ lat: s.lat, lon: s.lon, elevation: s.height, name: s.station_name });
+const brightSkyStation = (s) => ({ lat: s.lat, lon: s.lon, elevation: s.height, name: s.station_name, dwdId: s.dwd_station_id });
+const dwdHistory = (id) => (id ? `DE:${id}` : undefined);
 
 /** Liest /current_weather. Jeder Wert zählt nur, wenn ihn genau die verglichene Station gemessen hat. */
 export function parseBrightSkyCurrent(data, place) {
@@ -125,7 +129,7 @@ export function parseBrightSkyCurrent(data, place) {
     windDirection: own('wind_direction_10'),
     precipitation10: own('precipitation_10'),
     precipitation60: own('precipitation_60')
-  }, { ...DWD_META, timeMs: Date.parse(w.timestamp) });
+  }, { ...DWD_META, timeMs: Date.parse(w.timestamp), historyId: dwdHistory(source.dwd_station_id) });
 }
 
 /** Stündlich gemeldete Stationen (viele Bergstationen fehlen in /current_weather). */
@@ -147,7 +151,7 @@ export function parseBrightSkyHourly(data, station, place) {
     gustKmh: w.wind_gust_speed,
     windDirection: w.wind_direction,
     precipitation60: w.precipitation
-  }, { ...DWD_META, timeMs: Date.parse(w.timestamp) });
+  }, { ...DWD_META, timeMs: Date.parse(w.timestamp), historyId: dwdHistory(station.dwdId) });
 }
 
 async function fromBrightSky(place, get, nowMs) {
@@ -160,10 +164,10 @@ async function fromBrightSky(place, get, nowMs) {
   const sources = await get(`https://api.brightsky.dev/sources?lat=${la}&lon=${lo}&max_dist=${maxDist}`, {
     ttlMs: 3 * HOUR,
     forceRefresh: false,
-    cacheKey: `bw_dwd_sources_${la}_${lo}_${maxDist}`,
+    cacheKey: `bw_dwd_sources_v2_${la}_${lo}_${maxDist}`,
     transformResponse: (json) => ({
       sources: (json?.sources || []).filter((s) => s.observation_type === 'current')
-        .map(({ id, observation_type, lat, lon, height, station_name, last_record }) => ({ id, observation_type, lat, lon, height, station_name, last_record }))
+        .map(({ id, dwd_station_id, observation_type, lat, lon, height, station_name, last_record }) => ({ id, dwd_station_id, observation_type, lat, lon, height, station_name, last_record }))
     })
   });
   const station = pickBrightSkySource(sources, place, nowMs);
@@ -206,7 +210,7 @@ export function parseTawes(data, stations, place) {
       gustKmh: kmh(read('FFX')),
       windDirection: read('DD'),
       precipitation10: read('RR') ?? read('RRM')
-    }, { network: 'GeoSphere Austria', url: 'https://www.geosphere.at/', timeMs });
+    }, { network: 'GeoSphere Austria', url: 'https://www.geosphere.at/', timeMs, historyId: `AT:${station.id}` });
     if (result) return result;
   }
   return null;
@@ -268,7 +272,7 @@ export function pickMeteoSwiss(temperature, wind, gusts, place) {
     windKmh: same(wind)?.value,
     windDirection: same(wind)?.dir,
     gustKmh: same(gusts)?.value
-  }, { network: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/', timeMs: Date.parse(best.ts) });
+  }, { network: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/', timeMs: Date.parse(best.ts), historyId: `CH:${best.id}` });
 }
 
 async function fromMeteoSwiss(place, _get, options) {
@@ -319,6 +323,23 @@ export function pickAlbina(stations, place, nowMs = Date.now()) {
   }, { network: best.operator || 'Lawinenwarndienst', url: 'https://lawinen.report/weather/measurements', timeMs: Date.parse(best.date) });
 }
 
+// --- Weltweit: Wettermeldungen der Flughäfen ---------------------------------------------------
+
+/** Jüngste Meldung des nächsten Flughafens, der gerade meldet; nur die Temperatur, denn Wind steht dort in Zehn-Minuten-Mitteln über freiem Feld. */
+async function fromAirports(place, options, nowMs) {
+  const near = rankStations(place, await loadAirports()).slice(0, 2).map(({ station }) => station);
+  if (!near.length) return null;
+  const reports = await fetchAirportReports(near.map((s) => s.id), { ...options, nowMs });
+  for (const station of near) {
+    const [timeS, temperature] = reports[station.id]?.at(-1) || [];
+    const result = Number.isFinite(timeS) && buildMeasurement(place, station, { temperature }, {
+      network: 'Flughafen-Wettermeldung (METAR)', url: 'https://mesonet.agron.iastate.edu/', timeMs: timeS * 1000, historyId: `METAR:${near.map((s) => s.id).join(',')}:${station.id}`
+    });
+    if (isMeasurementFresh(result, nowMs)) return result;
+  }
+  return null;
+}
+
 // --- Auswahl ---------------------------------------------------------------------------------
 
 const NETWORKS = [
@@ -329,7 +350,8 @@ const NETWORKS = [
     id: 'LWD',
     covers: (p) => p.elevation >= 900 && inBox(p, 45.6, 47.8, 9.9, 13.0),
     load: async (place, _get, options, nowMs) => pickAlbina(await loadAlbinaStations(options), place, nowMs)
-  }
+  },
+  { id: 'METAR', covers: () => true, load: (place, _get, options, nowMs) => fromAirports(place, options, nowMs) }
 ];
 
 /** @type {Array<[RegExp, string]>} */

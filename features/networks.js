@@ -4,7 +4,9 @@
  * Oben steht, woher die gerade angezeigten Werte kommen, darunter alle Quellen aus data/sources.js.
  */
 
-import { escapeHtml } from '../core/domUtils.js';
+import { describeUsage } from '../core/apiBudget.js';
+import { escapeHtml, formatTempDelta } from '../core/domUtils.js';
+import { MODEL_NAMES } from '../core/localTemperature.js';
 import { isMeasurementFresh } from '../core/measurements.js';
 import { state } from '../core/state.js';
 import { SOURCE_GROUPS } from '../data/sources.js';
@@ -12,6 +14,25 @@ import { getForecastProvider } from './hero.js';
 
 const byId = (id) => document.getElementById(id);
 const link = (url, label) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+
+const percent = (share) => `${Math.round(share * 100)}\u00a0%`;
+
+/** Woher die Anpassung der Temperatur kommt und welche Modelle am Ort am meisten zählen. */
+function describeLocalTemperature(local) {
+  if (!local) return '';
+  const top = Object.entries(local.shares).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([model, share]) => `${MODEL_NAMES[model] || model} ${percent(share)}`);
+  const skill = local.skill ? ` Dort lag der Dienst zuletzt für den nächsten Tag im Mittel ${formatTempDelta(local.skill.service, { decimals: 1, unit: state.unit })} daneben, mit Anpassung ${formatTempDelta(local.skill.app, { decimals: 1, unit: state.unit })}.` : '';
+  return ` Die Temperatur ist an Messungen der Station ${local.stationName} angepasst. Für diesen Ort zählt ${percent(local.share)} der gelernten Abweichung, weil die Station ${local.distanceKm.toLocaleString('de-DE')}\u00a0km entfernt ist. Am stärksten gewichtet: ${top.join(', ')}.${skill}`;
+}
+
+/** Zähler je Dienst: das Fenster, das der eigenen Grenze am nächsten ist */
+function renderUsage() {
+  const list = byId('api-usage-list');
+  if (!list) return;
+  const number = (n) => n.toLocaleString('de-DE');
+  list.innerHTML = `<table class="vfy-table"><thead><tr><th scope="col">Dienst</th><th scope="col">In 24 h</th><th scope="col">Grenze</th></tr></thead><tbody>${describeUsage().map(({ name, day, fullest }) => `
+    <tr><th scope="row">${escapeHtml(name)}</th><td>${number(day.used)}</td><td>${number(day.own)}${fullest.share >= 0.7 ? `<br><small>${percent(fullest.share)} ${escapeHtml(fullest.label)} verbraucht</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
+}
 
 /** Aktuelle Vorhersage und nächste Messstation für den gewählten Ort. */
 export function updateGeoRoutingNetworks() {
@@ -25,8 +46,8 @@ export function updateGeoRoutingNetworks() {
   const forecast = byId('sources-current-forecast');
   if (!forecast || !weatherData) return;
   const { name, url, detail, calculated, isFallback } = getForecastProvider(weatherData);
-  const text = [detail, isFallback && '(Ersatz, weil Open-Meteo gerade nicht erreichbar ist)'].filter(Boolean).join(' ');
-  forecast.innerHTML = `Aktuelle Vorhersage: ${link(url, `${name}\u00a0↗`)}${escapeHtml(text ? ` ${text}` : '')}${escapeHtml(calculated.length ? `. Von der App berechnet: ${calculated.join(', ')}` : '')}`;
+  const text = [detail, isFallback && '(Ersatz, weil Open-Meteo gerade nicht zur Verfügung steht)'].filter(Boolean).join(' ');
+  forecast.innerHTML = `Aktuelle Vorhersage: ${link(url, `${name}\u00a0↗`)}${escapeHtml(text ? ` ${text}` : '')}${escapeHtml(calculated.length ? `. Von der App berechnet: ${calculated.join(', ')}` : '')}${isFallback ? '' : `.${escapeHtml(describeLocalTemperature(weatherData._local))}`}`;
 }
 
 function sourceHtml({ name, text, credit, license, url, more }) {
@@ -69,4 +90,5 @@ export function openSourcesTab() {
     byId('networks-back-btn')?.addEventListener('click', () => window.switchTab(state.previousTab || 'tab-overview'));
   }
   updateGeoRoutingNetworks();
+  renderUsage();
 }

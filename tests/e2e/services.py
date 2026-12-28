@@ -43,7 +43,8 @@ CLOUDS = {2: 5, 3: 95}
 DAY_TEMP = {1: 1, 2: 2, 3: -8, 4: -6, 5: -4, 6: -2, 8: 1, 9: 2, 10: 2}
 UV = {10: 0.6, 11: 1.0, 12: 1.2, 13: 1.0, 14: 0.6}
 LEVELS = {1000: 110, 925: 760, 850: 1460, 700: 3010, 600: 4200, 500: 5570}
-MODELS = {"icon_seamless": 0.0, "meteoswiss_icon_seamless": 0.0, "meteofrance_seamless": 0.0, "ukmo_seamless": 0.0, "ecmwf_ifs": 0.5, "gfs_seamless": -0.5}
+MODELS = {"icon_seamless": 0.0, "meteoswiss_icon_seamless": 0.0, "meteofrance_seamless": 0.0, "ukmo_seamless": 0.0, "ecmwf_ifs": 0.5, "gfs_seamless": -0.5,
+          "best_match": 0.0, "ecmwf_ifs025": 0.5, "gem_seamless": 0.4, "metno_seamless": -0.4}
 SUNRISE, SUNSET = "07:38", "16:33"
 
 
@@ -117,6 +118,8 @@ class Services:
         self.pollen = {}
         self.radar_rain = (NOW.replace(hour=14, minute=50), NOW.replace(hour=17, minute=0))
         self.down = set()
+        # So viel zu warm war die Vorhersage an der Station in den letzten zwei Wochen; None: keine Messreihe, die App lernt nichts
+        self.station_error = None
         self.offline = False
         self.requests = []
         self.unknown = []
@@ -188,6 +191,35 @@ class Services:
         heights = query["elevation"].split(",") if query.get("elevation") else [None] * len(lats)
         places = [self._forecast_at(float(lat), float(lon), float(z) if z else 700.0, query) for lat, lon, z in zip(lats, lons, heights)]
         return places if len(places) > 1 else places[0]
+
+    def previous_runs(self, query):
+        """Ältere Läufe: Die Vorhersage vom Vortag nennt hier dasselbe wie die frische."""
+        models = query["models"].split(",")
+        answer = self.forecast({**query, "hourly": "temperature_2m"})
+        for model in models:
+            answer["hourly"][f"temperature_2m_previous_day1_{model}"] = answer["hourly"][f"temperature_2m_{model}"]
+        return answer
+
+    def dwd_history(self, query):
+        """Messreihe einer Station, um `station_error` kälter als die Vorhersage"""
+        if self.station_error is None:
+            return {"weather": [], "sources": [self.STATION]}
+        rows, t = [], floor_hour(NOW) - 15 * DAY
+        while t <= NOW:
+            rows.append({"timestamp": t.isoformat(), "source_id": 4711, "temperature": round(temperature(t, 705) - self.station_error, 1)})
+            t += HOUR
+        return {"weather": rows, "sources": [self.STATION]}
+
+    def norway(self, query):
+        """Vorhersage von MET Norway: 60 Stunden stündlich, die Mengen gelten ab dem Zeitstempel"""
+        steps = []
+        for i in range(61):
+            t = floor_hour(NOW) + i * HOUR
+            v, following = self.hour_values(t, float(query["altitude"])), self.hour_values(t + HOUR, 700)
+            details = {"air_temperature": v["temperature_2m"], "relative_humidity": 78, "wind_speed": 3.3, "wind_from_direction": 225, "cloud_area_fraction": v["cloud_cover"], "air_pressure_at_sea_level": v["pressure_msl"]}
+            ahead = {"summary": {"symbol_code": "rain" if following["precipitation"] else "cloudy"}, "details": {"precipitation_amount": following["precipitation"]}}
+            steps.append({"time": t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "data": {"instant": {"details": details}, **({"next_1_hours": ahead} if i < 60 else {})}})
+        return {"type": "Feature", "properties": {"timeseries": steps}}
 
     def _forecast_at(self, lat, lon, elevation, query):
         number = lambda key, fallback=0: int(query.get(key, fallback))
@@ -292,7 +324,7 @@ class Services:
             return 404, {"title": "Not Found"}
         source = {**self.STATION, "first_record": "2026-11-01T00:00:00+00:00", "last_record": f"{floor_hour(NOW).astimezone(timezone.utc).isoformat()}"}
         return 200, {"sources": [source], "weather": {
-            "source_id": source["id"], "timestamp": (NOW - timedelta(minutes=10)).isoformat(), "temperature": 8.1, "relative_humidity": 80, "wind_speed_10": 10.4,
+            "source_id": source["id"], "timestamp": (NOW - timedelta(minutes=10)).isoformat(), "temperature": round(8.1 - (self.station_error or 0), 1), "relative_humidity": 80, "wind_speed_10": 10.4,
             "wind_gust_speed_10": 19.8, "wind_direction_10": 230, "precipitation_10": 0.0, "precipitation_60": 0.0, "condition": "dry", "fallback_source_ids": {},
         }}
 
@@ -396,6 +428,12 @@ class Services:
         data = None
         if host == "api.open-meteo.com":
             data = {"/v1/forecast": self.forecast, "/v1/elevation": self.elevations}[path](query)
+        elif host == "previous-runs-api.open-meteo.com":
+            data = self.previous_runs(query)
+        elif host == "api.met.no":
+            data = self.norway(query)
+        elif host == "mesonet.agron.iastate.edu":
+            return 200, b"station,valid,tmpc\n", "text/plain"
         elif host == "air-quality-api.open-meteo.com":
             data = self.air_quality(query)
         elif host == "geocoding-api.open-meteo.com":
@@ -407,7 +445,7 @@ class Services:
                 status, data = self.measured(query)
                 return status, data, "application/json"
             data = {"/alerts": lambda q: {"alerts": self.alerts, "location": {"name": "Stadt Kempten", "state": "Bayern"}}, "/radar": self.radar,
-                    "/weather": self.dwd_rows, "/sources": self.dwd_sources}[path](query)
+                    "/weather": self.dwd_history if "dwd_station_id" in query else self.dwd_rows, "/sources": self.dwd_sources}[path](query)
         elif host == "warnungen.zamg.at":
             data = {"type": "Feature", "properties": {"location": {}, "warnings": []}}
         elif host == "dataset.api.hub.geosphere.at":

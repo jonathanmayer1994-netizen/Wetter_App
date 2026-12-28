@@ -2,7 +2,7 @@
  * BEST WEATHER — Vergleich dreier Wettermodelle
  *
  * Zeigt, wie weit unabhängige Modelle auseinanderliegen und damit, wie sicher eine Vorhersage ist.
- * Der Vergleich verändert die Vorhersage nicht.
+ * Der Vergleich verändert die Vorhersage nicht; gewichtet werden Modelle nur in localTemperature.js.
  */
 
 import { resilientFetch } from '../httpClient.js';
@@ -101,6 +101,6 @@ export async function fetchModelComparison({ lat, lon, elevation }, /** @type {L
   const models = [regionalModelFor(lat, lon), ...GLOBAL_MODELS];
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${Number(lat).toFixed(3)}&longitude=${Number(lon).toFixed(3)}` +
     `${finite(elevation) ? `&elevation=${Math.round(elevation)}` : ''}&hourly=temperature_2m,precipitation,wind_speed_10m&models=${models.map((m) => m.id).join(',')}&forecast_days=10&timezone=auto`;
-  const data = await resilientFetch(url, { ttlMs: 3 * HOUR, signal, forceRefresh });
+  const data = await resilientFetch(url, { ttlMs: 3 * HOUR, signal, forceRefresh, optional: true });
   return parseModelComparison(data, models, nowMs);
 }

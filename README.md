@@ -26,7 +26,7 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 | `npm run build:web` | Web-App nach `dist-web/`, mit Dateiliste für den Service Worker |
 | `npm run build:ios` | Web-Inhalt der iOS-App nach `dist-ios/` |
 | `npm run sync:version` | Übernimmt die Version aus `package.json` in `version.json` und `index.html` |
-| `npm run check:accuracy` | Vergleicht die App mit 42 echten Wetterstationen, dauert eine halbe Minute und braucht Internet |
+| `npm run check:accuracy` | Vergleicht die App mit rund 60 echten Wetterstationen, dauert etwa eine Minute und braucht Internet |
 | `python3 tests/e2e/run_smoke.py` | Browser-Tests |
 | `python3 tests/e2e/visual_matrix.py` | Darstellung auf allen Zielgeräten, Pflicht vor jedem iOS-Stand |
 
@@ -38,7 +38,8 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 | `engines/` | Touren, GPX und Lawinenberichte |
 | `features/` | Ansichten und ihre Bedienung. Karte und Sport laden erst beim ersten Öffnen |
 | `styles/` | CSS in Ebenen; Farben und Größen stehen in `tokens.css` |
-| `data/` | Beispieltouren, Webcams und die Liste aller Quellen |
+| `data/` | Beispieltouren, Webcams, Flughäfen mit Wettermeldungen und die Liste aller Quellen |
+| `docs/` | [Woher die Wetterwerte kommen](docs/wetterdaten.md): Ablauf, Gewichtung, Abrufgrenzen |
 | `vendor/` | Leaflet, Protomaps und ihre Lizenzen |
 | `services/push-relay/` | Cloudflare Worker für Mitteilungen der Web-App |
 | `tests/` | Tests; Browser-Tests in `tests/e2e/` |
@@ -47,7 +48,8 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 
 ## Regeln für die Werte
 
-- Werte der Dienste bleiben unverändert, mit zwei Ausnahmen, die an Messungen geprüft sind: Schneefall- und Nullgradgrenze berechnet die App aus den Druckflächen, weil der fertige Wert in Bodennähe oft danebenliegt. Und ab der Schneefallgrenze wird aus Regen Schnee, rund um sie Schneeregen, weil der Dienst auf hohen Bergen oft bei Frost Regen nennt (`core/physics/snowAtHeight.js`).
+- Werte der Dienste bleiben unverändert, mit drei Ausnahmen, die an Messungen geprüft sind: Die Temperatur passt die App an die nächste Messstation an (`core/localTemperature.js`). Schneefall- und Nullgradgrenze berechnet die App aus den Druckflächen, weil der fertige Wert in Bodennähe oft danebenliegt. Und ab der Schneefallgrenze wird aus Regen Schnee, rund um sie Schneeregen, weil der Dienst auf hohen Bergen oft bei Frost Regen nennt (`core/physics/snowAtHeight.js`).
+- Jeder Abruf wird gezählt und vor der Grenze des Anbieters zurückgehalten (`core/apiBudget.js`).
 - Fehlt ein Wert, steht dort „–“. Ersatzwerte gibt es nicht.
 - Messung und Vorhersage stehen getrennt und mit Quelle und Uhrzeit.
 - Open-Meteo stempelt Mengen, Böen, Wahrscheinlichkeit und Wettercode mit dem Ende der Stunde. „14 Uhr“ meint in der App 14 bis 15 Uhr, diese Werte kommen deshalb aus dem folgenden Eintrag.

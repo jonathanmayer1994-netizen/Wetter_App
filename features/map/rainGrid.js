@@ -5,6 +5,7 @@
  * Zellen, damit beim Verschieben nur die fehlenden dazukommen. Außerhalb zeichnet die Karte das Gitter aus modelGrid.js.
  */
 
+import { spendRequest } from '../../core/apiBudget.js';
 import { NO_RAIN_VALUE, RAIN_RASTER, RAIN_UNIT } from './rainFile.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -155,7 +156,9 @@ export class RainRaster {
     if (!task) return;
     this.isLoading = true;
     try {
-      const res = await fetch(rainUrl(task.area, task.startMs, task.endMs), { signal: AbortSignal.timeout(25000) });
+      const url = rainUrl(task.area, task.startMs, task.endMs);
+      if (!spendRequest(url, { optional: true }).ok) throw new Error('eigene Abrufgrenze erreicht');
+      const res = await fetch(url, { signal: AbortSignal.timeout(25000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       this.store(await this.readFile(await res.arrayBuffer()), task);
       this.failedAt = 0;

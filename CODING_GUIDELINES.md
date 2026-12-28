@@ -236,10 +236,11 @@ if (rate >= 0.1) …
 
 ### Erlaubte Abweichungen vom Dienst
 
-Beide sind an Messungen geprüft. Weitere gibt es nur mit derselben Prüfung über `npm run check:accuracy`.
+Alle sind an Messungen geprüft. Weitere gibt es nur mit derselben Prüfung über `npm run check:accuracy`.
 
 1. **Schneefall- und Nullgradgrenze** berechnet die App aus den Druckflächen (`core/alpinePhysics.js`).
 2. **Schnee statt Regen** ab der Schneefallgrenze, von 100 m darunter bis 100 m darüber Schneeregen (`core/physics/snowAtHeight.js`).
+3. **Temperatur**, an die nächste Messstation angepasst (`core/localTemperature.js`, Rechnung in `core/modelBlend.js`). Nur sie, die gefühlte Temperatur und der Taupunkt ändern sich. Der Wert des Dienstes bleibt unter `_local.serviceTemperature`, die Anzeige nennt die Anpassung. Hintergrund: [docs/wetterdaten.md](docs/wetterdaten.md).
 
 ### Eine Stelle je Regel
 
@@ -332,7 +333,8 @@ const rain = hourly.precipitation[i];
 ## 10. Abrufe bei Diensten
 
 - JSON von Wetter- und Ortsdiensten läuft **nur** über `resilientFetch` aus `httpClient.js`. Das bringt Zwischenspeicher, Zeitgrenze, Pause nach 429, gemeinsame Abrufe und Ersatz bei Ausfall mit.
-- Direktes `fetch` gibt es nur für eigene Dateien, Kartenkacheln und das Push-Relay.
+- Direktes `fetch` gibt es nur für eigene Dateien, Kartenkacheln, die Regendatei der Karte und das Push-Relay.
+- `core/apiBudget.js` zählt jeden Abruf und hält ihn vor der Grenze des Anbieters zurück. Ein neuer Dienst bekommt dort seine Grenze. Abrufe, ohne die die App auskommt, tragen `optional: true`.
 - Jeder Abruf eines Ortes bekommt ein `signal` und lässt sich abbrechen.
 - `AbortError` ist kein Fehler. Er wird weitergereicht und nie gemeldet.
 

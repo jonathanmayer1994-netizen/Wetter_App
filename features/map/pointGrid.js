@@ -217,7 +217,7 @@ export class PointGrid {
     try {
       const url = `${this.config.endpoint}?latitude=${wanted.map((p) => rounded(p.lat)).join(',')}&longitude=${wanted.map((p) => rounded(wrapLon(p.lon))).join(',')}` +
         `&hourly=${this.config.hourly.join(',')}&past_hours=2&forecast_hours=50&timeformat=unixtime&timezone=GMT`;
-      const read = await resilientFetch(url, { ttlMs: 0, persist: false, timeoutMs: 12000, transformResponse: (json) => this.readResponse(json, wanted) });
+      const read = await resilientFetch(url, { ttlMs: 0, persist: false, timeoutMs: 12000, optional: true, transformResponse: (json) => this.readResponse(json, wanted) });
       for (const [key, point] of read) {
         this.points.delete(key);
         this.points.set(key, point);

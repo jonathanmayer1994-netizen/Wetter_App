@@ -2,7 +2,7 @@
  * BEST WEATHER — Vorhersage gegen Messung
  *
  * Merkt sich auf diesem Gerät, was für eine Stunde vorhergesagt war, und stellt es dem Wert einer
- * vergleichbaren Station gegenüber. Der Vergleich ist reine Anzeige und verändert keine Vorhersage.
+ * vergleichbaren Station gegenüber. Der Vergleich ist reine Anzeige; gelernt wird getrennt davon in localTemperature.js.
  */
 
 import { AlpineStorage } from '../storage.js';
@@ -66,16 +66,18 @@ function forecastAt(weather, key, ms) {
 }
 
 /**
- * Gemessene Werte neben der aktuellen Vorhersage für denselben Zeitpunkt. Böen fehlen hier: Stationen melden
+ * Gemessene Werte neben der Vorhersage des Wetterdienstes für denselben Zeitpunkt. Nach der Anpassung an genau diese Messung
+ * wäre ein Vergleich mit der Temperatur der App wertlos, deshalb steht hier der ursprüngliche Wert. Böen fehlen hier: Stationen melden
  * die stärkste der letzten 10 Minuten, das Modell die stärkste einer Stunde.
  */
 export function compareWithMeasurement(weather, measurement) {
   if (!weather || !measurement) return [];
+  const service = weather._local ? { ...weather, hourly: { ...weather.hourly, temperature_2m: weather._local.serviceTemperature } } : weather;
   // Der Unterschied passt zu den gezeigten, gerundeten Werten
   const row = (id, label, unit, round, measured, forecast) => (measured === null || forecast === null ? null
     : { id, label, unit, measured: round(measured), forecast: round(forecast), diff: round(round(measured) - round(forecast)) });
   return [
-    row('temperature', 'Temperatur', '°C', round1, measurement.temperature, forecastAt(weather, 'temperature_2m', measurement.timeMs)),
+    row('temperature', 'Temperatur', '°C', round1, measurement.temperature, forecastAt(service, 'temperature_2m', measurement.timeMs)),
     row('wind', 'Wind', 'km/h', Math.round, measurement.windKmh, forecastAt(weather, 'wind_speed_10m', measurement.timeMs))
   ].filter(Boolean);
 }

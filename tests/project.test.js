@@ -47,7 +47,7 @@ test('Web-App-Angaben: Start im eigenen Ordner, alle Symbole vorhanden', () => {
 
 test('die Seiten nennen keine Dienste, die die App nicht nutzt, und versprechen nichts Unhaltbares', () => {
   for (const page of [...PAGES, 'manifest.json', 'data/sources.js']) {
-    assert.doesNotMatch(read(page), /Esri|arcgis|RainViewer|Blitzortung|LAWIS|ARPAV|10[- ]?m[- ]DEM|garantiert|Zero-Knowledge|Developer Account|api\.met\.no/i, page);
+    assert.doesNotMatch(read(page), /Esri|arcgis|RainViewer|Blitzortung|LAWIS|ARPAV|10[- ]?m[- ]DEM|garantiert|Zero-Knowledge|Developer Account/i, page);
   }
 });
 

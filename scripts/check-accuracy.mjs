@@ -1,24 +1,32 @@
 /**
  * BEST WEATHER — Dauertest gegen echte Wetterstationen
  *
- * 1. Kommt jeder Wert des Wetterdienstes unverändert in der App an? Einzige Ausnahme: Schnee oder Schneeregen statt Regen ab der
- *    Schneefallgrenze.
+ * 1. Kommt jeder Wert des Wetterdienstes unverändert in der App an? Ausnahme ist hier nur Schnee oder Schneeregen statt Regen ab der
+ *    Schneefallgrenze. Die Temperatur passt localTemperature.js erst danach an, siehe 5.
  * 2. Liegt die App an Stationen in Tal und Gebirge im Mittel mindestens so nah an der Messung wie ihre Quelle?
  * 3. Trifft die selbst berechnete Schneefallgrenze Regen oder Schnee mindestens so gut wie die des Wetterdienstes?
  * 4. Sagt die App mindestens so oft richtig wie der Wetterdienst, ob Schnee dabei ist?
+ * 5. Trifft die an Messungen angepasste Temperatur den nächsten Tag besser als der Wetterdienst? Gelernt wird nur aus den Tagen davor.
  *
  * Benutzt dieselben Module wie die App, braucht Internet und verändert nichts. Ende mit 1, wenn eine Prüfung
  * scheitert, und mit 2, wenn zu wenige Stationen antworten, um etwas zu beurteilen.
  */
 
 import { completeLayers, LAYER_FIELDS } from '../core/alpinePhysics.js';
+import { fetchAirportReports, loadAirports } from '../core/airportReports.js';
 import { buildForecastUrl, prepareForecast } from '../core/forecast.js';
+import { modelsFor, pastRunsUrl } from '../core/localTemperature.js';
 import { fetchNearbyMeasurement } from '../core/measurements.js';
+import { rateSkill } from '../core/modelBlend.js';
 import { phaseFromCode } from '../core/physics/precipAndComfort.js';
 import { phaseDuring, precipAs, snowInsteadOfRain } from '../core/physics/snowAtHeight.js';
+import { fetchStationHistory, toFullHours } from '../core/stationHistory.js';
 import { compareWithMeasurement } from '../core/verification.js';
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+// Dieses Skript fragt viele Stationen auf einmal; die Grenzen für ein einzelnes Gerät gelten hier nicht
+globalThis.localStorage ??= /** @type {any} */ ({ getItem: () => '{}', setItem() {}, removeItem() {} });
+
 const MOUNTAIN_FROM_M = 1000;
 const MIN_STATIONS = 30;
 /** So viel darf die App wegen der Rundung im Mittel schlechter sein als ihre Quelle. */
@@ -61,6 +69,10 @@ const UNCHANGED = ['temperature_2m', 'relative_humidity_2m', 'apparent_temperatu
   'weather_code', 'cloud_cover', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'uv_index', 'sunshine_duration'];
 /** Der Dienst zählt für einen Tag die Einträge 0 bis 23 Uhr, also Mengen und Böen ab 23 Uhr des Vortags. Die App nimmt 1 bis 24 Uhr. */
 const DAILY = { precipitation_sum: ['precipitation', (list) => list.reduce((sum, v) => sum + v, 0)], wind_gusts_10m_max: ['wind_gusts_10m', (list) => Math.max(...list)] };
+
+/** Flughäfen auf allen Kontinenten für die Prüfung der angepassten Temperatur */
+const AIRPORTS = ['ENGM', 'ESSA', 'EFRO', 'EGLL', 'LFPG', 'LEMD', 'LIRF', 'EPWA', 'JFK', 'ORD', 'DEN', 'SEA', 'MIA', 'RJTT', 'VIDP', 'YSSY', 'SBGR', 'FACT'];
+const MIN_SKILL_STATIONS = 30;
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
@@ -159,7 +171,7 @@ async function checkStation([name, lat, lon, elevation]) {
     const direct = sourceAt(result.source.hourly, id === 'wind' ? 'wind_speed_10m' : 'temperature_2m', measurement.timeMs);
     return [id, { app: Math.abs(diff), source: Math.abs(measured - direct), measured }];
   }));
-  return { name, elevation, changes: result.changes, station: measurement?.stationName, errors };
+  return { name, elevation, changes: result.changes, station: measurement?.stationName, learnFrom: measurement?.station, errors };
 }
 
 /**
@@ -190,6 +202,15 @@ async function checkPrecipType([, lat, lon, elevation, id]) {
     };
     return { snow: condition !== 'rain', line: [line(hourly), line(service)], type: [type(hourly), type(service)] };
   });
+}
+
+/** Fehler für den nächsten Tag an einer Station, Dienst gegen App, mit denselben Bausteinen wie in der App */
+async function checkLearning(name, station, observed) {
+  const models = modelsFor(station.lat, station.lon);
+  const { hourly } = await getJson(pastRunsUrl(station, models));
+  const dayAhead = Object.fromEntries(models.map((m) => [m, hourly[`temperature_2m_previous_day1_${m}`] || []]));
+  const skill = rateSkill(hourly.time, dayAhead, observed, Math.floor(Date.now() / 3600000) * 3600);
+  return skill && { name, ...skill };
 }
 
 const failures = [];
@@ -231,6 +252,22 @@ for (const [key, title, failure] of [
   const [app, source] = [0, 1].map((k) => (100 * known.filter((row) => row[key][k]).length) / known.length);
   console.log(`   Richtig: App ${show(app)} %, Wetterdienst ${show(source)} %`);
   if (app < source - 0.5) failures.push(failure);
+}
+
+const learnable = stations.filter(({ learnFrom }) => learnFrom);
+const airports = (await loadAirports()).filter(({ id }) => AIRPORTS.includes(id));
+const reports = await fetchAirportReports(airports.map(({ id }) => id));
+const skills = await forEachStation([
+  ...learnable.map(({ name, learnFrom }) => [name, learnFrom, () => fetchStationHistory(learnFrom.historyId)]),
+  ...airports.map((airport) => [airport.name, airport, async () => toFullHours(reports[airport.id] || [])])
+], async ([name, station, observe]) => checkLearning(name, station, await observe()));
+console.log(`5. An Messungen angepasste Temperatur, Vorhersage für den nächsten Tag: ${skills.length} Stationen`);
+if (skills.length < MIN_SKILL_STATIONS) incomplete.push(`Angepasste Temperatur: nur ${skills.length} Stationen haben geantwortet.`);
+else {
+  const [app, source] = [mean(skills.map((s) => s.app)), mean(skills.map((s) => s.service))];
+  const worse = skills.filter((s) => s.app > s.service + 0.05);
+  console.log(`   Mittlere Abweichung: App ${show(app, 2)} °C, Wetterdienst ${show(source, 2)} °C. Schlechter an ${worse.length}: ${worse.map((s) => `${s.name} ${show(s.service, 2)} → ${show(s.app, 2)}`).join(', ') || '–'}`);
+  if (app > source) failures.push('Die angepasste Temperatur ist ungenauer als die des Wetterdienstes.');
 }
 
 [...incomplete, ...failures].forEach((text) => console.error(`\n${text}`));

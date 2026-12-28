@@ -170,6 +170,19 @@ def test_fallback(t):
     t.close(app)
 
 
+def test_second_fallback(t):
+    services = Services()
+    services.down = {"api.open-meteo.com", "api.brightsky.dev"}
+    app = t.open(services=services)
+    app.allowed_logs = [r"status of 503"]
+    t.section("Ausfall von Open-Meteo und Bright Sky")
+    t.check(app.text("#hero-source-badge").startswith("MET Norway"), "Vorhersage kommt aus Norwegen", app.text("#hero-source-badge"))
+    t.equal(app.text("#hero-current-temp"), "9", "Temperatur")
+    t.equal(app.all(".daily-interactive-row").count(), 3, "nur Tage mit stündlichen Werten")
+    t.check("2,0 mm" in app.text("#daily-item-0 .daily-interactive-row"), "Regen heute steht an der richtigen Stunde", app.text("#daily-item-0 .daily-interactive-row"))
+    t.close(app)
+
+
 def test_offline(t):
     services = Services()
     services.offline = True
@@ -224,6 +237,7 @@ def run(t):
     test_location(t)
     test_favorites(t)
     test_fallback(t)
+    test_second_fallback(t)
     test_offline(t)
     test_desktop(t)
 
