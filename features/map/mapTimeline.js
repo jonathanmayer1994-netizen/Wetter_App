@@ -19,6 +19,7 @@ import { updateMapSolarTransition } from '../mapSolar.js';
 import { DwdRadarStore } from './dwdRadarStore.js';
 import { mapBounds, pointWeather } from './mapWeather.js';
 import { ModelGrid } from './modelGrid.js';
+import { RainGrid } from './rainGrid.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -264,7 +265,10 @@ export function showUnifiedRadarFrame(index, options = {}) {
   updateTimelineUI(spec, options);
   updateMapSolarTransition(spec.frame.timestampMs);
   refreshScrubberHud(spec);
-  if (!options.isFast && state.map.instance) ModelGrid.request(mapBounds(), 120);
+  if (state.map.instance) {
+    if (!options.isFast) ModelGrid.request(mapBounds(), 120);
+    if ((state.map.activeOverlay || 'precip') === 'precip') RainGrid.request(mapBounds(), spec.frame.timestampMs, 120);
+  }
   renderFrame(spec, options);
 }
 

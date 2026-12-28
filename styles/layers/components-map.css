@@ -455,7 +455,8 @@ body.mobile-map-fullscreen-active .map-frame {
 
 /* --- Legende ---------------------------------------------------------------------------------------------- */
 
-/* Flache Leiste in der obersten Zeile neben dem Info-Knopf; ohne Platz daneben steht sie direkt darunter */
+/* Flache Leiste in der obersten Zeile neben dem Info-Knopf; ohne Platz daneben steht sie direkt darunter.
+   Neben dem Knopf zählt ihre Höhe nicht mit, damit beim Öffnen nichts verrutscht. */
 .map-legend-card {
   flex: 0 1 27rem;
   order: 1;
@@ -473,6 +474,8 @@ body.mobile-map-fullscreen-active .map-frame {
 
   .map-legend-card {
     order: 0;
+    align-self: flex-start;
+    margin-bottom: -10rem;
     margin-left: 0;
   }
 }

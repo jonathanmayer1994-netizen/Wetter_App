@@ -8,7 +8,9 @@
 import { resilientFetch } from '../../httpClient.js';
 
 const RETRY_MS = 60 * 1000;
-const MAX_STORED = 700;
+const MAX_STORED = 1500;
+/** Zwischenstufen je Gitterzelle für runde Übergänge */
+const FINE = 6;
 /** Nach Osten ist der Punktabstand größer als nach Norden, weil die Längenkreise zusammenlaufen. */
 const LON_FACTOR = 1.5;
 const MAX_LAT = 84;
@@ -20,6 +22,8 @@ const MAX_LAT = 84;
 export const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : NaN);
 const sizeOf = (lattice) => lattice.rows * lattice.cols;
 const pointKey = (step, row, col) => `${step}:${row}:${col}`;
+/** Für den Abruf: auf rund 100 m gerundet, wie überall in der App */
+const rounded = (degrees) => Number(degrees.toFixed(3));
 const wrapLon = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
 
 /** Gitterausschnitt mit festem Punktabstand, der die Fläche ganz überdeckt. @returns {Lattice} */
@@ -45,22 +49,73 @@ export function latticeFor(bounds, steps, maxPoints) {
   return latticeWithStep(bounds, step);
 }
 
+/** Kurve durch b und c, die nie über die beiden hinausschießt; a und d sind die Nachbarn davor und dahinter. */
+function curve(a, b, c, d, t) {
+  const before = Number.isNaN(a) ? b : a;
+  const after = Number.isNaN(d) ? c : d;
+  const value = b + 0.5 * t * (c - before + t * (2 * before - 5 * b + 4 * c - after + t * (3 * (b - c) + after - before)));
+  return Math.max(Math.min(b, c), Math.min(Math.max(b, c), value));
+}
+
 /**
- * Wert einer Reihe zwischen den vier umliegenden Punkten; NaN außerhalb und wo ein Punkt fehlt.
+ * Verfeinert eine Reihe zwischen den Punkten mit Kurven statt Geraden. Sonst bekäme ein einzelner nasser Punkt die Form
+ * einer Raute. An den Punkten selbst und in den Grenzen dazwischen ändert sich nichts.
+ */
+function refine(data, rows, cols) {
+  const fineCols = (cols - 1) * FINE + 1;
+  const fineRows = (rows - 1) * FINE + 1;
+  const wide = new Float32Array(rows * fineCols);
+  for (let r = 0; r < rows; r++) {
+    for (let x = 0; x < fineCols; x++) {
+      const c = Math.min(cols - 2, Math.floor(x / FINE));
+      const i = r * cols + c;
+      wide[r * fineCols + x] = curve(c > 0 ? data[i - 1] : NaN, data[i], data[i + 1], c < cols - 2 ? data[i + 2] : NaN, x / FINE - c);
+    }
+  }
+  const fine = new Float32Array(fineRows * fineCols);
+  for (let y = 0; y < fineRows; y++) {
+    const r = Math.min(rows - 2, Math.floor(y / FINE));
+    for (let x = 0; x < fineCols; x++) {
+      const i = r * fineCols + x;
+      fine[y * fineCols + x] = curve(r > 0 ? wide[i - fineCols] : NaN, wide[i], wide[i + fineCols], r < rows - 2 ? wide[i + 2 * fineCols] : NaN, y / FINE - r);
+    }
+  }
+  return fine;
+}
+
+/** @type {WeakMap<object, Record<string, Float32Array>>} verfeinerte Reihen je Zeitpunkt, erst bei Bedarf berechnet */
+const refined = new WeakMap();
+function fineLayer(field, name) {
+  let layers = refined.get(field);
+  if (!layers) refined.set(field, layers = {});
+  return layers[name] ??= refine(field.layers[name], field.lattice.rows, field.lattice.cols);
+}
+
+/**
+ * Wert einer Reihe zwischen den umliegenden Punkten; NaN außerhalb und wo ein Punkt fehlt.
  * @param {ModelField} field
  */
 export function sampleLayer(field, name, lat, lon) {
-  const { step, lonStep, row0, col0, rows, cols } = field.lattice;
-  const y = lat / step - row0;
-  const x = lon / lonStep - col0;
-  const r = Math.min(rows - 2, Math.floor(y));
-  const c = Math.min(cols - 2, Math.floor(x));
-  if (r < 0 || c < 0 || y > rows - 1 || x > cols - 1) return NaN;
-  const data = field.layers[name];
-  const fy = y - r;
-  const fx = x - c;
-  const i = r * cols + c;
-  return (data[i] * (1 - fx) + data[i + 1] * fx) * (1 - fy) + (data[i + cols] * (1 - fx) + data[i + cols + 1] * fx) * fy;
+  return samplerOf(field, name)(lat, lon);
+}
+
+/** Wie `sampleLayer`, für viele Stellen derselben Reihe. @param {ModelField} field @returns {(lat: number, lon: number) => number} */
+export function samplerOf(field, name) {
+  const { step, lonStep, row0, col0 } = field.lattice;
+  const rows = (field.lattice.rows - 1) * FINE + 1;
+  const cols = (field.lattice.cols - 1) * FINE + 1;
+  const data = fineLayer(field, name);
+  return (lat, lon) => {
+    const y = (lat / step - row0) * FINE;
+    const x = (lon / lonStep - col0) * FINE;
+    const r = Math.min(rows - 2, Math.floor(y));
+    const c = Math.min(cols - 2, Math.floor(x));
+    if (r < 0 || c < 0 || y > rows - 1 || x > cols - 1) return NaN;
+    const fy = y - r;
+    const fx = x - c;
+    const i = r * cols + c;
+    return (data[i] * (1 - fx) + data[i + 1] * fx) * (1 - fy) + (data[i + cols] * (1 - fx) + data[i + cols + 1] * fx) * fy;
+  };
 }
 
 /** Nächster Gitterpunkt zu einem Ort oder null. */
@@ -73,7 +128,7 @@ export function nearestPoint(field, lat, lon) {
 
 export class PointGrid {
   /**
-   * @param {{ label: string, endpoint: string, hourly: string[], layers: string[], steps: number[], maxPoints: number, ttlMs: number, staleMs: number,
+   * @param {{ label: string, endpoint: string, hourly: string[], layers: string[], steps: number[], maxPoints: number | ((bounds: Bounds) => number), onLoad?: (points: number) => void, ttlMs: number, staleMs: number,
    *   valuesAt: (point: any, ms: number) => Record<string, any> | null }} config `layers` sind die Zahlenwerte aus `valuesAt`, aus denen gezeichnet wird
    */
   constructor(config) {
@@ -97,8 +152,13 @@ export class PointGrid {
     return this.failedAt > 0;
   }
 
+  maxPoints(bounds) {
+    const { maxPoints } = this.config;
+    return typeof maxPoints === 'function' ? maxPoints(bounds) : maxPoints;
+  }
+
   latticeFor(bounds) {
-    return latticeFor(bounds, this.config.steps, this.config.maxPoints);
+    return latticeFor(bounds, this.config.steps, this.maxPoints(bounds));
   }
 
   /** Lädt fehlende oder abgelaufene Punkte des Ausschnitts, sobald die Karte ruht. */
@@ -153,8 +213,9 @@ export class PointGrid {
     const wanted = this.missingPoints(this.latticeFor(bounds));
     if (!wanted.length) return;
     this.isLoading = true;
+    this.config.onLoad?.(wanted.length);
     try {
-      const url = `${this.config.endpoint}?latitude=${wanted.map((p) => p.lat).join(',')}&longitude=${wanted.map((p) => wrapLon(p.lon)).join(',')}` +
+      const url = `${this.config.endpoint}?latitude=${wanted.map((p) => rounded(p.lat)).join(',')}&longitude=${wanted.map((p) => rounded(wrapLon(p.lon))).join(',')}` +
         `&hourly=${this.config.hourly.join(',')}&past_hours=2&forecast_hours=50&timeformat=unixtime&timezone=GMT`;
       const read = await resilientFetch(url, { ttlMs: 0, persist: false, timeoutMs: 12000, transformResponse: (json) => this.readResponse(json, wanted) });
       for (const [key, point] of read) {
@@ -199,7 +260,7 @@ export class PointGrid {
    * @returns {ModelField | null}
    */
   fieldAt(ms, bounds) {
-    const { steps, maxPoints, valuesAt, layers } = this.config;
+    const { steps, valuesAt, layers } = this.config;
     const best = this.latticeFor(bounds);
     const key = `${this.version}|${best.step}:${best.row0}:${best.col0}:${best.rows}:${best.cols}|${Math.round(ms / 1000)}`;
     const known = this.fields.get(key);
@@ -207,10 +268,9 @@ export class PointGrid {
 
     let chosen = { lattice: best, ...this.collect(best) };
     if (chosen.share < 1) {
-      const start = steps.indexOf(best.step);
-      for (const step of [steps[start + 1], steps[start - 1], steps[start + 2]].filter(Boolean)) {
+      for (const step of steps) {
         const lattice = latticeWithStep(bounds, step);
-        if (sizeOf(lattice) > maxPoints * 6) continue;
+        if (step === best.step || sizeOf(lattice) > MAX_STORED) continue;
         const other = this.collect(lattice);
         if (other.share > chosen.share) chosen = { lattice, ...other };
       }

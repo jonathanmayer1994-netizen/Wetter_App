@@ -44,7 +44,8 @@ export const SOURCE_GROUPS = [
     id: 'radar', icon: '📡', title: 'Radar und Gewitter', short: 'Radar',
     items: [
       { name: 'DWD-Radarkomposit RV', text: 'Gemessener Niederschlag im 1-km-Raster alle 5 Minuten und Kurzfristvorhersage bis 2 Stunden, für Deutschland und angrenzende Gebiete. Es bestimmt auf der Karte, in der Hauptkarte und auf Touren den Regen der nächsten Stunden. Abruf über Bright Sky.', credit: DWD, license: CC_BY, url: 'https://www.dwd.de/opendata' },
-      { name: 'Karte bis 48 Stunden', text: 'Stündliche Modellwerte an einem Raster von Punkten, dazwischen berechnet. Das ist eine Vorhersage und keine Messung.', credit: 'Open-Meteo', license: CC_BY, url: 'https://open-meteo.com/' },
+      { name: 'Karte bis 48 Stunden, Alpenraum', text: 'Stündlicher Niederschlag im 1-km-Raster von GeoSphere Austria, von Norditalien bis Mitteldeutschland (43 bis 51,5° Nord, 5 bis 22,5° Ost). Das ist eine Vorhersage und keine Messung.', credit: 'GeoSphere Austria', license: CC_BY, url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' },
+      { name: 'Karte bis 48 Stunden, übrige Werte und Gebiete', text: 'Stündliche Modellwerte an einem Raster von Punkten, dazwischen berechnet. Das ist eine Vorhersage und keine Messung.', credit: 'Open-Meteo', license: CC_BY, url: 'https://open-meteo.com/' },
       { name: 'Gewitterrisiko', text: 'Aus Wettercode und Gewitterenergie (CAPE) der Vorhersage berechnet. Die App zeigt keine gemessenen Blitze.', credit: 'Open-Meteo', license: CC_BY, url: 'https://open-meteo.com/' }
     ]
   },

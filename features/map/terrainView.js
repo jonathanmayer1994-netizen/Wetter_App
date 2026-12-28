@@ -12,6 +12,8 @@ const SIZE = 256;
 /** @type {{ count: number, z: number, x0: number, y0: number, cols: number, rows: number, tiles: Array<Float32Array | null> } | null} */
 let view = null;
 let requestId = 0;
+/** Zählt jede Änderung der geladenen Höhen */
+export const terrainState = { version: 0 };
 
 /** Kachelausschnitt: die feinste Stufe bis 12, die mit wenigen Kacheln auskommt. */
 function terrainTilesFor(bounds, mapZoom) {
@@ -40,6 +42,7 @@ export async function updateTerrainView(bounds, mapZoom, onReady) {
     loadTerrainTile(next.z, next.x0 + (i % next.cols), next.y0 + Math.floor(i / next.cols))));
   if (id !== requestId || tiles.every((t) => t === null)) return;
   view = { ...next, tiles };
+  terrainState.version++;
   onReady?.();
 }
 

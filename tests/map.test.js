@@ -10,7 +10,7 @@ const { pickTileTemplate, shadeRelief } = await import('../features/map/baseMap.
 const { isobarStep, pressureCenters } = await import('../features/map/fieldLayers.js');
 const { createMercatorViewport, latLonToViewportPx, viewportPxToLatLon } = await import('../features/map/mapMercator.js');
 const { buildFrames, describeFrameTime, frameIndexForTime, getInterpolatedRadarSpec } = await import('../features/map/mapTimeline.js');
-const { MIN_MAP_ZOOM, ModelGrid, pointValuesAt } = await import('../features/map/modelGrid.js');
+const { MIN_MAP_ZOOM, ModelGrid, VIEW_POINTS, pointValuesAt } = await import('../features/map/modelGrid.js');
 const { PointGrid, nearestPoint, sampleLayer } = await import('../features/map/pointGrid.js');
 const { pollenAt } = await import('../features/map/pollenGrid.js');
 const { PRECIP_STEPS, phaseIndex, precipColor, precipTier, tierColor } = await import('../features/map/precipColors.js');
@@ -148,13 +148,13 @@ test('angetippter Punkt: Regen oder Schnee nach seiner Höhe, nicht nach dem Cod
   assert.equal(tap(700, 66).phase, 'freezing_rain');
 });
 
-test('das Gitter deckt jeden Ausschnitt ab und lädt höchstens 45 Punkte', () => {
+test('das Gitter deckt jeden Ausschnitt ab und lädt nur so viele Punkte, wie das Budget erlaubt', () => {
   for (const [width, height] of [[402, 700], [1032, 1100], [1440, 800]]) {
     for (let zoom = MIN_MAP_ZOOM; zoom <= 14; zoom++) {
       const vp = createMercatorViewport(47.7, 10.3, zoom, width, height);
       const [nw, se] = [viewportPxToLatLon(vp, 0, 0), viewportPxToLatLon(vp, width, height)];
       const l = ModelGrid.latticeFor({ south: se.lat, north: nw.lat, west: nw.lon, east: se.lon });
-      assert.ok(l.rows * l.cols <= 45, `${width} × ${height}, Stufe ${zoom}: ${l.rows * l.cols} Punkte`);
+      assert.ok(l.rows * l.cols <= VIEW_POINTS.rain, `${width} × ${height}, Stufe ${zoom}: ${l.rows * l.cols} Punkte`);
       assert.ok(l.row0 * l.step <= se.lat && (l.row0 + l.rows - 1) * l.step >= nw.lat && l.col0 * l.lonStep <= nw.lon && (l.col0 + l.cols - 1) * l.lonStep >= se.lon);
     }
   }

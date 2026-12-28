@@ -3,6 +3,7 @@
 import json
 
 from app import DESKTOP, PHONE, main
+from services import Services
 
 TIME = "radar-time-display"
 
@@ -57,6 +58,23 @@ def picture(app):
       small.getContext('2d').drawImage(c, 0, 0, 24, 24);
       return small.getContext('2d').getImageData(0, 0, 24, 24).data.reduce((a, v, i) => (a * 31 + v * (i % 7 + 1)) % 1000003, 7);
     }).join()""")
+
+
+def rain_picture(app):
+    """Prüfzahl aller Bildpunkte des Niederschlagsbilds."""
+    return app.js("""() => {
+      const c = document.getElementById('wind-flow-canvas');
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let [hash, wet] = [7, 0];
+      for (let i = 0; i < data.length; i++) { hash = (hash * 31 + data[i]) % 1000003; if (i % 4 === 3 && data[i]) wet++; }
+      return [hash, wet];
+    }""")
+
+
+def places(app):
+    """Lage aller Teile über der Karte außer der Legende."""
+    return app.js("""() => Object.fromEntries([...document.querySelectorAll('.map-ui :is(.map-pick, .map-btn, .map-card, .map-dock)')]
+      .filter((e) => e.checkVisibility() && !e.closest('#map-legend-card')).map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className, [r.left, r.top, r.width, r.height].map(Math.round)]; }))""")
 
 
 def test_phone(t):
@@ -261,6 +279,69 @@ def test_desktop(t):
     t.close(app)
 
 
+def test_steady_picture(t):
+    for size in (PHONE, DESKTOP, (1032, 1376), (890, 626)):
+        app = t.open(size)
+        open_map(app)
+        t.section(f"Ruhige Karte bei {size[0]} × {size[1]}")
+        before = places(app)
+        app.click("#map-legend-toggle-btn")
+        app.pause(400)
+        t.equal(places(app), before, "die Legende verschiebt beim Öffnen und Schließen nichts")
+        if size not in (PHONE, DESKTOP):
+            t.close(app)
+            continue
+        slider = box(app, "#radar-time-slider")
+        y = slider["top"] + slider["height"] / 2
+        for clock, name in (("2026-11-24T15:05", "Radar-Vorhersage"), ("2026-11-24T16:30", "Vorhersage"), ("2026-11-25T14:30", "Gewitter morgen")):
+            go_to(app, clock)
+            share = app.js("() => { const s = document.getElementById('radar-time-slider'); return (s.value - s.min) / (s.max - s.min); }")
+            app.page.mouse.move(slider["left"] + slider["width"] * share - 25, y)
+            app.page.mouse.down()
+            app.page.mouse.move(slider["left"] + slider["width"] * share, y, steps=4)
+            app.pause(500)
+            dragging, time = rain_picture(app), app.text(f"#{TIME}")
+            app.page.mouse.up()
+            app.pause(700)
+            t.check(dragging[1] > 1000, f"{name}: beim Ziehen ist Regen zu sehen", [time, dragging])
+            t.equal([app.text(f"#{TIME}"), rain_picture(app)], [time, dragging], "  nach dem Loslassen dasselbe Bild")
+        t.close(app)
+
+
+def test_fine_forecast(t):
+    app = t.open(PHONE)
+    open_map(app)
+    t.section("Vorhersage im 1-km-Raster")
+    asked = lambda: [url for url in app.services.requests if "nwp-v2-1h-1km" in url]  # noqa: E731
+    app.until("() => document.getElementById('ms-map-attribution').textContent.includes('GeoSphere Austria')")
+    t.check("GeoSphere Austria" in app.text("#ms-map-attribution"), "Quelle genannt", app.text("#ms-map-attribution"))
+    app.page.mouse.click(120, 300)
+    app.wait("() => window.state.map.inspectedPoint")
+    app.pause(1200)
+    loaded = len(asked())
+    t.check(1 <= loaded <= 2, "alle Stunden mit höchstens zwei Abrufen", asked())
+    for clock, rain in (("2026-11-24T16:20", "0,8 mm/h"), ("2026-11-24T18:00", "0,0 mm/h"), ("2026-11-25T14:00", "4,0 mm/h"), ("2026-11-25T15:00", "0,0 mm/h")):
+        go_to(app, clock)
+        t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
+        t.check("1-km-Raster" in app.text("#map-point-weather-card"), "  aus dem feinen Raster", app.text("#map-point-weather-card"))
+    app.pause(800)
+    t.equal(len(asked()), loaded, "die Zeitleiste fragt nichts nach")
+    t.close(app)
+
+    services = Services()
+    services.down.add("dataset.api.hub.geosphere.at")
+    app = t.open(PHONE, services=services)
+    app.allowed_logs = [r"status of 503"]
+    open_map(app)
+    app.page.mouse.click(120, 300)
+    app.wait("() => window.state.map.inspectedPoint")
+    app.pause(800)
+    go_to(app, "2026-11-25T14:00")
+    t.equal(app.text("#mpw-rain-val"), "4,0 mm/h", "fällt der Dienst aus, gilt das Modellgitter")
+    t.check("1-km" not in app.text("#map-point-weather-card"), "  und die Karte nennt es nicht 1-km-Raster")
+    t.close(app)
+
+
 def test_no_selection(t):
     app = t.open(DESKTOP)
     open_map(app)
@@ -297,6 +378,8 @@ def run(t):
     test_timeline(t)
     test_point(t)
     test_desktop(t)
+    test_steady_picture(t)
+    test_fine_forecast(t)
     test_no_selection(t)
 
 

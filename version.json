@@ -1,5 +1,5 @@
 {
-  "version": "0.70.0",
-  "build": "20261228-0807",
-  "notes": "Amtliche Warnungen stehen jetzt an jedem betroffenen Tag der Zehn-Tage-Vorhersage, mit Ablauf im aufgeklappten Tag. Regenverlauf mit genauen Werten beim Antippen, Tag und Nacht im Tagesdiagramm, einfachere Kartenlegende, eigene GPX-Touren auf der Karte."
+  "version": "0.70.1",
+  "build": "20261228-1002",
+  "notes": "Regenvorhersage auf der Karte im 1-km-Raster vom Alpenraum bis Mitteldeutschland, anderswo mit mehr Modellpunkten. Die Karte sieht beim Ziehen der Zeitleiste genauso aus wie danach, und die Legende verschiebt nichts mehr."
 }

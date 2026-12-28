@@ -27,6 +27,7 @@ import { hideRoute, focusRoute, isRouteShown, START_ZOOM, syncRoute } from './ma
 import { mapBounds } from './map/mapWeather.js';
 import { MIN_MAP_ZOOM, ModelGrid } from './map/modelGrid.js';
 import { PollenGrid } from './map/pollenGrid.js';
+import { RainGrid } from './map/rainGrid.js';
 import { updateTerrainView } from './map/terrainView.js';
 import { initMapSolarTransition, isMapCurrentlyDark, updateMapSolarTransition } from './mapSolar.js';
 
@@ -58,11 +59,11 @@ const hasRoom = () => {
 let labelsAt = 0;
 let refreshPending = 0;
 
-/** Zeichnet Karte und Anzeigen für einen Zeitpunkt. */
+/** Zeichnet Karte und Anzeigen für einen Zeitpunkt. `isFast` spart beim Ziehen und Abspielen Beschriftungen, nie am Bild. */
 function renderMap(spec, { isFast = false } = {}) {
   if (!state.map.instance) return;
   const overlay = state.map.activeOverlay || 'precip';
-  WeatherCanvasEngine.render(spec, overlay, { isFast });
+  WeatherCanvasEngine.render(spec, overlay);
   if (!isFast || performance.now() - labelsAt >= LABEL_EVERY_MS) {
     labelsAt = performance.now();
     updateMapLabels(overlay, spec.frame.timestampMs, isMapCurrentlyDark(spec.frame.timestampMs));
@@ -87,6 +88,7 @@ function requestMapData() {
   if (!map || !isMapVisible()) return;
   const bounds = mapBounds();
   ModelGrid.request(bounds);
+  if ((state.map.activeOverlay || 'precip') === 'precip') RainGrid.request(bounds, getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now());
   if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds, 280);
   if (['precip', 'temp'].includes(state.map.activeOverlay)) updateTerrainView(bounds, map.getZoom(), refreshMap);
 }
@@ -94,6 +96,10 @@ function requestMapData() {
 setTimelineRenderer(renderMap);
 ModelGrid.onChange = refreshMap;
 PollenGrid.onChange = refreshMap;
+RainGrid.onChange = () => {
+  syncMapHudControls();
+  refreshMap();
+};
 DwdRadarStore.setOnReady((path) => {
   const spec = getActiveInterpolatedRadarSpec();
   // Vorausgeladene Radarbilder zeichnen die Karte nur neu, wenn sie gerade sichtbar sind
@@ -198,7 +204,7 @@ function setupMapMovement(map) {
     pending = requestAnimationFrame(() => {
       pending = 0;
       const spec = getActiveInterpolatedRadarSpec();
-      if (spec) WeatherCanvasEngine.render(spec, state.map.activeOverlay, { isFast: true });
+      if (spec) WeatherCanvasEngine.render(spec, state.map.activeOverlay);
     });
   });
   map.on('moveend', () => {

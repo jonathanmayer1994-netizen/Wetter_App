@@ -13,10 +13,11 @@ import { state } from '../../core/state.js';
 import { ModelGrid } from './modelGrid.js';
 import { nearestPoint, sampleLayer } from './pointGrid.js';
 import { precipitationAt } from './precipLayer.js';
+import { RainGrid, sampleRain } from './rainGrid.js';
 import { surfaceHeight } from './terrainView.js';
 
 /** Umkreis in Grad, in dem die eigene Vorhersage des gewählten Ortes in das Gitter einfließt. */
-const HOME_RADIUS = { min: 0.03, max: 0.25, share: 0.35 };
+const HOME_RADIUS = { inRaster: 0.015, min: 0.03, max: 0.25, share: 0.35 };
 
 /** @returns {import('./pointGrid.js').Bounds} */
 export function mapBounds() {
@@ -31,7 +32,7 @@ export const modelField = (ms) => (state.map.instance ? ModelGrid.fieldAt(ms, ma
  * Eigene Vorhersage des gewählten Ortes als zusätzlicher Stützpunkt im Gitter des Niederschlagsbilds. `wetBulbShift` passt
  * die Feuchtkugeltemperatur so an, dass am Ort seine Niederschlagsart herauskommt; darüber und darunter gilt weiter die Höhe.
  */
-function homeSupport(ms, field) {
+function homeSupport(ms, field, rain) {
   if (!field) return null;
   const place = state.currentLocation;
   const own = state.weatherData ? weatherAt(state.weatherData, ms) : null;
@@ -40,13 +41,15 @@ function homeSupport(ms, field) {
   const height = surfaceHeight(finite(place.elevation) ? place.elevation : NaN, sampleLayer(field, 'elevation', place.lat, place.lon));
   const wetBulb = sampleLayer(field, 'seaWetBulb', place.lat, place.lon) - height * WET_BULB_LAPSE_RATE;
   const wetBulbShift = !phase || Number.isNaN(wetBulb) ? 0 : wetBulbForPhase(phase, wetBulb) - wetBulb;
-  const radius = Math.max(HOME_RADIUS.min, Math.min(HOME_RADIUS.max, field.lattice.step * HOME_RADIUS.share));
+  // Das 1-km-Raster ist rund um den Ort genauer als ein weiter Übergang
+  const radius = rain && !Number.isNaN(sampleRain(rain, place.lat, place.lon)) ? HOME_RADIUS.inRaster : Math.max(HOME_RADIUS.min, Math.min(HOME_RADIUS.max, field.lattice.step * HOME_RADIUS.share));
   return { lat: place.lat, lon: place.lon, rate: own.rate, wetBulbShift, radius };
 }
 
 function precipMoment(frame) {
   const field = modelField(frame.timestampMs);
-  return { radarPath: frame.radarPath, field, home: homeSupport(frame.timestampMs, field) };
+  const rain = state.map.instance ? RainGrid.windowAt(frame.timestampMs, mapBounds()) : null;
+  return { radarPath: frame.radarPath, field, rain, home: homeSupport(frame.timestampMs, field, rain) };
 }
 
 /** Niederschlag der beiden Zeitschritte, zwischen denen die Zeitleiste steht. */
@@ -58,7 +61,7 @@ export const precipMoments = ({ frameA, frameB, morphAlpha }) => ({
  * Modellwerte eines angetippten Punktes, die Temperatur auf seine Höhe umgerechnet. Ob dort Regen oder Schnee fällt, sagt
  * wie im Bild die Höhe und nicht der Code des nächsten Gitterpunkts, der viel tiefer liegen kann.
  */
-function gridWeather({ lat, lon, elevation }, ms, radarRate) {
+function gridWeather({ lat, lon, elevation }, ms, rate) {
   const field = modelField(ms);
   if (!field) return null;
   const at = (name) => {
@@ -68,7 +71,6 @@ function gridWeather({ lat, lon, elevation }, ms, radarRate) {
   const height = finite(elevation) ? elevation : at('elevation');
   const [seaTemp, u, v] = [at('seaTemp'), at('u'), at('v')];
   const nearest = nearestPoint(field, lat, lon);
-  const rate = radarRate ?? at('rate');
   return {
     elevation: height,
     temp: seaTemp === null || height === null ? null : seaTemp - height * LAPSE_RATE,
@@ -89,7 +91,7 @@ export function pointWeather(spec) {
   const ms = spec.frame.timestampMs;
   const precip = precipitationAt(place.lat, place.lon, precipMoments(spec), finite(place.elevation) ? place.elevation : NaN);
   const isRadar = precip.source === 'radar';
-  const grid = tapped ? gridWeather(tapped, ms, isRadar ? precip.rate : null) : null;
+  const grid = tapped ? gridWeather(tapped, ms, precip.rate) : null;
   const own = tapped ? null : weatherAt(state.weatherData, ms, isRadar ? precip.rate : null);
   const values = grid || own;
   const rate = values?.rate ?? precip.rate;
@@ -102,6 +104,7 @@ export function pointWeather(spec) {
     elevation: finite(place.elevation) ? place.elevation : (grid?.elevation ?? null),
     temp: values?.temp ?? null, wind: values?.wind ?? null, gusts: values?.gusts ?? null, windDeg: values?.windDeg ?? null,
     cloudCover: values?.cloudCover ?? null,
-    source: isRadar ? spec.frame.kind : (hasData ? 'model' : null)
+    source: isRadar ? spec.frame.kind : (hasData ? 'model' : null),
+    isRaster: precip.source === 'raster'
   };
 }

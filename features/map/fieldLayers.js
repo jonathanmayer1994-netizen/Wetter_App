@@ -140,12 +140,11 @@ export const temperatureColor = (celsius) => cssColor(colorBetween(TEMP_COLORS, 
 const temperatureUnit = () => (convertTemp(0) === 0 ? '°C' : '°F');
 
 /** Temperatur in der Höhe des Geländes: die des Modells, je 100 m um 0,65 °C verschoben. */
-export function drawTemperature(ctx, vp, { field, isFast }) {
-  const grid = gridOf(vp, isFast ? 12 : 6);
+export function drawTemperature(ctx, vp, { field }) {
+  const grid = gridOf(vp, 6);
   const values = valuesOf(grid, (lat, lon, normX, normY) =>
     sampleLayer(field, 'seaTemp', lat, lon) - LAPSE_RATE * surfaceHeight(heightAt(normX, normY), sampleLayer(field, 'elevation', lat, lon)));
   paint(ctx, grid, values, (t) => colorBetween(TEMP_COLORS, t));
-  if (isFast) return;
   const calm = coarsen(grid, values);
   const levels = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30, 35];
   drawContours(ctx, vp, extractIsobarContours(calm.values, calm.cols, calm.rows, levels, calm.step, calm.step), (level) => {
@@ -159,8 +158,8 @@ export function drawTemperature(ctx, vp, { field, isFast }) {
 // --- Wolken ----------------------------------------------------------------------------------------
 
 /** Bedeckungsgrad: auf dunkler Karte weiß, auf heller grau. */
-export function drawClouds(ctx, vp, { field, isDark, isFast }) {
-  const grid = gridOf(vp, isFast ? 24 : 12);
+export function drawClouds(ctx, vp, { field, isDark }) {
+  const grid = gridOf(vp, 12);
   const shade = isDark ? [226, 232, 240] : [71, 85, 105];
   paint(ctx, grid, valuesOf(grid, (lat, lon) => sampleLayer(field, 'clouds', lat, lon)), (cover) => (cover < 8 ? null : [...shade, ((cover - 8) / 92) * 0.66]));
 }
@@ -193,12 +192,11 @@ export function pressureCenters({ lattice, layers: { pressure } }) {
   return centers;
 }
 
-export function drawPressure(ctx, vp, { field, isFast }, project) {
-  const grid = gridOf(vp, isFast ? 24 : 12);
+export function drawPressure(ctx, vp, { field }, project) {
+  const grid = gridOf(vp, 12);
   const values = valuesOf(grid, (lat, lon) => sampleLayer(field, 'pressure', lat, lon));
   // 1013 hPa ist der Normaldruck: darunter rötlich, darüber bläulich, je weiter weg, desto kräftiger
   paint(ctx, grid, values, (p) => [...(p < 1013.25 ? [239, 68, 68] : [59, 130, 246]), Math.min(1, Math.abs(p - 1013.25) / 30) * 0.42]);
-  if (isFast) return;
   const calm = coarsen(grid, values);
   let [min, max] = [Infinity, -Infinity];
   for (const p of calm.values) {
@@ -236,8 +234,8 @@ export function drawPressure(ctx, vp, { field, isFast }, project) {
 /** @type {Array<[number, number[]]>} CAPE in J/kg: Energie, die für Gewitter bereitsteht */
 export const CAPE_COLORS = [[250, [253, 224, 71, 0]], [500, [250, 204, 21, 0.2]], [1000, [249, 115, 22, 0.32]], [2000, [239, 68, 68, 0.4]], [3500, [190, 24, 93, 0.5]]];
 
-export function drawStormEnergy(ctx, vp, { field, isFast }) {
-  const grid = gridOf(vp, isFast ? 24 : 12);
+export function drawStormEnergy(ctx, vp, { field }) {
+  const grid = gridOf(vp, 12);
   paint(ctx, grid, valuesOf(grid, (lat, lon) => sampleLayer(field, 'cape', lat, lon)), (cape) => (cape <= 250 ? null : colorBetween(CAPE_COLORS, cape)));
 }
 
@@ -247,8 +245,8 @@ export function drawStormEnergy(ctx, vp, { field, isFast }) {
 export const POLLEN_COLORS = [[255, 209, 102], [255, 159, 10], [255, 69, 58], [191, 90, 242]];
 
 /** Pollenbelastung in den Farben der Belastungsklassen. */
-export function drawPollen(ctx, vp, { pollenField, mode, profile, isFast }) {
-  const grid = gridOf(vp, isFast ? 28 : 14);
+export function drawPollen(ctx, vp, { pollenField, mode, profile }) {
+  const grid = gridOf(vp, 14);
   const values = valuesOf(grid, (lat, lon) => {
     const top = pollenAt(pollenField, lat, lon, mode, profile)?.[0];
     return top && top.level >= 1 ? top.level + Math.min(0.99, top.ratio) : NaN;

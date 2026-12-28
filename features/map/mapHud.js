@@ -19,6 +19,7 @@ import { OVERLAYS } from './mapLegend.js';
 import { describeFrameTime, formatMapTemp, getActiveInterpolatedRadarSpec } from './mapTimeline.js';
 import { mapBounds, modelField, pointWeather } from './mapWeather.js';
 import { ModelGrid } from './modelGrid.js';
+import { RainGrid } from './rainGrid.js';
 import { nearestPoint } from './pointGrid.js';
 import { PollenGrid, pollenAt } from './pollenGrid.js';
 import { surfaceHeight } from './terrainView.js';
@@ -68,6 +69,7 @@ function updateMapAttribution() {
   renderAttributionLinks(el, [
     ...base.attribution,
     ...(overlay === 'precip' ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
+    ...(overlay === 'precip' && RainGrid.hasDataFor(mapBounds()) ? [{ text: 'GeoSphere Austria', url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' }] : []),
     { text: 'Open-Meteo', url: 'https://open-meteo.com/' },
     ...(overlay === 'pollen' ? [{ text: 'Pollen: Copernicus CAMS', url: 'https://atmosphere.copernicus.eu/' }] : []),
     { text: 'Höhen: Terrain Tiles', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' }
@@ -108,6 +110,7 @@ function describeSource(weather, frame) {
     return `Niederschlag vom Radar gemessen${clock}, ${rest}.`;
   }
   if (weather.source === 'nowcast') return `Niederschlag aus der Radar-Vorhersage, ${rest}.`;
+  if (weather.isRaster && weather.isTapped) return 'Niederschlag aus dem 1-km-Raster, sonst zwischen Modellpunkten gemittelt.';
   return weather.isTapped ? 'Zwischen den Modellpunkten gemittelt.' : 'Vorhersage des Wettermodells.';
 }
 

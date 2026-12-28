@@ -369,6 +369,16 @@ class Services:
             "properties": {"name": name, "operator": operator, "date": (NOW - timedelta(minutes=30)).isoformat(), "HS": depth, "HSD24": fresh, "HSD72": 2 * fresh, "LT": temp},
         } for key, name, operator, lon, lat, z, depth, fresh, temp in rows]}
 
+    def rain_forecast(self, query):
+        """Vorhersage im 1-km-Raster: überall dieselben Stundenmengen wie bei Open-Meteo, ebenso am Ende der Stunde gestempelt."""
+        south, west, north, east = (float(v) for v in query["bbox"].split(","))
+        rows = [r for r in range(945) if south <= 43.002 + r * 0.009 <= north]
+        cols = [c for c in range(1300) if west <= 5.0317 + c * 0.0135 <= east]
+        start, end = (datetime.fromisoformat(query[key]).replace(tzinfo=timezone.utc) for key in ("start", "end"))
+        times = [start + i * HOUR for i in range(round((end - start) / HOUR) + 1)]
+        amounts = tuple(round(self.hour_values(t.astimezone(CET), 700)["precipitation"] * 100) for t in times)
+        return rain_file(rows[0], len(rows), cols[0], len(cols), start.strftime("%Y-%m-%d %H:%M:%S"), amounts)
+
     # --- Verteiler -------------------------------------------------------------------------------------------------
 
     def answer(self, url):
@@ -401,6 +411,8 @@ class Services:
         elif host == "warnungen.zamg.at":
             data = {"type": "Feature", "properties": {"location": {}, "warnings": []}}
         elif host == "dataset.api.hub.geosphere.at":
+            if path.endswith("/nwp-v2-1h-1km"):
+                return 200, self.rain_forecast(query), "application/x-netcdf"
             data = {"stations": []} if path.endswith("/metadata") else {"timestamps": [], "features": []}
         elif host == "data.geo.admin.ch":
             data = {"type": "FeatureCollection", "features": []}
@@ -457,3 +469,46 @@ def radar_picture(is_raining):
     empty = bytes(2 * cols)
     raw = b"".join(bytes(line) if abs(y - row) <= 30 else empty for y in range(rows))
     return base64.b64encode(zlib.compress(raw)).decode()
+
+
+@lru_cache(maxsize=8)
+def rain_file(row, rows, col, cols, start, amounts):
+    """Kleinste Datei im Format NetCDF-4 (HDF5), wie sie GeoSphere Austria für das 1-km-Raster liefert; Mengen in 0,01 mm."""
+    out = bytearray(48)
+
+    def put(data):
+        out.extend(data)
+        return len(out) - len(data)
+
+    def message(kind, data):
+        return struct.pack("<BHB", kind, len(data), 0) + data
+
+    def header(*messages):
+        body = b"".join(messages)
+        return put(b"OHDR" + struct.pack("<BBI", 2, 2, len(body)) + body + bytes(4))
+
+    def attribute(name, kind, value):
+        return message(12, struct.pack("<BBHHHB", 3, 0, len(name) + 1, 8, 4, 0) + name + b"\0" + struct.pack("<BBBBI", 0x10 | kind, 0, 0, 0, len(value)) + bytes((2, 0, 0, 0)) + value)
+
+    def variable(kind, size, shape, layout, *more):
+        space = struct.pack("<BBBB", 2, len(shape), 0, 1) + struct.pack(f"<{len(shape)}Q", *shape)
+        return header(message(1, space), message(3, struct.pack("<BBBBI", 0x10 | kind, 0, 0, 0, size)), message(8, layout), *more)
+
+    def series(kind, code, values, *more):
+        data = struct.pack(f"<{len(values)}{code}", *values)
+        return variable(kind, 8, (len(values),), struct.pack("<BBQQ", 3, 1, put(data), len(data)), *more)
+
+    # Die Mengen als ein gepackter Block mit seinem Verzeichnis
+    packer = zlib.compressobj(1)
+    packed = b"".join(packer.compress(struct.pack("<h", value) * (rows * cols)) for value in amounts) + packer.flush()
+    shape = (len(amounts), rows, cols)
+    tree = put(b"TREE" + struct.pack("<BBHQQ", 1, 0, 1, 2 ** 64 - 1, 2 ** 64 - 1) + struct.pack("<II4QQ", len(packed), 0, 0, 0, 0, 0, put(packed)) + bytes(40))
+    links = {
+        b"tp": variable(0, 2, shape, struct.pack("<BBBQ4I", 3, 2, 4, tree, *shape, 2), message(11, struct.pack("<BBHHHI", 2, 1, 1, 0, 1, 1)), attribute(b"scale_factor", 1, struct.pack("<d", 0.01))),
+        b"lat": series(1, "d", [43.002 + (row + i) * 0.009 for i in range(rows)]),
+        b"lon": series(1, "d", [5.0317 + (col + i) * 0.0135 for i in range(cols)]),
+        b"time": series(0, "q", range(len(amounts)), attribute(b"units", 3, f"hours since {start}".encode())),
+    }
+    root = header(*(message(6, struct.pack("<BBB", 1, 0, len(name)) + name + struct.pack("<Q", at)) for name, at in links.items()))
+    out[:48] = b"\x89HDF\r\n\x1a\n" + struct.pack("<BBBBQQQQI", 2, 8, 8, 0, 0, 2 ** 64 - 1, len(out), root, 0)
+    return bytes(out)

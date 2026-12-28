@@ -51,9 +51,8 @@ export const WeatherCanvasEngine = {
   /**
    * @param {NonNullable<ReturnType<typeof import('./mapTimeline.js').getInterpolatedRadarSpec>>} spec
    * @param {string} overlay
-   * @param {{ isFast?: boolean }} [options] isFast: grobes Bild beim Ziehen und Abspielen
    */
-  render(spec, overlay, { isFast = false } = {}) {
+  render(spec, overlay) {
     const surface = this.ensureCanvas();
     if (!surface) return;
     const { ctx, vp } = surface;
@@ -73,17 +72,17 @@ export const WeatherCanvasEngine = {
 
     if (overlay === 'precip') {
       const { precipPhaseEnabled, showStratusOverlay } = state.map;
-      drawPrecipitation(ctx, vp, { ...precipMoments(spec), isDark, showPhase: precipPhaseEnabled !== false, showFog: showStratusOverlay !== false, isFast });
+      drawPrecipitation(ctx, vp, { ...precipMoments(spec), isDark, showPhase: precipPhaseEnabled !== false, showFog: showStratusOverlay !== false });
       return;
     }
     ctx.clearRect(0, 0, vp.width, vp.height);
     const field = modelField(ms);
     if (overlay === 'pollen') {
-      this.renderPollen(ctx, vp, ms, field, isFast);
+      this.renderPollen(ctx, vp, ms, field);
       return;
     }
     if (!field) return;
-    const options = { field, isDark, isFast };
+    const options = { field, isDark };
     if (overlay === 'temp') drawTemperature(ctx, vp, options);
     else if (overlay === 'clouds') drawClouds(ctx, vp, options);
     else if (overlay === 'pressure') drawPressure(ctx, vp, options, (lat, lon) => latLonToViewportPx(vp, lat, lon));
@@ -91,14 +90,13 @@ export const WeatherCanvasEngine = {
   },
 
   /** Pollenbelastung und, wo Pollen fliegen, der Wind dazu. */
-  renderPollen(ctx, vp, ms, field, isFast) {
+  renderPollen(ctx, vp, ms, field) {
     if (!state.pollenProfile.enabled) return;
     const pollenField = PollenGrid.fieldAt(ms, mapBounds());
     if (!pollenField) return;
     const mode = state.map.pollenFilter || 'personal';
     const profile = state.pollenProfile;
-    drawPollen(ctx, vp, { pollenField, mode, profile, isFast });
-    if (isFast) return;
+    drawPollen(ctx, vp, { pollenField, mode, profile });
     const hasPollen = (lat, lon) => (pollenAt(pollenField, lat, lon, mode, profile)?.[0]?.level ?? 0) >= 1;
     drawWindArrows(ctx, vp, field, { spacing: 72, colorOf: (_speed, lat, lon) => (hasPollen(lat, lon) ? 'rgba(255, 255, 255, 0.7)' : null) });
   }

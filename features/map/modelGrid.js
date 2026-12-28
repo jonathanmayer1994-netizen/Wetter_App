@@ -6,11 +6,22 @@
 import { computeWetBulbTemp } from '../../core/alpinePhysics.js';
 import { LAPSE_RATE, WET_BULB_LAPSE_RATE, phaseFromCode, wetBulbForPhase } from '../../core/physics/precipAndComfort.js';
 import { phaseDuring, precipAs } from '../../core/physics/snowAtHeight.js';
+import { AlpineStorage } from '../../storage.js';
 import { PointGrid, num } from './pointGrid.js';
+import { rasterWindow } from './rainGrid.js';
 
 const HOUR = 60 * 60 * 1000;
-/** Je Punkt fallen 1,2 Abfragen an: Das begrenzt den Verbrauch eines Kartenausschnitts auf gut 50. */
-const MAX_VIEW_POINTS = 45;
+/**
+ * Punkte je Ausschnitt. Im 1-km-Raster von rainGrid.js braucht der Regen das Gitter nicht, sonst zeichnet es ihn allein.
+ * Ist das Budget verbraucht, reichen `few`.
+ */
+export const VIEW_POINTS = Object.freeze({ few: 45, usual: 100, rain: 240 });
+/**
+ * Open-Meteo erlaubt je Anschluss 5.000 Abfragen in der Stunde und 10.000 am Tag, je Punkt fallen 1,2 an. Die Karte nimmt
+ * höchstens ein Drittel davon, damit die Vorhersage der App nie gesperrt wird.
+ */
+const BUDGET = Object.freeze({ hour: 1400, day: 2800 });
+const BUDGET_KEY = 'bw_map_points_v1';
 /** Etwa ganz Europa. Weiter heraus reichten diese Punkte nicht mehr für den Ausschnitt. */
 export const MIN_MAP_ZOOM = 4;
 
@@ -55,6 +66,41 @@ export function pointValuesAt(point, ms) {
   };
 }
 
+/** Zuletzt geladene Punkte als Paare aus Zeit und Anzahl; der Speicher kann alt oder kaputt sein. */
+function recentLoads(nowMs) {
+  const saved = AlpineStorage.safeGetItem(BUDGET_KEY);
+  return (Array.isArray(saved) ? saved : []).filter((load) => Array.isArray(load) && load.every(Number.isFinite) && nowMs - load[0] < 24 * HOUR && load[0] <= nowMs);
+}
+
+/** @type {{ atMs: number, isOver: boolean } | null} */
+let spent = null;
+
+export function rememberLoad(points, nowMs = Date.now()) {
+  AlpineStorage.safeSetItem(BUDGET_KEY, [...recentLoads(nowMs), [nowMs, points]].slice(-200));
+  spent = null;
+}
+
+function isBudgetSpent(nowMs) {
+  if (!spent || nowMs - spent.atMs > 60 * 1000 || nowMs < spent.atMs) {
+    const loads = recentLoads(nowMs);
+    const sum = (withinMs) => loads.reduce((total, [ms, points]) => total + (nowMs - ms < withinMs ? points : 0), 0);
+    spent = { atMs: nowMs, isOver: sum(HOUR) >= BUDGET.hour || sum(24 * HOUR) >= BUDGET.day };
+  }
+  return spent.isOver;
+}
+
+/** Liegt der Ausschnitt ganz im 1-km-Raster? */
+const isInRainRaster = (bounds) => {
+  const [inside, whole] = [rasterWindow(bounds), rasterWindow(bounds, 1e6)];
+  return Boolean(inside && whole) && inside.row0 > whole.row0 && inside.row1 < whole.row1 && inside.col0 > whole.col0 && inside.col1 < whole.col1;
+};
+
+/** Wie viele Punkte ein Ausschnitt haben darf. */
+export function viewPoints(bounds, nowMs = Date.now()) {
+  if (isBudgetSpent(nowMs)) return VIEW_POINTS.few;
+  return isInRainRaster(bounds) ? VIEW_POINTS.usual : VIEW_POINTS.rain;
+}
+
 export const ModelGrid = new PointGrid({
   label: 'Wettermodell',
   endpoint: 'https://api.open-meteo.com/v1/forecast',
@@ -63,8 +109,9 @@ export const ModelGrid = new PointGrid({
     'pressure_msl', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'cape'
   ],
   layers: ['rate', 'temp', 'seaTemp', 'seaWetBulb', 'elevation', 'clouds', 'lowClouds', 'pressure', 'u', 'v', 'speed', 'gusts', 'cape'],
-  steps: [0.125, 0.25, 0.5, 1, 2, 4, 8, 16],
-  maxPoints: MAX_VIEW_POINTS,
+  steps: [0.125, 0.1875, 0.25, 0.375, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8, 16],
+  maxPoints: viewPoints,
+  onLoad: rememberLoad,
   // Die Modelle rechnen höchstens stündlich neu
   ttlMs: HOUR,
   staleMs: 6 * HOUR,

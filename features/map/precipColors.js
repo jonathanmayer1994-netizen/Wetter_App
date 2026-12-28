@@ -38,6 +38,8 @@ export function tierColor(tier, phase, isDark) {
 }
 
 const EDGE = 0.65;
+/** Ab diesem Abstand von der Grenze ist die Niederschlagsart eindeutig (größte Breite des Übergangs). */
+const PHASE_EDGE = EDGE * 0.28;
 const smooth01 = (t) => {
   const c = t <= 0 ? 0 : (t >= 1 ? 1 : t);
   return c * c * (3 - 2 * c);
@@ -68,13 +70,14 @@ const band = [0, 0, 0, 0];
  * @param {number} snowSlope Änderung des Schneeanteils je Bildpunkt
  * @param {boolean} isDark
  * @param {number[]} out [r, g, b, a]
+ * @returns {number} Anteil des Bildpunkts, der nass ist (0 bis 1)
  */
 export function precipColor(rate, rateSlope, snowShare, snowSlope, isDark, out) {
   const slope = Math.max(rateSlope, 1e-6);
   const wet = coverage((rate - WET_RATE) / slope);
   if (wet === 0) {
     out[3] = 0;
-    return;
+    return 0;
   }
   let top = 0;
   while (top < PRECIP_STEPS.length && (rate - PRECIP_STEPS[top]) / slope > -EDGE) top++;
@@ -86,4 +89,20 @@ export function precipColor(rate, rateSlope, snowShare, snowSlope, isDark, out) 
     mix(out, band, coverage((rate - PRECIP_STEPS[tier - 2]) / slope));
   }
   out[3] *= wet;
+  return wet;
 }
+
+/**
+ * Farbstufe und Art, wenn eine Fläche dazwischen keine Grenze enthält, als `[Stufe, Art]`; sonst null. Solche Flächen
+ * lassen sich in einem Zug füllen und sehen genauso aus wie Punkt für Punkt gerechnet.
+ * @param {number} reach größte Änderung der Rate über die halbe Breite des Übergangs
+ */
+export function solidTier(minRate, maxRate, minSnow, maxSnow, reach) {
+  const tier = precipTier(minRate - reach);
+  if (tier !== precipTier(maxRate + reach) || tier === 0) return null;
+  if (maxSnow <= 0.22 - PHASE_EDGE) return [tier, 1];
+  if (minSnow >= 0.68 + PHASE_EDGE) return [tier, 3];
+  return minSnow >= 0.22 + PHASE_EDGE && maxSnow <= 0.68 - PHASE_EDGE ? [tier, 2] : null;
+}
+/** Breite des halben Übergangs in Bildpunkten */
+export const TIER_EDGE = EDGE;
