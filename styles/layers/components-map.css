@@ -1,0 +1,1226 @@
+/**
+ * BEST WEATHER — Wetterkarte
+ *
+ * Die Karte füllt den Rahmen. Darüber liegt ein Raster aus drei Zeilen (oben, Mitte, Zeitleiste), das Tippen durchlässt.
+ * So überdecken sich Anzeigen auch bei großer Schrift nicht.
+ */
+
+.map-frame {
+  --kind: var(--accent);
+
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 auto;
+  min-height: min(24rem, 55vh); /* bei großer Schrift nie höher als der Bildschirm */
+  overflow: hidden;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-l);
+  background: #22252a;
+}
+
+/* Ab Tablet passt die Karte unter die Kopfzeile, ohne dass die Seite scrollt */
+.app-layout:has(#tab-map.active) {
+  height: var(--app-height, 100dvh);
+  padding-bottom: max(var(--layout-side), env(safe-area-inset-bottom, 0px));
+}
+
+.app-layout:has(#tab-map.active) .main-container {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-layout:has(#tab-map.active) .app-footer {
+  display: none;
+}
+
+#tab-map.active {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Handy: ganzer Bildschirm */
+body.mobile-map-fullscreen-active .map-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+#interactive-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #22252a;
+  font-family: var(--font-main);
+}
+
+#interactive-map:focus-visible {
+  outline-offset: -3px;
+}
+
+.wind-flow-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 400;
+  pointer-events: none;
+}
+
+.map-relief-tile {
+  filter: contrast(1.22) brightness(1.04);
+}
+
+/* --- Raster über der Karte --------------------------------------------------------------------------- */
+
+.map-ui {
+  container: map / size;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  pointer-events: none;
+}
+
+.map-ui :is(button, a, input, .map-card, .map-dock, .map-pollen-filter-bar) {
+  pointer-events: auto;
+}
+
+.map-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.map-middle {
+  display: grid;
+  grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  min-height: 0;
+}
+
+.map-left {
+  display: grid;
+  grid-row: 1 / -1;
+  align-content: start;
+  align-self: start;
+  gap: 0.5rem;
+  max-height: calc(100% + 1.25rem);
+  margin: -0.75rem -0.75rem -1.5rem;
+  padding: 0.75rem 0.75rem 1.5rem; /* Platz für die Schatten, sonst schneidet der Rollbereich sie eckig ab */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.map-tools {
+  display: grid;
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: end;
+  gap: 0.5rem;
+}
+
+.map-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+/* --- Knöpfe -------------------------------------------------------------------------------------------- */
+
+.map-pick,
+.map-btn,
+.map-card,
+.map-dock,
+.mpf-pill {
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.32);
+  color: var(--text-1);
+}
+
+.map-pick {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  gap: 0.625rem;
+  /* Eher rutscht die Legende in die nächste Zeile, als dass der Name der Ebene gequetscht wird */
+  min-width: min(14rem, 100% - 2 * var(--tap) - 1.25rem);
+  max-width: max-content;
+  min-height: 3rem;
+  margin-right: auto;
+  padding: 0.3125rem 1.125rem 0.3125rem 0.875rem;
+  border-radius: 999px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-pick-icon {
+  display: inline-flex;
+  font-size: 1.375rem;
+}
+
+.map-pick-text {
+  display: grid;
+  min-width: 0;
+}
+
+.map-pick-text b {
+  font-size: var(--text-md);
+  line-height: 1.25;
+}
+
+.map-pick-text small {
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-2);
+}
+
+.map-arrow {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.25rem 0.125rem;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-20%) rotate(45deg);
+}
+
+[aria-expanded="true"] > .map-arrow {
+  transform: translateY(20%) rotate(-135deg);
+}
+
+.map-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-btn[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.map-close {
+  display: none;
+  font-size: 1.0625rem;
+}
+
+@media (hover: hover) {
+  .map-pick:hover,
+  .map-btn:hover {
+    border-color: var(--accent-line);
+  }
+}
+
+/* --- Karten auf der Karte ------------------------------------------------------------------------------ */
+
+.map-card {
+  min-width: 0;
+  border-radius: var(--radius-m);
+}
+
+.map-card-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.map-point {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.map-point-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.875rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-point-head:focus-visible {
+  outline-offset: -3px;
+}
+
+.map-point-icon {
+  display: inline-flex;
+  font-size: 1.75rem;
+}
+
+.map-point-value {
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.map-point-value small {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.map-point-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.map-point-text b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-point-text small {
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.map-wind {
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.map-wind-dial {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+/* Nordmarke */
+.map-wind-dial::before {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  width: 3px;
+  height: 0.375rem;
+  background: var(--ic-red);
+}
+
+.map-wind-needle {
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--accent);
+  transition: transform 0.25s ease-out;
+}
+
+.map-point-body {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0.875rem 0.75rem;
+}
+
+.map-point.collapsed .map-point-body {
+  display: none;
+}
+
+.map-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.375rem 0.75rem;
+}
+
+.map-facts dt {
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-3);
+}
+
+.map-facts dd {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.map-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.map-source {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.map-point-actions {
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.map-point-actions .action-btn {
+  flex: 1 1 auto;
+}
+
+.map-tour {
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 0.875rem;
+}
+
+.map-tour-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: 0.375rem;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.map-tour-text small {
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.map-storm {
+  padding: 0 0 0.625rem 0.875rem;
+  border-left: 0.3125rem solid var(--level, var(--line-strong));
+}
+
+.map-storm[data-level="1"] {
+  --level: var(--level-1);
+}
+
+.map-storm[data-level="2"] {
+  --level: var(--level-2);
+}
+
+.map-storm[data-level="3"] {
+  --level: var(--level-3);
+}
+
+.map-storm-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--text-md);
+}
+
+.map-storm-head b {
+  flex: 1 1 auto;
+}
+
+.map-storm p {
+  padding-right: 0.875rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.map-storm p + p {
+  margin-top: 0.25rem;
+}
+
+/* --- Legende ---------------------------------------------------------------------------------------------- */
+
+/* Flache Leiste in der obersten Zeile neben dem Info-Knopf; ohne Platz daneben steht sie direkt darunter */
+.map-legend-card {
+  flex: 0 1 27rem;
+  order: 1;
+  margin-left: auto;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-2);
+}
+
+@container map (min-width: 50rem) {
+  .map-top {
+    flex-wrap: nowrap;
+  }
+
+  .map-legend-card {
+    order: 0;
+    margin-left: 0;
+  }
+}
+
+.map-legend-head,
+.map-legend-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.map-legend-head {
+  justify-content: space-between;
+}
+
+.map-legend-title {
+  font-size: inherit;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.map-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.map-legend-chip i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
+}
+
+.map-legend-scale {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  margin: 0.3125rem 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-legend-scale i {
+  display: block;
+  height: 0.5rem;
+  margin-bottom: 0.125rem;
+}
+
+.map-legend-scale li:first-child i {
+  border-radius: 0.25rem 0 0 0.25rem;
+}
+
+.map-legend-scale li:last-child i {
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+/* Name und Grenze brechen nur zwischeneinander um */
+.map-legend-scale span {
+  white-space: nowrap;
+}
+
+/* --- Pollenauswahl ------------------------------------------------------------------------------------------ */
+
+.map-pollen-filter-bar {
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0.125rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mpf-pill {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0.375rem 0.875rem;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mpf-pill.is-active {
+  border-color: var(--action-line);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* --- Zeitleiste ----------------------------------------------------------------------------------------------- */
+
+.map-dock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 56rem);
+  margin-inline: auto;
+  padding: 0.125rem 0.875rem 0.375rem;
+  border-radius: var(--radius-m);
+}
+
+/* Farbe der Herkunft: an der Leiste und am Schild dieselbe */
+.map-frame [data-kind="measured"] {
+  --kind: var(--ok);
+}
+
+.map-frame [data-kind="nowcast"] {
+  --kind: var(--ic-amber);
+}
+
+.map-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.map-time {
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.map-relative {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.map-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.map-kind::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--kind);
+}
+
+.map-dock-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-right: -0.75rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* Die Leiste klappt nach unten weg und nach oben auf */
+.map-dock-toggle[aria-expanded="true"] > .map-arrow {
+  transform: translateY(-20%) rotate(45deg);
+}
+
+.map-dock-toggle[aria-expanded="false"] > .map-arrow {
+  transform: translateY(20%) rotate(-135deg);
+}
+
+.map-dock-body {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.map-dock.is-collapsed .map-dock-body {
+  display: none;
+}
+
+.map-play,
+.map-speed {
+  flex: none;
+  height: var(--tap);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tile-strong);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.map-play {
+  width: var(--tap);
+  font-size: 1rem;
+}
+
+.map-speed {
+  min-width: var(--tap);
+  padding-inline: 0.5rem;
+}
+
+.map-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 3.125rem;
+  margin-inline: 0.75rem 0.5rem;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.map-ticks {
+  position: absolute;
+  inset: 0 -0.5rem auto;
+  height: 1.25rem;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  color: var(--text-2);
+}
+
+.map-ticks span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.map-ticks [data-tick="now"] {
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.map-line {
+  position: absolute;
+  right: 0;
+  bottom: 0.75rem;
+  left: 0;
+  height: 0.4375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tile-strong);
+}
+
+.map-line span {
+  position: absolute;
+  inset-block: 0;
+  background: var(--kind);
+}
+
+.map-needle {
+  position: absolute;
+  bottom: 0.3125rem;
+  width: 1.3125rem;
+  height: 1.3125rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.5);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.map-needle.is-active {
+  background: var(--action-line);
+}
+
+/* Finger und Maus bedienen die ganze Leiste (core/dragArea.js), der Regler selbst dient Tastatur und Vorlesehilfen */
+.map-ui .map-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.map-track:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+.map-hud {
+  position: absolute;
+  bottom: calc(100% + 0.125rem);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% + 1rem);
+  padding: 0.4375rem 0.75rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--sheet);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.map-hud.is-active {
+  visibility: visible;
+}
+
+.map-hud-time,
+.map-hud-weather {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.map-hud-time {
+  justify-content: space-between;
+}
+
+.map-hud-time span {
+  color: var(--text-2);
+}
+
+.map-hud-arrow {
+  position: absolute;
+  bottom: -0.4375rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: -0.375rem;
+  border: solid var(--line-strong);
+  border-width: 0 1px 1px 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.map-credit {
+  padding-block: 0.125rem;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.map-credit a {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .map-credit a:hover {
+    text-decoration: underline;
+  }
+}
+
+/* --- Menü: Ebene, Hintergrund, Anzeige --------------------------------------------------------------------------- */
+
+.map-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.map-sheet {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 3;
+  width: min(25rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  padding: 0 1rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--sheet);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+.map-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline: -1rem;
+  padding: 0.625rem 0.75rem 0.5rem 1rem;
+  background: var(--sheet);
+}
+
+.map-sheet-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.map-sheet-label {
+  margin: 0.875rem 0 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.map-sheet-head + .map-sheet-label {
+  margin-top: 0;
+}
+
+.map-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+}
+
+.map-overlay-btn,
+.map-base-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 0.625rem;
+  min-height: 3.375rem;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--tile);
+  text-align: left;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.map-overlay-btn.active,
+.map-base-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-tile);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.map-choice-icon {
+  display: inline-flex;
+  grid-row: 1 / 3;
+  font-size: 1.375rem;
+}
+
+.map-choices b {
+  align-self: end;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+
+.map-choices small {
+  align-self: start;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-2);
+}
+
+.map-sheet .settings-row {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+/* --- Zeichen auf der Karte ------------------------------------------------------------------------------------------ */
+
+/* Sie liegen auf hellen und dunklen Karten und behalten in jedem Design ihre Farben */
+.user-location-beacon,
+.map-crosshair {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+
+.user-location-beacon::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgb(220 38 38 / 0.45);
+  animation: map-pulse 2.4s ease-out infinite;
+}
+
+.user-location-beacon::after {
+  content: "";
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+@keyframes map-pulse {
+  from { transform: scale(0.8); opacity: 1; }
+  to { transform: scale(2.4); opacity: 0; }
+}
+
+.map-crosshair {
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.6), inset 0 0 0 1.5px rgb(0 0 0 / 0.6);
+  cursor: grab;
+}
+
+.map-crosshair::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgb(0 0 0 / 0.5);
+}
+
+/* Zahlen an den Punkten des Wettermodells */
+.map-value {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  padding: 0.125rem 0.5rem 0.1875rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-bottom: 3px solid var(--mark, #94a3b8);
+  border-radius: 0.625rem;
+  background: rgb(11 18 34 / 0.88);
+  font-family: var(--font-main);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.map-value b {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.map-value small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #dbe3ee;
+}
+
+.map-value i {
+  font-style: normal;
+}
+
+.map-value.is-storm {
+  padding: 0.25rem;
+  border: 2px solid #ef4444;
+  border-radius: 50%;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+/* --- Kleine Bildschirme ------------------------------------------------------------------------------------------------ */
+
+.mobile-map-fullscreen-active .map-close {
+  display: inline-flex;
+}
+
+.mobile-map-fullscreen-active .map-zoom {
+  display: none;
+}
+
+@media (max-width: 768px), (max-height: 520px) {
+  .map-ui {
+    gap: 0.5rem;
+    padding: 0 max(0.5rem, env(safe-area-inset-right, 0px)) max(0.5rem, calc(env(safe-area-inset-bottom, 0px) - 0.375rem)) max(0.5rem, env(safe-area-inset-left, 0px));
+  }
+
+  /* Werte unten neben den Knöpfen, damit die Kartenmitte frei bleibt */
+  .map-middle {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .map-left {
+    grid-row: 1;
+    grid-column: 1;
+    align-self: end;
+    justify-self: start;
+  }
+
+  .map-left {
+    margin-bottom: -0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .map-tools {
+    grid-row: 1;
+  }
+
+  .map-point .map-arrow {
+    transform: translateY(20%) rotate(-135deg);
+  }
+
+  .map-point [aria-expanded="true"] > .map-arrow {
+    transform: translateY(-20%) rotate(45deg);
+  }
+
+  .map-dock {
+    padding-inline: 0.75rem;
+  }
+
+  .map-backdrop {
+    background: var(--shade);
+  }
+
+  .map-sheet {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 1.5rem);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+}
+
+/* Hochformat: Leiste oben, damit die Uhrzeit des Handys lesbar bleibt */
+@media (max-width: 768px) and (min-height: 521px) {
+  .map-top {
+    margin-inline: -0.5rem;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 0.75rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--sheet);
+    pointer-events: auto;
+  }
+
+  .map-top :is(.map-pick, .map-btn) {
+    background: var(--tile-strong);
+    box-shadow: none;
+  }
+
+  .map-pick {
+    max-width: none;
+  }
+
+  /* Hier ist die Leiste oben schon eine Fläche, ein Kasten darin wäre einer zu viel */
+  .map-legend-card {
+    flex-basis: 100%;
+    padding: 0.125rem 0.25rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .map-pick .map-arrow {
+    margin-left: auto;
+  }
+}
+
+/* Querformat: jede Zeile zählt */
+@media (max-height: 520px) {
+  .map-ui {
+    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+  }
+
+  .map-left {
+    max-width: 22.5rem;
+  }
+
+  .map-dock {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  .map-credit {
+    grid-column: 1 / -1;
+  }
+
+  .map-relative {
+    display: none;
+  }
+}
+
+/* Bei sehr wenig Höhe weichen Werte und Knöpfe, solange die Legende offen ist; der nächste Tipp schließt sie */
+@container map (max-height: 25rem) and (max-width: 50rem) {
+  .has-legend .map-middle > * {
+    display: none;
+  }
+
+  .has-legend .map-bottom {
+    margin-top: -0.5rem;
+  }
+}
+
+/* Wenig Höhe für die gewählte Schrift: Zeitleiste flach, Knöpfe nebeneinander */
+@container map (max-height: 22rem) {
+  .map-middle {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .map-tools {
+    grid-auto-flow: column;
+  }
+
+  .map-dock {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  .map-credit {
+    grid-column: 1 / -1;
+  }
+
+  .map-relative {
+    display: none;
+  }
+}
+
+/* Dazu wenig Breite: Der Schieberegler geht vor, seine Farbe zeigt die Herkunft weiter an */
+@container map (max-height: 22rem) and (max-width: 40rem) {
+  .map-speed {
+    display: none;
+  }
+
+  .map-kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .map-point {
+    order: -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .map-relative {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .map-pick-text small {
+    display: none;
+  }
+}

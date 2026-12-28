@@ -12,13 +12,12 @@ const FIRST_HOUR = 6;
 const LAST_HOUR = 22;
 const HOUR_MS = 3600000;
 
-/** Adressen für die Vorhersage. Koordinaten auf rund einen Kilometer gerundet, sonst keine Angaben. */
+/** Adresse der Pollenvorhersage. Koordinaten auf rund einen Kilometer gerundet, sonst keine Angaben. */
 export function pollenAlarmUrls({ lat, lon }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  const query = `latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&timezone=auto&forecast_days=5&hourly=`;
   return {
-    air: `https://air-quality-api.open-meteo.com/v1/air-quality?${query}${ALL_POLLEN_KEYS.map((k) => `${k}_pollen`).join(',')}`,
-    weather: `https://api.open-meteo.com/v1/forecast?${query}precipitation,weather_code`
+    air: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}` +
+      `&timezone=auto&forecast_days=5&hourly=${ALL_POLLEN_KEYS.map((k) => `${k}_pollen`).join(',')}`
   };
 }
 
@@ -38,10 +37,10 @@ function morningOf(dateKey, timeZone, offsetSeconds) {
 /**
  * Höchstens eine Meldung am Tag, um 6 Uhr. Erreicht der Tag erst später die gewählte Stufe oder steigt
  * die Belastung über die schon gemeldete Stufe, kommt sie sofort. Zwischen 22 und 6 Uhr kommt nichts.
- * @param {{ config: any, air: any, weather?: any, previous?: any[], nowMs: number }} input
+ * @param {{ config: any, air: any, previous?: any[], nowMs: number }} input
  *   `previous`: Meldungen der letzten Planung. Was davon fällig war, gilt als zugestellt.
  */
-export function planPollenAlarm({ config, air, weather = null, previous = [], nowMs }) {
+export function planPollenAlarm({ config, air, previous = [], nowMs }) {
   const timeZone = air?.timezone || 'Europe/Berlin';
   const now = localParts(nowMs, timeZone);
   const delivered = (previous || []).filter((e) => e.fireAtMs <= nowMs && nowMs - e.fireAtMs < 48 * HOUR_MS);
@@ -57,9 +56,7 @@ export function planPollenAlarm({ config, air, weather = null, previous = [], no
       dateKey,
       fromHour: isRunning ? now.hour : FIRST_HOUR,
       untilHour: LAST_HOUR,
-      profile: config.profile,
-      elevation: Number(config.elevation) || Number(weather?.elevation) || 500,
-      weatherHourly: weather?.hourly || null
+      profile: config.profile
     });
     if (!outlook) continue;
     checkedUntil = dateKey;

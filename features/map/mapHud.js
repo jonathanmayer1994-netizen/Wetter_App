@@ -1,1087 +1,291 @@
 /**
- * BEST WEATHER — Map HUD, Tap-to-Inspect, Legend, Attribution & Thunderstorm Alert Module (v2.0)
- * - Tap-to-Inspect + verschiebbares Fadenkreuz-Pin mit explizitem "Als Hauptort laden" CTA
- * - Korrekte Baseline-Synthese mit dynamischer Standort-Höhe (statt hardcoded 520m)
- * - Dynamische Tile- & Radar-Attribution (.ms-map-attribution)
- * - Live Gewitter-Warnpanel (#thunderstorm-alert-box) mit CAPE- & Blitzdistanz-Daten
- * - Synchronisierte Sports/GPX-Brücke
+ * BEST WEATHER — Anzeigen auf der Karte
+ * Ortskarte, antippbarer Punkt, Gewitterhinweis, Menü und Quellenangaben.
  */
 
-import { state } from '../../core/state.js';
-import { BASE_LAYERS, REGIONAL_STATIONS } from '../../core/constants.js';
-import { selectExactLocation } from '../search.js';
-import { MicroEngine } from '../../microEngine.js';
-import { isMapCurrentlyDark } from '../mapSolar.js';
-import { escapeHtml, resilientFetch } from '../../httpClient.js';
-import { parseOpenMeteoTimeMs } from '../../core/timeUtils.js';
-import { WeatherCanvasEngine } from './mapCanvas.js';
-import { ViewportDemStore, PollenGridStore } from './mapStores.js';
-import { getActiveInterpolatedRadarSpec } from './mapTimeline.js';
+import { formatRate } from '../../core/conditions.js';
+import { BASE_LAYERS } from '../../core/constants.js';
 import { RADAR_ATTRIBUTION } from '../../core/dwdRadar.js';
+import { placeOffsetSec } from '../../core/forecastIndex.js';
+import { heightFromLoadedTiles, terrainAlong } from '../../core/geo/terrainTiles.js';
+import { describeDirection, finite, formatHeight, formatNumber } from '../../core/metrics.js';
+import { describeThunderstorm, findThunderstorms } from '../../core/nowcastEngine.js';
+import { state } from '../../core/state.js';
+import { parseOpenMeteoTimeMs, runningTimeIndex, toLocationClockHM } from '../../core/timeUtils.js';
 import { setIconText } from '../../core/uiIcons.js';
-import { describeMapWeather, formatPrecipRate } from '../../core/mapWeatherIcon.js';
+import { escapeHtml } from '../../core/domUtils.js';
+import { selectExactLocation } from '../search.js';
+import { OVERLAYS } from './mapLegend.js';
+import { describeFrameTime, formatMapTemp, getActiveInterpolatedRadarSpec } from './mapTimeline.js';
+import { mapBounds, modelField, pointWeather } from './mapWeather.js';
+import { ModelGrid } from './modelGrid.js';
+import { nearestPoint } from './pointGrid.js';
+import { PollenGrid, pollenAt } from './pollenGrid.js';
+import { surfaceHeight } from './terrainView.js';
 
-export function formatCleanLocationName(loc) {
-  const raw = loc && loc.name ? String(loc.name).trim() : 'Standort';
-  const parenMatch = raw.match(/^Mein Standort\s*\(([^)]+)\)$/i);
-  if (parenMatch && parenMatch[1]) return parenMatch[1].trim();
-  if (/^Mein Standort$/i.test(raw)) return 'Standort';
-  return raw;
+/** Ab dieser Höhe heißt ein angetippter Punkt „Bergpunkt“. */
+const MOUNTAIN_FROM_M = 1100;
+
+const byId = (id) => document.getElementById(id);
+const setText = (id, text) => {
+  const el = byId(id);
+  if (el && el.textContent !== text) el.textContent = text;
+};
+const setDisplay = (id, display) => byId(id)?.style.setProperty('display', display);
+const kmh = (value) => (finite(value) ? `${Math.round(value)} km/h` : '–');
+
+/** „Mein Standort (Kempten)“ wird zu „Kempten“. */
+function formatCleanLocationName(loc) {
+  const name = String(loc?.name || 'Standort').trim();
+  const inner = /^Mein Standort\s*\(([^)]+)\)$/i.exec(name)?.[1];
+  return inner ? inner.trim() : (/^Mein Standort$/i.test(name) ? 'Standort' : name);
 }
 
-export function createUserLocationBeaconIcon(loc) {
-  const name = formatCleanLocationName(loc);
-  const ele = loc && loc.elevation ? `${loc.elevation} m` : '';
-  return L.divIcon({
-    className: 'custom-location-beacon-container',
-    html: `
-      <div class="user-location-beacon ms-beacon" title="${escapeHtml(name)} ${ele ? `(${ele})` : ''}">
-        <div class="beacon-halo-disk"></div>
-        <div class="beacon-pulse-ring"></div>
-        <div class="beacon-core-dot"></div>
-      </div>
-    `,
-    iconSize: [72, 72],
-    iconAnchor: [36, 36]
-  });
-}
+const markIcon = (className, title, size) => L.divIcon({
+  className: 'map-mark-anchor', html: `<span class="${className}" title="${escapeHtml(title)}"></span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2]
+});
 
-export function createInspectorPinIcon(elev) {
-  return L.divIcon({
-    className: 'ms-inspector-pin-container',
-    html: `
-      <div class="ms-inspector-crosshair" title="Verschiebbarer Inspektor-Pin (${elev} m)">
-        <div class="ms-ic-ring"></div>
-        <div class="ms-ic-ch-h"></div>
-        <div class="ms-ic-ch-v"></div>
-        <div class="ms-ic-dot"></div>
-      </div>
-    `,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22]
-  });
-}
+export const createUserLocationBeaconIcon = (loc) => markIcon(
+  'user-location-beacon', formatCleanLocationName(loc) + (finite(loc?.elevation) ? ` (${formatHeight(loc.elevation)})` : ''), 44
+);
+const createInspectorPinIcon = () => markIcon('map-crosshair', 'Zum Verschieben ziehen', 44);
 
-export function getWindCardinalName(deg) {
-  const cards = ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-  const idx = Math.round(((deg % 360) / 22.5)) % 16;
-  return cards[idx];
-}
+// --- Menü und Quellen --------------------------------------------------------------------------------------
 
 /** Pflichtangaben der Datenquellen als Links. */
-export function renderAttributionLinks(el, entries) {
+function renderAttributionLinks(el, entries) {
   el.replaceChildren(...entries.flatMap(({ text, url }, i) => {
-    const a = document.createElement('a');
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = text;
-    return i ? [document.createTextNode(' · '), a] : [a];
+    const link = Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+    return i ? [document.createTextNode(' · '), link] : [link];
   }));
 }
 
-export function updateMapAttribution() {
-  const attrEl = document.querySelector('.ms-map-attribution');
-  if (!attrEl) return;
-
-  const baseKey = (state.map && state.map.activeBase && BASE_LAYERS[state.map.activeBase])
-    ? state.map.activeBase
-    : 'osm-dark';
-  const overlay = (state.map && state.map.activeOverlay) || 'precip';
-  const entries = [
-    ...BASE_LAYERS[baseKey].attribution,
+function updateMapAttribution() {
+  const el = byId('ms-map-attribution');
+  if (!el) return;
+  const base = BASE_LAYERS[state.map.activeBase] || BASE_LAYERS['osm-dark'];
+  const overlay = state.map.activeOverlay || 'precip';
+  renderAttributionLinks(el, [
+    ...base.attribution,
     ...(overlay === 'precip' ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
     { text: 'Open-Meteo', url: 'https://open-meteo.com/' },
+    ...(overlay === 'pollen' ? [{ text: 'Pollen: Copernicus CAMS', url: 'https://atmosphere.copernicus.eu/' }] : []),
     { text: 'Höhen: Terrain Tiles', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' }
-  ];
-
-  attrEl.setAttribute('aria-hidden', 'false');
-  renderAttributionLinks(attrEl, entries);
+  ]);
 }
 
+/** Name der gewählten Ebene, Schalter im Menü, Legende und Pollenauswahl. */
 export function syncMapHudControls() {
-  const activeOverlay = (state.map && state.map.activeOverlay) || 'precip';
+  const { activeOverlay = 'precip', precipPhaseEnabled, showStratusOverlay, showLightningOverlay, legendVisible } = state.map;
+  const overlay = OVERLAYS[activeOverlay] || OVERLAYS.precip;
+  setIconText(byId('mlp-icon'), overlay.icon);
+  setText('mlp-text', overlay.name);
+  setText('map-overlay-subtitle', overlay.subtitle);
 
-  const subMap = {
-    'precip': state.map && state.map.precipPhaseEnabled === false ? 'Niederschlag (Intensität)' : 'Regen, Schnee & Mix',
-    'wind': 'Wind & Böen (Alpinfeld)',
-    'clouds': 'Bewölkung & Hochnebel',
-    'temp': 'Temperatur & 0°C-Grenze',
-    'pressure': 'Luftdruck QNH & Isobaren',
-    'lightning': 'Gewitterrisiko (Modellprognose)',
-    'pollen': 'Pollenflug & Wind-Drift'
-  };
-  const subEl = document.getElementById('map-overlay-subtitle');
-  if (subEl) subEl.innerText = subMap[activeOverlay] || 'Regen, Schnee & Mix';
-
-  const fabLight = document.getElementById('ms-fab-lightning');
-  if (fabLight) {
-    const on = activeOverlay === 'lightning' || !!(state.map && state.map.showLightningOverlay);
-    fabLight.classList.toggle('is-active', on);
-    fabLight.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const isPrecip = activeOverlay === 'precip';
+  document.querySelectorAll('[data-overlay-option]').forEach((/** @type {HTMLElement} */ row) => { row.hidden = !isPrecip; });
+  const options = { 'map-option-phase': precipPhaseEnabled !== false, 'map-option-fog': showStratusOverlay !== false, 'map-option-storms': Boolean(showLightningOverlay) };
+  for (const [id, isOn] of Object.entries(options)) {
+    const input = /** @type {HTMLInputElement | null} */ (byId(id));
+    if (input) input.checked = isOn;
   }
 
-  const fabStratus = document.getElementById('ms-fab-stratus');
-  if (fabStratus) {
-    const on = state.map ? state.map.showStratusOverlay !== false : true;
-    fabStratus.classList.toggle('is-active', on);
-    fabStratus.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }
-
-  const fabPhase = document.getElementById('ms-fab-precip-type');
-  if (fabPhase) {
-    const on = state.map ? state.map.precipPhaseEnabled !== false : true;
-    fabPhase.classList.toggle('is-phase-active', on);
-    fabPhase.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }
-
-  const phaseAxisLabel = document.getElementById('ms-phase-axis-label');
-  if (phaseAxisLabel) {
-    const on = state.map ? state.map.precipPhaseEnabled !== false : true;
-    phaseAxisLabel.innerText = on ? 'Niederschlagstyp' : 'Intensität';
-  }
-
-  const legendBtn = document.getElementById('map-legend-toggle-btn');
-  const legendCard = document.getElementById('map-legend-card');
-  if (legendBtn && legendCard) {
-    const isVis = !!(state.map && state.map.legendVisible);
-    legendCard.classList.toggle('ms-legend-force-open', isVis);
-    legendBtn.classList.toggle('is-active', isVis);
-    legendBtn.setAttribute('aria-pressed', isVis ? 'true' : 'false');
-    if (!isVis && typeof legendBtn.blur === 'function') legendBtn.blur();
-  }
-
+  setDisplay('map-legend-card', legendVisible ? '' : 'none');
+  byId('fullscreen-map-wrapper')?.classList.toggle('has-legend', Boolean(legendVisible));
+  byId('map-legend-toggle-btn')?.setAttribute('aria-pressed', String(Boolean(legendVisible)));
+  setDisplay('map-pollen-filter-bar', activeOverlay === 'pollen' && state.pollenProfile.enabled ? 'flex' : 'none');
   updateMapAttribution();
 }
 
-export function updateMapLayerPill() {
-  const pillIcon = document.getElementById('mlp-icon');
-  const pillText = document.getElementById('mlp-text');
-  const pillTag = document.getElementById('mlp-tag');
+// --- Ortskarte ------------------------------------------------------------------------------------------------
 
-  const overlayMap = {
-    'precip': { icon: '🌧️', name: '48h Radar' },
-    'wind': { icon: '💨', name: 'Wind' },
-    'lightning': { icon: '⚡', name: 'Gewitter' },
-    'clouds': { icon: '☁️', name: 'Wolken' },
-    'temp': { icon: '🌡️', name: 'Temperatur' },
-    'pressure': { icon: '⏲️', name: 'Luftdruck' },
-    'pollen': { icon: '🌿', name: 'Pollenflug' }
-  };
-  const baseMap = {
-    'osm-dark': 'Alpin',
-    'osm-outdoor': 'Topo',
-    'osm-standard': 'Standard',
-    'satellite': 'Satellit'
-  };
-
-  const curOverlay = overlayMap[state.map.activeOverlay] || overlayMap['precip'];
-  const curBase = baseMap[state.map.activeBase] || 'Alpin';
-
-  if (pillIcon) pillIcon.innerText = curOverlay.icon;
-  if (pillText) pillText.innerText = curOverlay.name;
-  if (pillTag) pillTag.innerText = curBase;
+/** Sagt in einem Satz, woher die Werte der Ortskarte stammen. */
+function describeSource(weather, frame) {
+  if (!weather.hasData) return ModelGrid.hasFailed ? 'Das Wettermodell ist gerade nicht erreichbar.' : 'Werte werden geladen …';
+  const rest = weather.isTapped ? 'sonst zwischen Modellpunkten gemittelt' : 'sonst Vorhersage';
+  if (weather.source === 'measured') {
+    const clock = frame.measuredAtMs ? ` um ${toLocationClockHM(frame.measuredAtMs, placeOffsetSec())} Uhr` : '';
+    return `Niederschlag vom Radar gemessen${clock}, ${rest}.`;
+  }
+  if (weather.source === 'nowcast') return `Niederschlag aus der Radar-Vorhersage, ${rest}.`;
+  return weather.isTapped ? 'Zwischen den Modellpunkten gemittelt.' : 'Vorhersage des Wettermodells.';
 }
 
-/**
- * Fix der 520m-Verzerrung: nutzt die echte aktuelle Standort-Höhe als Referenzhöhe!
- */
-export function getSynthesizedBaselineStations() {
-  const cur = (state.weatherData && state.weatherData.current) ? state.weatherData.current : {};
-  const refElev = (state.currentLocation && Number.isFinite(state.currentLocation.elevation))
-    ? state.currentLocation.elevation
-    : 674;
-  const baseT = cur.temperature_2m !== undefined ? cur.temperature_2m : 12.0;
-  const baseRh = cur.relative_humidity_2m !== undefined ? cur.relative_humidity_2m : 82;
-  const baseP = cur.surface_pressure !== undefined ? cur.surface_pressure : 1014.2;
-  const baseWind = cur.wind_speed_10m !== undefined ? cur.wind_speed_10m : 16.0;
-  const baseDir = cur.wind_direction_10m !== undefined ? cur.wind_direction_10m : 240;
-  const baseCloud = cur.cloud_cover !== undefined ? cur.cloud_cover : 55;
-  const freezeLvl = Math.round(refElev + (baseT / 0.65) * 100);
-
-  return REGIONAL_STATIONS.map(st => {
-    const stElev = st.elevation !== undefined ? st.elevation : 500;
-    const deltaElev = stElev - refElev;
-    const t = Math.round((baseT - (deltaElev / 100) * 0.65) * 10) / 10;
-    const rh = Math.min(99, Math.round(baseRh + (st.isMountain ? 6 : 0)));
-    const synopticP = baseP + (st.lat - 47.5) * 2.2 - (st.lon - 11.0) * 1.5;
-    const pMsl = Math.round(synopticP * 10) / 10;
-    const spd = Math.round(baseWind * (st.isMountain ? 1.85 : 1.0));
-    const gust = Math.round(spd * (st.isMountain ? 1.6 : 1.35));
-    const dir = (baseDir + (st.isMountain ? 15 : -10) + 360) % 360;
-    const cloud = st.isMountain ? Math.min(100, baseCloud + 15) : baseCloud;
-    const basePrecip = (cur.precipitation !== undefined) ? cur.precipitation : (cur.rain || 0);
-    const stPrecip = basePrecip > 0
-      ? (st.isMountain ? Math.round(basePrecip * 1.35 * 10) / 10 : basePrecip)
-      : (st.isMountain && cloud >= 82 ? 0.2 : 0);
-    const wCodeGuess = stPrecip > 0 ? 61 : (cloud > 75 ? 3 : 1);
-    const cloudCoverLow = !st.isMountain && cloud >= 60 ? Math.min(98, Math.round(cloud * 0.85)) : Math.round(cloud * 0.55);
-
-    const phaseInfo = MicroEngine.classifyPrecipPhase({
-      tempC: t, rhPct: rh, precipMm: stPrecip,
-      rainMm: t > 1.5 ? stPrecip : 0, snowCm: t <= 0.5 ? stPrecip : 0,
-      elevation: stElev, freezingLevelM: freezeLvl, wCode: stPrecip > 0 ? 61 : 2
-    });
-    const isSnow = phaseInfo.snowRatio >= 0.55;
-    const stSnow = isSnow && stPrecip > 0 ? Math.round(stPrecip * phaseInfo.snowRatio * 10) / 10 : 0;
-
-    return {
-      name: st.name, lat: st.lat, lon: st.lon, elevation: stElev,
-      isMountain: !!st.isMountain, precip: stPrecip,
-      rain: Math.round(stPrecip * (1 - phaseInfo.snowRatio) * 100) / 100,
-      snow: stSnow, temperature: t, relativeHumidity: rh,
-      wetBulbC: phaseInfo.wetBulbC, freezingLevelHeight: freezeLvl,
-      snowRatio: phaseInfo.snowRatio, phase: phaseInfo.phase,
-      weatherCode: isSnow && stPrecip > 0 ? 71 : wCodeGuess,
-      cloudCover: cloud, cloudCoverLow, pressureMsl: pMsl,
-      windSpeed: spd, windDirection: dir, windGusts: gust, cape: 0, isSnow
-    };
-  });
+function renderPollenRow({ place, isTapped }, spec) {
+  let items = null;
+  if (state.pollenProfile.enabled && state.map.activeOverlay === 'pollen') {
+    items = pollenAt(PollenGrid.fieldAt(spec.frame.timestampMs, mapBounds()), place.lat, place.lon, state.map.pollenFilter || 'personal', state.pollenProfile);
+  } else if (state.pollenProfile.enabled && !isTapped && spec.frame.isLive && state.airQuality?.pollen?.hasData) {
+    items = state.airQuality.pollen.selectedItems;
+  }
+  const active = (items || []).filter((p) => p.level >= 1);
+  setDisplay('mpw-pollen-row', items && (active.length || state.map.activeOverlay === 'pollen') ? '' : 'none');
+  setText('mpw-pollen-val', active.length ? active.slice(0, 3).map((p) => `${p.name} ${p.label.toLowerCase()}`).join(', ') : 'keine Belastung');
 }
 
-export async function loadRegionalStationWeather() {
-  if (state.map.regionalStationsData && state.map.regionalStationsData.length) return state.map.regionalStationsData;
-  const lats = REGIONAL_STATIONS.map(s => s.lat.toFixed(3)).join(',');
-  const lons = REGIONAL_STATIONS.map(s => s.lon.toFixed(3)).join(',');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,showers,snowfall,weather_code,cloud_cover,cloud_cover_low,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m`;
+/** @type {number | null} */
+let needleAngle = null;
 
-  try {
-    const data = await resilientFetch(url, {
-      ttlMs: 30 * 60 * 1000,
-      persist: true,
-      staleTtlMs: 24 * 60 * 60 * 1000,
-      allowStaleOnError: true
-    });
-    const stationResults = Array.isArray(data) ? data : [data];
+/** Bei der Windebene zeigt die Kopfzeile Windrichtung und Tempo statt Wetter und Temperatur. */
+function renderWindHead({ wind, gusts, windDeg }) {
+  const direction = describeDirection(windDeg);
+  setText('mwc-speed-val', finite(wind) ? `${Math.round(wind)}` : '–');
+  setText('mpw-condition-label', [finite(gusts) ? `Böen ${kmh(gusts)}` : '', direction && finite(wind) ? `aus ${direction.code}` : ''].filter(Boolean).join(', ') || 'Keine Daten');
+  const needle = byId('mwc-needle-wrap');
+  if (!needle) return;
+  needle.style.visibility = direction && finite(wind) ? '' : 'hidden';
+  if (!direction) return;
+  // Der Pfeil zeigt, wohin der Wind weht, und dreht sich auf dem kürzeren Weg
+  const target = direction.deg + 180;
+  const previous = needleAngle ?? target;
+  needleAngle = previous + ((((target - previous) % 360) + 540) % 360) - 180;
+  needle.style.transform = `rotate(${needleAngle}deg)`;
+}
+/** Werte des gewählten oder angetippten Punktes zur Zeit der Zeitleiste. */
+export function updatePointWeatherCard(spec = getActiveInterpolatedRadarSpec()) {
+  const card = byId('map-point-weather-card');
+  if (!card || !spec?.frame) return;
+  const weather = pointWeather(spec);
+  const { place, isTapped } = weather;
+  const isWind = state.map.activeOverlay === 'wind';
 
-    state.map.regionalStationsData = REGIONAL_STATIONS.map((station, i) => {
-      const resObj = stationResults[i] || {};
-      const weather = resObj.current || {};
-      const modelElev = Number.isFinite(resObj.elevation) ? Math.round(resObj.elevation) : station.elevation;
-      const stElev = station.elevation !== undefined ? station.elevation : modelElev;
-      const rawT = weather.temperature_2m !== undefined ? weather.temperature_2m : 11;
-      const elevGap = stElev - modelElev;
-      const t = (station.isMountain && elevGap > 80) ? Math.round((rawT - (elevGap / 100) * 0.62) * 10) / 10 : rawT;
-      const rh = weather.relative_humidity_2m !== undefined ? weather.relative_humidity_2m : 84;
-      const precip = Math.max(weather.precipitation || 0, (weather.rain || 0) + (weather.showers || 0));
-      const snow = weather.snowfall || 0;
-      const freezeLvl = Math.round(stElev + (t / 0.65) * 100);
-      const wCode = weather.weather_code || 1;
+  card.classList.toggle('is-inspecting', isTapped);
+  setDisplay('mpw-inspect-actions', isTapped ? 'flex' : 'none');
+  setText('mpw-location-name', formatCleanLocationName(place));
+  setDisplay('mpw-condition-icon', isWind ? 'none' : '');
+  setDisplay('mpw-temp-val', isWind ? 'none' : '');
+  setDisplay('map-wind-compass-widget', isWind ? 'flex' : 'none');
+  setIconText(byId('mpw-condition-icon'), weather.icon);
+  setText('mpw-temp-val', formatMapTemp(weather.temp));
+  if (isWind) renderWindHead(weather);
+  else setText('mpw-condition-label', weather.label);
 
-      const phaseInfo = MicroEngine.classifyPrecipPhase({
-        tempC: t, rhPct: rh, precipMm: precip,
-        rainMm: (weather.rain || 0) + (weather.showers || 0),
-        snowCm: snow, elevation: stElev, freezingLevelM: freezeLvl, wCode
-      });
-
-      return {
-        ...station,
-        elevation: stElev, weather, temperature: t, relativeHumidity: rh,
-        wetBulbC: phaseInfo.wetBulbC, freezingLevelHeight: freezeLvl,
-        snowRatio: phaseInfo.snowRatio, phase: phaseInfo.phase,
-        precip, rain: (weather.rain || 0) + (weather.showers || 0), snow, weatherCode: wCode,
-        cloudCover: weather.cloud_cover !== undefined ? weather.cloud_cover : 50,
-        cloudCoverLow: weather.cloud_cover_low !== undefined
-          ? weather.cloud_cover_low
-          : ((wCode === 45 || wCode === 48) ? 94 : Math.round((weather.cloud_cover !== undefined ? weather.cloud_cover : 50) * (stElev < 950 ? 0.78 : 0.48))),
-        pressureMsl: weather.pressure_msl || 1013.5,
-        windSpeed: weather.wind_speed_10m || 15,
-        windDirection: weather.wind_direction_10m || 240,
-        windGusts: weather.wind_gusts_10m || 22,
-        cape: 0,
-        isSnow: phaseInfo.snowRatio >= 0.55
-      };
-    });
-
-    return state.map.regionalStationsData;
-  } catch (err) {
-    console.warn('Regional weather batch fetch fallback:', err.message);
-    state.map.regionalStationsData = getSynthesizedBaselineStations();
-    return state.map.regionalStationsData;
-  }
+  setText('mpw-rain-val', formatRate(weather.rate));
+  setText('mpw-clouds-val', finite(weather.cloudCover) ? `${Math.round(weather.cloudCover)} %` : '–');
+  const direction = describeDirection(weather.windDeg);
+  setText('mpw-wind-val', `${kmh(weather.wind)}${direction && finite(weather.wind) ? ` ${direction.code}` : ''}`);
+  setText('mpw-gust-val', kmh(weather.gusts));
+  setText('mpw-elevation-chip', formatHeight(weather.elevation) || '–');
+  setText('mpw-source-val', describeSource(weather, spec.frame));
+  renderPollenRow(weather, spec);
 }
 
-/**
- * Berechnet punktgenaue Wetterdaten für entweder den temporären Inspektor-Punkt (0ms)
- * oder den globalen Hauptstandort.
- */
-export function getLocationWeatherForFrame(frame) {
-  const inspected = state.map && state.map.inspectedPoint ? state.map.inspectedPoint : null;
-  if (inspected) {
-    const stations = (frame && frame.stations && frame.stations.length > 0)
-      ? frame.stations
-      : ((state.map && state.map.regionalStationsData && state.map.regionalStationsData.length > 0)
-          ? state.map.regionalStationsData
-          : getSynthesizedBaselineStations());
+// --- Punkt antippen -----------------------------------------------------------------------------------------------
 
-    const mergedStations = WeatherCanvasEngine._mergeWithViewportGrid
-      ? WeatherCanvasEngine._mergeWithViewportGrid(stations, frame)
-      : stations;
+/** Höhe über dem Meer in ganzen Metern; das Geländemodell enthält auch den Meeresboden. */
+function placeHeight(lat, lon, terrain) {
+  const field = modelField(Date.now());
+  const height = surfaceHeight(terrain ?? NaN, (field && nearestPoint(field, lat, lon)?.elevation) ?? NaN);
+  return Number.isNaN(height) ? null : Math.round(height);
+}
+const roughHeight = (lat, lon) => placeHeight(lat, lon, heightFromLoadedTiles(lat, lon));
 
-    const elev = Math.round(inspected.elevation !== undefined
-      ? inspected.elevation
-      : ViewportDemStore.getElevation(inspected.lat, inspected.lon, mergedStations));
-
-    // Stations-Temperatur mit echter DEM-Lapse-Rate berechnen
-    let sumWT = 0, sumTMsl = 0;
-    for (let i = 0; i < mergedStations.length; i++) {
-      const s = mergedStations[i];
-      const d2 = (inspected.lat - s.lat) ** 2 + (inspected.lon - s.lon) ** 2 + 0.00008;
-      const w = 1 / Math.pow(d2, 1.35);
-      const sElev = s.elevation ?? 674;
-      const sT = s.temperature ?? 10;
-      sumWT += w;
-      sumTMsl += w * (sT + (sElev / 100) * 0.65);
-    }
-    const tMsl = sumWT > 0 ? sumTMsl / sumWT : 14;
-    const t = Math.round((tMsl - (elev / 100) * 0.65) * 10) / 10;
-    const rh = Math.round(WeatherCanvasEngine.interpolateStationMetric(inspected.lat, inspected.lon, mergedStations, 'relativeHumidity') || 80);
-    const vec = WeatherCanvasEngine.interpolateWindVector(inspected.lat, inspected.lon, mergedStations);
-    const gust = Math.round(WeatherCanvasEngine.interpolateStationMetric(inspected.lat, inspected.lon, mergedStations, 'windGusts') || vec.speed * 1.35);
-    const clouds = Math.round(WeatherCanvasEngine.interpolateStationMetric(inspected.lat, inspected.lon, mergedStations, 'cloudCover') || 45);
-    const press = Math.round(WeatherCanvasEngine.interpolateStationMetric(inspected.lat, inspected.lon, mergedStations, 'pressureMsl') || 1014);
-    const radarSample = WeatherCanvasEngine.sampleAtLatLon(inspected.lat, inspected.lon, frame, { overrideElevation: elev });
-    const precip = radarSample && radarSample.rateMmH >= 0.04 ? radarSample.rateMmH : 0;
-    const snow = (precip > 0 && radarSample.snowRatio >= 0.55) ? Math.round(precip * radarSample.snowRatio * 100) / 100 : 0;
-    const freezingLvl = Math.round(elev + (t / 0.65) * 100);
-    const code = precip >= 0.2 ? (radarSample.phase === 'snow' ? 71 : 61) : (clouds >= 80 ? 3 : (clouds >= 45 ? 2 : (clouds >= 20 ? 1 : 0)));
-
-    return {
-      name: inspected.name || `${elev >= 1100 ? 'Bergpunkt' : 'Kartenpunkt'} (${elev} m)`,
-      isInspected: true,
-      isMountain: elev >= 1100,
-      elevation: elev,
-      freezingLevelM: Math.max(0, freezingLvl),
-      temp: t,
-      relativeHumidity: rh,
-      wetBulbC: MicroEngine.computeWetBulbTemp(t, rh, Math.round(1013.25 * Math.pow(1 - Math.min(8000, Math.max(0, elev)) / 44330, 5.255))),
-      snowRatio: radarSample ? radarSample.snowRatio : 0,
-      precipPhase: precip >= 0.04 ? (radarSample ? radarSample.phase : 'rain') : 'dry',
-      radarDbz: radarSample ? radarSample.dbz : 0,
-      radarIntensityLabel: radarSample ? radarSample.intensityLabel : '',
-      windSpeed: Math.round(vec.speed),
-      windGusts: gust,
-      windDir: Math.round(vec.dir),
-      precip,
-      snow,
-      cloudCover: clouds,
-      pressure: press,
-      weatherCode: code,
-      isDay: new Date((frame && frame.timestampMs) || Date.now()).getHours() >= 6 && new Date((frame && frame.timestampMs) || Date.now()).getHours() <= 20
-    };
-  }
-
-  const loc = state.currentLocation || { name: 'Standort', elevation: 500 };
-  const cur = (state.weatherData && state.weatherData.current) ? state.weatherData.current : {};
-  const hourly = (state.weatherData && state.weatherData.hourly) ? state.weatherData.hourly : {};
-  const locName = loc.name || 'Standort';
-
-  if (!hourly.time || hourly.time.length === 0) {
-    const curSpd = cur.wind_speed_10m !== undefined ? Math.round(cur.wind_speed_10m) : 15;
-    const elev = loc.elevation !== undefined ? loc.elevation : 500;
-    const tVal = cur.temperature_2m !== undefined ? cur.temperature_2m : 12;
-    const rhVal = cur.relative_humidity_2m !== undefined ? Math.round(cur.relative_humidity_2m) : 84;
-    let pVal = cur.precipitation !== undefined ? cur.precipitation : (cur.rain || 0);
-    let snowVal = cur.snowfall || 0;
-    const wCodeVal = cur.weather_code !== undefined ? cur.weather_code : 1;
-
-    let phaseInfo = MicroEngine.classifyPrecipPhase({
-      tempC: tVal, rhPct: rhVal, precipMm: pVal, rainMm: pVal, snowCm: snowVal,
-      elevation: elev, freezingLevelM: null, wCode: wCodeVal
-    });
-
-    let radarSample = null;
-    if (loc.lat !== undefined && loc.lon !== undefined && WeatherCanvasEngine.sampleAtLatLon) {
-      radarSample = WeatherCanvasEngine.sampleAtLatLon(loc.lat, loc.lon, frame, { overrideElevation: elev });
-      if (radarSample && (radarSample.source === 'radar' || radarSample.source === 'synthetic' || radarSample.rateMmH >= 0.14)) {
-        pVal = radarSample.rateMmH >= 0.14 ? Math.round(radarSample.rateMmH * 10) / 10 : 0;
-        snowVal = (pVal > 0 && radarSample.snowRatio >= 0.55) ? Math.round(pVal * radarSample.snowRatio * 10) / 10 : 0;
-        phaseInfo = { ...phaseInfo, snowRatio: radarSample.snowRatio, phase: pVal >= 0.14 ? radarSample.phase : 'dry' };
-      }
-    }
-
-    return {
-      name: locName,
-      isMountain: !!loc.isMountain,
-      elevation: elev,
-      freezingLevelM: Math.max(0, Math.round(elev + (tVal / 0.65) * 100)),
-      temp: Math.round(tVal * 10) / 10,
-      relativeHumidity: rhVal,
-      wetBulbC: phaseInfo.wetBulbC,
-      snowRatio: phaseInfo.snowRatio,
-      precipPhase: phaseInfo.phase,
-      radarDbz: radarSample ? radarSample.dbz : 0,
-      radarIntensityLabel: radarSample ? radarSample.intensityLabel : '',
-      windSpeed: curSpd,
-      windGusts: cur.wind_gusts_10m !== undefined ? Math.round(cur.wind_gusts_10m) : Math.round(curSpd * 1.35),
-      windDir: cur.wind_direction_10m !== undefined ? Math.round(cur.wind_direction_10m) : 240,
-      precip: pVal,
-      snow: snowVal,
-      cloudCover: cur.cloud_cover !== undefined ? cur.cloud_cover : 40,
-      pressure: cur.surface_pressure !== undefined ? Math.round(cur.surface_pressure) : 1014,
-      weatherCode: wCodeVal,
-      isDay: cur.is_day !== undefined ? cur.is_day === 1 : (new Date().getHours() >= 6 && new Date().getHours() <= 20)
-    };
-  }
-
-  const targetTimeMs = (frame && frame.timestampMs) ? frame.timestampMs : Date.now();
-  const isLiveNow = (frame && (frame.isLive || frame.minuteOffset === 0)) || Math.abs(targetTimeMs - Date.now()) < 3 * 60000;
-
-  const tzOffset = state.weatherData?.utc_offset_seconds;
-  let idxBefore = 0, idxAfter = 0, fraction = 0, foundRange = false;
-  for (let i = 0; i < hourly.time.length - 1; i++) {
-    const t0 = parseOpenMeteoTimeMs(hourly.time[i], tzOffset);
-    const t1 = parseOpenMeteoTimeMs(hourly.time[i + 1], tzOffset);
-    if (targetTimeMs >= t0 && targetTimeMs <= t1) {
-      idxBefore = i; idxAfter = i + 1;
-      fraction = t1 > t0 ? (targetTimeMs - t0) / (t1 - t0) : 0;
-      foundRange = true;
-      break;
-    }
-  }
-  if (!foundRange) {
-    let bestIdx = 0, minDiff = Infinity;
-    for (let i = 0; i < hourly.time.length; i++) {
-      const diff = Math.abs(parseOpenMeteoTimeMs(hourly.time[i], tzOffset) - targetTimeMs);
-      if (diff < minDiff) { minDiff = diff; bestIdx = i; }
-    }
-    idxBefore = bestIdx; idxAfter = bestIdx;
-  }
-
-  const lerp = (arr, fallback = 0) => {
-    if (!arr || !arr.length) return fallback;
-    const v0 = arr[idxBefore] !== undefined ? arr[idxBefore] : fallback;
-    const v1 = arr[idxAfter] !== undefined ? arr[idxAfter] : v0;
-    return v0 + (v1 - v0) * fraction;
-  };
-  const interpAngle = (arr, fallback = 240) => {
-    if (!arr || !arr.length) return fallback;
-    const a = arr[idxBefore] !== undefined ? arr[idxBefore] : fallback;
-    const b = arr[idxAfter] !== undefined ? arr[idxAfter] : a;
-    let diff = (b - a) % 360;
-    if (diff < -180) diff += 360;
-    if (diff > 180) diff -= 360;
-    return Math.round(((a + diff * fraction) % 360 + 360) % 360);
-  };
-
-  const t = (isLiveNow && cur.temperature_2m !== undefined)
-    ? cur.temperature_2m
-    : lerp(hourly.temperature_2m, cur.temperature_2m !== undefined ? cur.temperature_2m : 12);
-  const rh = (isLiveNow && cur.relative_humidity_2m !== undefined)
-    ? Math.round(cur.relative_humidity_2m)
-    : Math.round(lerp(hourly.relative_humidity_2m, 84));
-  const spd = (isLiveNow && cur.wind_speed_10m !== undefined)
-    ? Math.round(cur.wind_speed_10m)
-    : Math.round(lerp(hourly.wind_speed_10m, cur.wind_speed_10m !== undefined ? cur.wind_speed_10m : 15));
-  const gust = (isLiveNow && cur.wind_gusts_10m !== undefined)
-    ? Math.round(cur.wind_gusts_10m)
-    : Math.round(lerp(hourly.wind_gusts_10m, cur.wind_gusts_10m !== undefined ? cur.wind_gusts_10m : Math.round(spd * 1.35)));
-  const dir = (isLiveNow && cur.wind_direction_10m !== undefined)
-    ? Math.round(cur.wind_direction_10m)
-    : interpAngle(hourly.wind_direction_10m, cur.wind_direction_10m !== undefined ? cur.wind_direction_10m : 240);
-  let precip = (isLiveNow && cur.precipitation !== undefined)
-    ? cur.precipitation
-    : Math.max(0, Math.round(lerp(hourly.precipitation, 0) * 100) / 100);
-  let snow = Math.max(0, Math.round(lerp(hourly.snowfall, 0) * 100) / 100);
-  const rainVal = Math.max(0, Math.round(lerp(hourly.rain, precip) * 100) / 100);
-  const freezingLvl = (hourly.freezing_level_height && hourly.freezing_level_height.length)
-    ? Math.round(lerp(hourly.freezing_level_height, null))
-    : null;
-  const clouds = (isLiveNow && cur.cloud_cover !== undefined) ? cur.cloud_cover : Math.round(lerp(hourly.cloud_cover, 40));
-  const press = Math.round(lerp(hourly.surface_pressure || hourly.pressure_msl, cur.surface_pressure !== undefined ? cur.surface_pressure : 1014));
-  const code = (isLiveNow && cur.weather_code !== undefined)
-    ? cur.weather_code
-    : (fraction < 0.5 ? (hourly.weather_code ? hourly.weather_code[idxBefore] : 1) : (hourly.weather_code ? hourly.weather_code[idxAfter] : 1));
-
-  const elev = loc.elevation !== undefined ? loc.elevation : 500;
-  let phaseInfo = MicroEngine.classifyPrecipPhase({
-    tempC: t, rhPct: rh, precipMm: precip, rainMm: rainVal, snowCm: snow,
-    elevation: elev, freezingLevelM: freezingLvl, wCode: code
-  });
-
-  let radarSample = null;
-  if (loc.lat !== undefined && loc.lon !== undefined && WeatherCanvasEngine.sampleAtLatLon) {
-    radarSample = WeatherCanvasEngine.sampleAtLatLon(loc.lat, loc.lon, frame, { overrideElevation: elev });
-    if (radarSample && (radarSample.source === 'radar' || radarSample.source === 'synthetic')) {
-      precip = radarSample.rateMmH >= 0.04 ? Math.round(radarSample.rateMmH * 100) / 100 : 0;
-      snow = (precip > 0 && radarSample.snowRatio >= 0.55) ? Math.round(precip * radarSample.snowRatio * 100) / 100 : 0;
-      phaseInfo = { ...phaseInfo, snowRatio: radarSample.snowRatio, phase: precip >= 0.04 ? radarSample.phase : 'dry' };
-    } else if (radarSample && radarSample.rateMmH >= 0.04 && precip < 0.04) {
-      precip = Math.round(radarSample.rateMmH * 100) / 100;
-      snow = radarSample.snowRatio >= 0.55 ? Math.round(precip * radarSample.snowRatio * 100) / 100 : snow;
-      phaseInfo.snowRatio = radarSample.snowRatio;
-      phaseInfo.phase = radarSample.phase;
-    }
-  }
-
-  const targetDateForDay = new Date(targetTimeMs);
-  const nearestDayIdx = fraction < 0.5 ? idxBefore : idxAfter;
-  const isDay = (hourly.is_day && hourly.is_day[nearestDayIdx] !== undefined)
-    ? hourly.is_day[nearestDayIdx] === 1
-    : (isLiveNow && cur.is_day !== undefined)
-      ? cur.is_day === 1
-      : (targetDateForDay.getHours() >= 6 && targetDateForDay.getHours() <= 20);
-
-  return {
-    name: locName,
-    isMountain: !!loc.isMountain,
-    elevation: elev,
-    freezingLevelM: freezingLvl || Math.max(0, Math.round(elev + (t / 0.65) * 100)),
-    temp: Math.round(t * 10) / 10,
-    relativeHumidity: rh,
-    wetBulbC: phaseInfo.wetBulbC,
-    snowRatio: phaseInfo.snowRatio,
-    precipPhase: phaseInfo.phase,
-    radarDbz: radarSample ? radarSample.dbz : 0,
-    radarIntensityLabel: radarSample ? radarSample.intensityLabel : '',
-    windSpeed: spd,
-    windGusts: gust,
-    windDir: dir,
-    precip,
-    snow,
-    cloudCover: clouds,
-    pressure: press,
-    weatherCode: code,
-    isDay
-  };
+function setInspectedPoint(lat, lon, elevation) {
+  const isMountain = elevation >= MOUNTAIN_FROM_M;
+  state.map.inspectedPoint = { lat, lon, name: isMountain ? 'Bergpunkt' : 'Kartenpunkt', elevation, isMountain, isMapPoint: true };
+  updatePointWeatherCard();
 }
 
-export function updateWindCompassWidget(frame) {
-  const widget = document.getElementById('map-wind-compass-widget');
-  if (!widget) return;
-  if (state.map.activeOverlay !== 'wind') {
-    widget.style.display = 'none';
-    return;
-  }
-
-  widget.style.display = 'flex';
-  const locWeather = getLocationWeatherForFrame(frame);
-  const speed = locWeather.windSpeed;
-  const dir = locWeather.windDir;
-  const gust = locWeather.windGusts;
-  const card = getWindCardinalName(dir);
-
-  let desc = 'Mäßiger Wind • Freie Strömung';
-  let color = '#22c55e';
-  if (gust >= 80) { desc = '⚠️ Orkanartige Böen • Sturmgefahr!'; color = '#c084fc'; }
-  else if (gust >= 60) { desc = '⚠️ Starker Sturm auf Berggipfeln'; color = '#ef4444'; }
-  else if (gust >= 40) { desc = 'Frische Brise • Kräftige Böen'; color = '#f59e0b'; }
-  else if (speed >= 25) { desc = 'Mäßiger Tal- & Hangwind'; color = '#38bdf8'; }
-
-  const speedEl = document.getElementById('mwc-speed-val');
-  if (speedEl) { speedEl.innerText = speed; speedEl.style.color = color; }
-  const gustEl = document.getElementById('mwc-gust-val');
-  if (gustEl) gustEl.innerText = gust;
-  const dirChip = document.getElementById('mwc-dir-chip');
-  if (dirChip) dirChip.innerText = `${card} • ${dir}°`;
-  const descEl = document.getElementById('mwc-desc');
-  if (descEl) descEl.innerText = `${formatCleanLocationName({ name: locWeather.name })} • ${desc}`;
-
-  const needleWrap = document.getElementById('mwc-needle-wrap');
-  if (needleWrap) {
-    const rawTarget = dir + 180;
-    const prev = state.map._compassNeedleAngle;
-    if (typeof prev === 'number' && Number.isFinite(prev)) {
-      let delta = ((rawTarget - prev) % 360 + 540) % 360 - 180;
-      state.map._compassNeedleAngle = prev + delta;
-    } else {
-      state.map._compassNeedleAngle = rawTarget;
-    }
-    needleWrap.style.transform = `rotate(${state.map._compassNeedleAngle}deg)`;
-  }
-}
-
-export function updatePointWeatherCard(frame) {
-  const card = document.getElementById('map-point-weather-card');
-  if (!card) return;
-
-  if (!frame) {
-    const activeSpec = getActiveInterpolatedRadarSpec();
-    if (activeSpec) frame = activeSpec.frame;
-  }
-
-  const inspected = state.map && state.map.inspectedPoint ? state.map.inspectedPoint : null;
-  const loc = inspected || state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
-  const locWeather = getLocationWeatherForFrame(frame);
-  const condition = describeMapWeather(locWeather);
-  const effPhase = condition.phase;
-
-  card.classList.toggle('is-inspecting', !!inspected);
-
-  const nameEl = document.getElementById('mpw-location-name');
-  if (nameEl) nameEl.innerText = formatCleanLocationName(loc);
-
-  const inspectBar = document.getElementById('mpw-inspect-actions');
-  if (inspectBar) {
-    inspectBar.style.display = inspected ? 'flex' : 'none';
-  }
-
-  const typeBadge = document.getElementById('mpw-type-badge');
-
-  if (typeBadge) {
-    if (inspected) {
-      setIconText(typeBadge, { snow: '🔍 ❄️ SCHNEE', sleet: '🔍 🌨️ SCHNEEREGEN', rain: '🔍 🌧️ REGEN' }[effPhase] || '🔍 INSPEKTOR');
-      typeBadge.style.color = '#fbbf24';
-      typeBadge.style.borderColor = 'rgba(251, 191, 36, 0.55)';
-      typeBadge.style.background = 'rgba(245, 158, 11, 0.18)';
-    } else if (effPhase === 'snow') {
-      setIconText(typeBadge, '❄️ SCHNEE');
-      typeBadge.style.color = '#e0f4ff';
-      typeBadge.style.borderColor = 'rgba(132, 218, 251, 0.65)';
-      typeBadge.style.background = 'rgba(56, 189, 248, 0.20)';
-    } else if (effPhase === 'sleet') {
-      setIconText(typeBadge, '🌨️ SCHNEEREGEN');
-      typeBadge.style.color = '#6ee7b7';
-      typeBadge.style.borderColor = 'rgba(20, 184, 146, 0.60)';
-      typeBadge.style.background = 'rgba(16, 185, 129, 0.22)';
-    } else if (effPhase === 'rain') {
-      setIconText(typeBadge, '🌧️ REGEN');
-      typeBadge.style.color = '#93c5fd';
-      typeBadge.style.borderColor = 'rgba(59, 130, 246, 0.55)';
-      typeBadge.style.background = 'rgba(37, 99, 235, 0.24)';
-    } else {
-      setIconText(typeBadge, loc.isMountain ? '🏔️ BERG' : '📍 ORT');
-      typeBadge.style.color = '#38bdf8';
-      typeBadge.style.borderColor = 'rgba(56, 189, 248, 0.4)';
-      typeBadge.style.background = 'rgba(56, 189, 248, 0.2)';
-    }
-  }
-
-  const elevChip = document.getElementById('mpw-elevation-chip');
-  if (elevChip) elevChip.innerText = `${locWeather.elevation !== undefined ? locWeather.elevation : 500} m`;
-
-  const timeBadge = document.getElementById('mpw-time-badge');
-  if (timeBadge) {
-    const rawMo = frame && frame.minuteOffset !== undefined ? Number(frame.minuteOffset) : undefined;
-    const dispMo = (rawMo !== undefined && Number.isFinite(rawMo)) ? Math.round(rawMo) : undefined;
-    if (frame && !frame.isLive && dispMo !== undefined && dispMo !== 0) {
-      let text;
-      if (Math.abs(dispMo) < 60) text = dispMo > 0 ? `+${dispMo}m` : `${dispMo}m`;
-      else if (dispMo % 60 === 0) text = dispMo > 0 ? `+${dispMo / 60}h` : `${dispMo / 60}h`;
-      else {
-        const h = Math.floor(Math.abs(dispMo) / 60), m = Math.abs(dispMo) % 60;
-        text = dispMo > 0 ? `+${h}h ${m}m` : `-${h}h ${m}m`;
-      }
-      timeBadge.innerText = text;
-      timeBadge.className = 'mpw-time-badge forecast';
-    } else if (frame && !frame.isLive && frame.hoursFromNow !== undefined && Math.abs(frame.hoursFromNow) >= 0.05) {
-      const hRound = Math.round(frame.hoursFromNow * 10) / 10;
-      timeBadge.innerText = hRound > 0 ? `+${hRound}h` : `${hRound}h`;
-      timeBadge.className = 'mpw-time-badge forecast';
-    } else {
-      timeBadge.innerText = 'LIVE';
-      timeBadge.className = 'mpw-time-badge live';
-    }
-  }
-
-  setIconText(document.getElementById('mpw-condition-icon'), condition.icon);
-  const timelineIcon = document.getElementById('mscb-weather-icon');
-  if (timelineIcon) {
-    setIconText(timelineIcon, condition.icon);
-    timelineIcon.title = condition.label;
-    timelineIcon.setAttribute('aria-label', `Wetter zur gewählten Zeit: ${condition.label}`);
-  }
-
-  const tempEl = document.getElementById('mpw-temp-val');
-  const quickTempEl = document.getElementById('mpw-quick-temp-chip');
-  if (tempEl) {
-    const tempVal = typeof locWeather.temp === 'number' ? Math.round(locWeather.temp) : 12;
-    tempEl.innerText = `${tempVal}°`;
-    setIconText(quickTempEl, `${tempVal}° ${condition.icon}`);
-  }
-
-  const condLabel = document.getElementById('mpw-condition-label');
-  if (condLabel) {
-    if (effPhase === 'snow') condLabel.innerText = locWeather.radarIntensityLabel ? `Schnee (${locWeather.radarIntensityLabel})` : 'Schneefall';
-    else if (effPhase === 'sleet') condLabel.innerText = locWeather.radarIntensityLabel ? `Schneeregen (${locWeather.radarIntensityLabel})` : 'Schneeregen / Mix';
-    else if (effPhase === 'rain') condLabel.innerText = locWeather.radarIntensityLabel ? `Regen (${locWeather.radarIntensityLabel})` : condition.label;
-    else condLabel.innerText = condition.label;
-  }
-
-  const rainEl = document.getElementById('mpw-rain-val');
-  if (rainEl) {
-    const parentPill = rainEl.closest('.mpw-metric-pill');
-    if (effPhase === 'snow') {
-      rainEl.innerText = formatPrecipRate(locWeather.precip);
-      if (parentPill) {
-        parentPill.title = 'Schneefall-Intensität';
-        const icon = parentPill.querySelector('.mpw-metric-icon');
-        setIconText(icon, '❄️');
-      }
-    } else if (effPhase === 'sleet') {
-      rainEl.innerText = formatPrecipRate(locWeather.precip);
-      if (parentPill) {
-        parentPill.title = 'Schneeregen / Mischphase';
-        const icon = parentPill.querySelector('.mpw-metric-icon');
-        setIconText(icon, '🌨️');
-      }
-    } else {
-      rainEl.innerText = formatPrecipRate(locWeather.precip);
-      if (parentPill) {
-        parentPill.title = 'Niederschlagsintensität (Regen)';
-        const icon = parentPill.querySelector('.mpw-metric-icon');
-        setIconText(icon, '💧');
-      }
-    }
-  }
-
-  const windEl = document.getElementById('mpw-wind-val');
-  if (windEl) {
-    const cardDir = getWindCardinalName(locWeather.windDir);
-    windEl.innerText = `${locWeather.windSpeed} km/h · ${cardDir}`;
-    if (windEl.parentElement) {
-      windEl.parentElement.title = `Windgeschwindigkeit: ${locWeather.windSpeed} km/h aus ${cardDir} (${locWeather.windDir}°)`;
-    }
-  }
-
-  const gustEl = document.getElementById('mpw-gust-val');
-  if (gustEl) gustEl.innerText = `${locWeather.windGusts} km/h`;
-
-  const cloudsEl = document.getElementById('mpw-clouds-val');
-  if (cloudsEl) cloudsEl.innerText = `${Math.round(locWeather.cloudCover)}%`;
-
-  const motionValEl = document.getElementById('mpw-front-motion-val');
-  if (motionValEl) {
-    const windDir = locWeather.windDir !== undefined ? locWeather.windDir : 240;
-    const windSpeed = locWeather.windSpeed !== undefined ? locWeather.windSpeed : 15;
-    const fromCard = getWindCardinalName(windDir);
-    const toCard = getWindCardinalName((windDir + 180) % 360);
-    motionValEl.innerText = `${fromCard} ➔ ${toCard} (${windSpeed} km/h)`;
-  }
-
-  const mpwPollenRow = document.getElementById('mpw-pollen-row');
-  const mpwPollenVal = document.getElementById('mpw-pollen-val');
-  if (mpwPollenRow && mpwPollenVal) {
-    if (state.pollenEnabled === false) {
-      mpwPollenRow.style.display = 'none';
-    } else {
-      const ts = (frame && frame.timestampMs) || Date.now();
-      const mode = state.map?.pollenFilter || 'personal';
-      const pSample = PollenGridStore.sampleAtLatLon(
-        loc.lat ?? 47.72,
-        loc.lon ?? 10.31,
-        mode,
-        state.pollenProfile,
-        ts,
-        { elevation: inspected ? inspected.elevation : loc.elevation, precipMm: inspected ? (inspected.precip ?? 0) : (state.weatherData?.current?.precipitation ?? 0) }
-      );
-      if (pSample.hasData && pSample.breakdown && pSample.breakdown.length > 0) {
-        mpwPollenRow.style.display = 'flex';
-        const extras = [];
-        if (pSample.altitudeReliefPct >= 20) extras.push(`🏔️ -${pSample.altitudeReliefPct}%`);
-        if (pSample.rainWashout) extras.push('🌧️ Auswaschung');
-        const mainStr = pSample.breakdown.slice(0, 3).map(b => `${b.name}: ${b.label} (${b.value})`).join(' · ');
-        mpwPollenVal.innerText = extras.length > 0 ? `${mainStr} · ${extras.join(' ')}` : mainStr;
-      } else if (!inspected && state.airQuality?.pollen?.items?.length > 0) {
-        mpwPollenRow.style.display = 'flex';
-        mpwPollenVal.innerText = state.airQuality.pollen.items.slice(0, 3).map(b => `${b.name}: ${b.label}`).join(' · ');
-      } else {
-        mpwPollenRow.style.display = 'none';
-      }
-    }
-  }
-}
-
-/**
- * Tap-to-Inspect: Zeigt sofort (0ms) Live-/Prognosewerte am gewünschten Punkt + verschiebbaren Fadenkreuz-Pin,
- * ohne die gesamte App (Tab 1/2/4) umzuschalten!
- */
-export function inspectMapPoint(lat, lon, { pan = false, zoomPreserve = true } = {}) {
-  if (!state.map || !state.map.instance || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
-  const stations = (state.map.regionalStationsData && state.map.regionalStationsData.length)
-    ? state.map.regionalStationsData
-    : REGIONAL_STATIONS;
-
-  const elev = Math.round(ViewportDemStore.getElevation(lat, lon, stations));
-  const isMtn = elev >= 1100;
-  const name = `${isMtn ? 'Bergpunkt' : 'Kartenpunkt'} (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
-
-  state.map.inspectedPoint = { lat, lon, name, elevation: elev, isMountain: isMtn, isMapPoint: true };
-  state.map._pointCardDismissed = false;
+/** Zeigt die Werte einer Kartenstelle, ohne den gewählten Ort zu wechseln. */
+export function inspectMapPoint(lat, lon, { pan = false } = {}) {
+  const map = state.map.instance;
+  if (!map || !finite(lat) || !finite(lon)) return;
+  setInspectedPoint(lat, lon, roughHeight(lat, lon));
+  refineHeight(lat, lon);
 
   if (!state.map.inspectorMarker) {
-    state.map.inspectorMarker = L.marker([lat, lon], {
-      icon: createInspectorPinIcon(elev),
-      draggable: true,
-      zIndexOffset: 3200
-    }).addTo(state.map.instance);
-
-    state.map.inspectorMarker.on('drag', (ev) => {
-      const pos = ev.target.getLatLng();
-      const dragElev = Math.round(ViewportDemStore.getElevation(pos.lat, pos.lng, stations));
-      state.map.inspectedPoint = {
-        lat: pos.lat,
-        lon: pos.lng,
-        name: `${dragElev >= 1100 ? 'Bergpunkt' : 'Kartenpunkt'} (${pos.lat.toFixed(2)}°, ${pos.lng.toFixed(2)}°)`,
-        elevation: dragElev,
-        isMountain: dragElev >= 1100,
-        isMapPoint: true
-      };
-      updatePointWeatherCard();
+    const marker = L.marker([lat, lon], { icon: createInspectorPinIcon(), draggable: true, zIndexOffset: 3200, alt: 'Ausgewählter Kartenpunkt' });
+    marker.on('drag', () => {
+      const pos = marker.getLatLng();
+      setInspectedPoint(pos.lat, pos.lng, roughHeight(pos.lat, pos.lng));
     });
-    state.map.inspectorMarker.on('dragend', (ev) => {
-      const pos = ev.target.getLatLng();
-      inspectMapPoint(pos.lat, pos.lng, { pan: false });
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      refineHeight(pos.lat, pos.lng);
     });
-  } else {
-    state.map.inspectorMarker.setLatLng([lat, lon]);
-    state.map.inspectorMarker.setIcon(createInspectorPinIcon(elev));
-    if (!state.map.instance.hasLayer(state.map.inspectorMarker)) {
-      state.map.inspectorMarker.addTo(state.map.instance);
-    }
+    state.map.inspectorMarker = marker;
   }
+  state.map.inspectorMarker.setLatLng([lat, lon]).addTo(map);
+  if (pan) map.panTo([lat, lon], { animate: true });
+  setPointCardCollapsed(false);
+}
 
-  if (pan) {
-    state.map.instance.panTo([lat, lon], { animate: true });
-  }
-
-  const pwCard = document.getElementById('map-point-weather-card');
-  if (pwCard && pwCard.classList.contains('collapsed')) {
-    pwCard.classList.remove('collapsed');
-    const pwToggle = document.getElementById('mpw-mobile-toggle-btn');
-    if (pwToggle) pwToggle.innerText = '▾';
-  }
-  updatePointWeatherCard();
+/** Holt die genaue Höhe nach; die Kacheln des Ausschnitts sind je nach Zoom gröber. */
+async function refineHeight(lat, lon) {
+  const [exact] = await terrainAlong([{ lat, lon }]).catch(() => [null]);
+  const point = state.map.inspectedPoint;
+  if (finite(exact?.elevation) && point?.lat === lat && point.lon === lon) setInspectedPoint(lat, lon, placeHeight(lat, lon, exact.elevation));
 }
 
 export function clearInspectedMapPoint() {
-  if (!state.map) return;
   state.map.inspectedPoint = null;
-  if (state.map.inspectorMarker && state.map.instance && state.map.instance.hasLayer(state.map.inspectorMarker)) {
-    state.map.instance.removeLayer(state.map.inspectorMarker);
-  }
+  state.map.inspectorMarker?.remove();
   updatePointWeatherCard();
 }
 
+/** Übernimmt den angetippten Punkt als Ort der ganzen App. */
 export function promoteInspectedPointToPrimary() {
-  const pt = state.map && state.map.inspectedPoint;
-  if (!pt) return;
-  const elev = Math.round(pt.elevation || 500);
-  const label = `${pt.isMountain ? 'Bergpunkt' : 'Kartenpunkt'} (${elev} m)`;
+  const point = state.map.inspectedPoint;
+  if (!point) return;
   clearInspectedMapPoint();
-  if (state.map.marker) {
-    state.map.marker.setLatLng([pt.lat, pt.lon]);
+  const height = formatHeight(point.elevation);
+  selectExactLocation({ ...point, name: height ? `${point.name} (${height})` : point.name, country: '' });
+}
+
+/** Klappt die Einzelheiten der Ortskarte ein oder aus. */
+export function setPointCardCollapsed(isCollapsed) {
+  byId('map-point-weather-card')?.classList.toggle('collapsed', isCollapsed);
+  byId('mpw-mobile-toggle-btn')?.setAttribute('aria-expanded', String(!isCollapsed));
+}
+
+// --- Gewitter ------------------------------------------------------------------------------------------------------
+
+const STORM_ADVICE = [
+  'Bei Donner immer sofort Schutz suchen.',
+  'Himmel und amtliche Warnungen im Blick behalten.',
+  'Rechtzeitig Schutz einplanen. Grate, Gipfel und Klettersteige meiden.',
+  'Touren verschieben. Grate, Gipfel, Klettersteige und freie Flächen meiden.'
+];
+
+/** Uhrzeiten einer Spanne; beginnt sie nicht am Tag der Zeitleiste, steht der Tag dabei. */
+function spanText(startMs, endMs, frame) {
+  const [from, to, shown] = [startMs, endMs, frame.timestampMs].map((ms) => describeFrameTime({ timestampMs: ms, minuteOffset: 0 }));
+  return `${from.dateKey === shown.dateKey ? '' : `${from.day}, `}${from.clock} bis ${to.clock} Uhr`;
+}
+
+/** Gewitter am gewählten Ort in den zwölf Stunden ab der Zeit der Leiste, am angetippten Punkt genau zu dieser Zeit. */
+function describeStorms(spec) {
+  const tapped = state.map.inspectedPoint;
+  const ms = spec.frame.timestampMs;
+  if (tapped) {
+    const field = modelField(ms);
+    const p = field && nearestPoint(field, tapped.lat, tapped.lon);
+    if (!p) return null;
+    const storm = describeThunderstorm({ weatherCode: p.code, cape: p.cape, gusts: p.gusts, rainRate: p.rate });
+    return { storm, when: describeFrameTime(spec.frame).clock + ' Uhr', cape: p.cape };
   }
-  selectExactLocation({
-    name: label,
-    lat: pt.lat,
-    lon: pt.lon,
-    elevation: elev,
-    country: '',
-    isMountain: elev >= 1100,
-    isMapPoint: true
-  }, { addToRecents: false });
+  const { hourly, utc_offset_seconds: offset } = state.weatherData || {};
+  if (!hourly?.time) return null;
+  const from = runningTimeIndex(hourly.time, offset, ms);
+  if (from < 0) return null;
+  const found = findThunderstorms(hourly, from, 12);
+  const last = Math.min(hourly.time.length - 1, from + 12);
+  const timeMs = (i) => parseOpenMeteoTimeMs(hourly.time[i], offset);
+  const highestCape = (i, k) => Math.max(0, ...(hourly.cape?.slice(i, k + 1).filter(finite) || []));
+  if (!found) return { storm: describeThunderstorm({}), when: spanText(ms, timeMs(last), spec.frame), cape: highestCape(from, last) };
+  const end = Math.min(hourly.time.length - 1, found.end + 1);
+  return { storm: found.peak, when: spanText(timeMs(found.start), timeMs(end), spec.frame), cape: highestCape(found.start, end) };
 }
 
-/** Gewitter laut Wettermodell (WMO-Code oder labile Schichtung mit Schauer) — keine Blitzmessung. */
-export function isModelThunderstorm(st) {
-  const cape = Number(st?.cape) || 0;
-  return (st?.weatherCode >= 95 && st?.weatherCode <= 99) || (cape >= 500 && (Number(st?.precip) || 0) >= 0.8);
-}
-
-export function updateThunderstormAlertBox(frame, overlay, stations) {
-  const box = document.getElementById('thunderstorm-alert-box');
+export function updateThunderstormAlertBox(spec, overlay) {
+  const box = byId('thunderstorm-alert-box');
   if (!box) return;
-
-  const isStormMode = overlay === 'lightning' || !!(state.map && state.map.showLightningOverlay);
-  if (!isStormMode || state.map._thunderAlertDismissed) {
-    box.style.display = 'none';
-    return;
-  }
-
-  const refLoc = (state.map && state.map.inspectedPoint) || state.currentLocation;
-  const lat = refLoc?.lat ?? 47.7267;
-  const lon = refLoc?.lon ?? 10.3168;
-  const minutes = Math.round(Number(frame?.minuteOffset) || 0);
-  const nearby = (stations || []).filter(s => Math.hypot(s.lat - lat, (s.lon - lon) * 0.68) * 111 <= 50);
-
-  // Prognose für den gewählten Ort gilt nur, solange die Zeitleiste auf "jetzt" steht
-  const own = Math.abs(minutes) <= 20 && !(state.map && state.map.inspectedPoint)
-    ? MicroEngine.computeThunderstormRisk(state.weatherData)
-    : { level: 'none', maxCape: 0 };
-  const maxCape = Math.round(Math.max(own.maxCape, 0, ...nearby.map(s => Number(s.cape) || 0)));
-  let level = own.level;
-  if (level !== 'active' && nearby.some(isModelThunderstorm)) level = 'expected';
-  else if (level === 'none' && maxCape >= 800) level = 'elevated';
-
-  if (level === 'none' && overlay !== 'lightning') {
-    box.style.display = 'none';
-    return;
-  }
-
-  const texts = {
-    active: ['🚨 Gewitter laut Modell am Ort', '⚠️ Grate, Gipfel und Klettersteige meiden und Schutz suchen.'],
-    expected: ['⚡ Gewitter im Umkreis möglich', '⚠️ Entwicklung beobachten und Schutzmöglichkeiten einplanen.'],
-    elevated: ['⚡ Erhöhtes Gewitterpotenzial', 'Labile Schichtung: Himmel und amtliche Warnungen im Auge behalten.'],
-    none: ['Kein Gewitter in der Prognose', 'Modellprognose ohne Gewähr. Bei Donner immer sofort Schutz suchen.']
-  }[level];
-  const when = minutes > 20
-    ? (minutes < 120 ? `in ${minutes} Min.` : `in ${Math.round(minutes / 60)} Std.`)
-    : (minutes < -20 ? `vor ${Math.abs(minutes)} Min.` : 'jetzt bis +3 Std.');
-
-  box.style.display = 'block';
-  const setText = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
-  setText('tab-threat-level', texts[0]);
-  setText('tab-when-val', when);
-  setText('tab-cape-val', `${maxCape} J/kg`);
-  setText('tab-advice', texts[1]);
-}
-
-export function updateMapLegend(overlay = state.map.activeOverlay) {
-  const legendTitle = document.getElementById('map-legend-title');
-  const legendBar = document.getElementById('map-legend-bar');
-  const legendLabels = document.getElementById('map-legend-labels');
-  if (!legendTitle || !legendBar || !legendLabels) return;
-
-  if (overlay === 'precip') {
-    legendTitle.innerHTML = `
-      <div class="legend-title-row">
-        <span>📡 48h Radar · mm/h</span>
-      </div>
-    `;
-    legendBar.innerHTML = `
-      <div class="legend-precip-grid">
-        <div class="legend-precip-row">
-          <span class="legend-phase-tag rain">🌧️ Regen</span>
-          <div class="legend-swatch-strip">
-            <span class="legend-swatch-item" style="background:#68d4f6; color:#082f49;">&lt;0.2</span>
-            <span class="legend-swatch-item" style="background:#409cff; color:#082f49;">0.2</span>
-            <span class="legend-swatch-item" style="background:#1c5cf0; color:#eff6ff;">0.5</span>
-            <span class="legend-swatch-item" style="background:#0e2acc; color:#eff6ff;">1.0</span>
-            <span class="legend-swatch-item" style="background:#14ae3a; color:#052e16;">2.5</span>
-            <span class="legend-swatch-item" style="background:#a2e61c; color:#1a2e05;">5</span>
-            <span class="legend-swatch-item" style="background:#fad214; color:#422006;">7.5</span>
-            <span class="legend-swatch-item" style="background:#f97316; color:#431407;">10</span>
-            <span class="legend-swatch-item" style="background:linear-gradient(90deg, #e02222 55%, #9e0e1a 100%); color:#fef2f2;">20+</span>
-          </div>
-        </div>
-        <div class="legend-precip-row">
-          <span class="legend-phase-tag mix">🌨️ Mix</span>
-          <div class="legend-swatch-strip legend-strip-half">
-            <span class="legend-swatch-item" style="background:#22b2c6; color:#042f2e;">Leicht</span>
-            <span class="legend-swatch-item" style="background:#18ce7a; color:#022c22;">Stark</span>
-          </div>
-          <span class="legend-phase-tag snow">❄️ Schnee</span>
-          <div class="legend-swatch-strip legend-strip-half">
-            <span class="legend-swatch-item" style="background:#84dafb; color:#082f49;">Leicht</span>
-            <span class="legend-swatch-item" style="background:#e8f8ff; color:#0c4a6e;">Stark</span>
-          </div>
-        </div>
-      </div>
-    `;
-    legendBar.style.background = 'transparent';
-    legendBar.style.height = 'auto';
-    legendLabels.innerHTML = `
-      <div class="legend-note-row">
-        <span class="legend-note-item"><span class="legend-stratus-swatch" aria-hidden="true"></span>Hochnebel (Modell)</span>
-        <span class="legend-note-item">Ohne Farbe = <strong>Trocken</strong></span>
-      </div>
-    `;
-  } else {
-    legendBar.innerHTML = '';
-    legendBar.style.height = '7px';
-  }
-
-  if (overlay === 'wind') {
-    legendTitle.innerText = '💨 48h Windströmung & Böen (Alpen & Flachland):';
-    const isDark = isMapCurrentlyDark();
-    if (isDark) {
-      legendBar.style.background = 'linear-gradient(90deg, #22c55e, #38bdf8, #f59e0b, #ef4444, #c084fc)';
-      legendLabels.innerHTML = `
-        <span style="color:#22c55e; font-weight:800;">&lt; 20 km/h</span>
-        <span style="color:#38bdf8; font-weight:700;">35 km/h</span>
-        <span style="color:#f59e0b; font-weight:700;">55 km/h</span>
-        <span style="color:#c084fc; font-weight:700;">&gt; 75 km/h Sturm</span>
-      `;
-    } else {
-      legendBar.style.background = 'linear-gradient(90deg, #002855, #0d47a1, #1e40af, #b45309, #991b1b)';
-      legendLabels.innerHTML = `
-        <span style="color:#7dd3fc; font-weight:800;">&lt; 20 km/h</span>
-        <span style="color:#93c5fd; font-weight:700;">35 km/h</span>
-        <span style="color:#f59e0b; font-weight:700;">55 km/h</span>
-        <span style="color:#f87171; font-weight:700;">&gt; 75 km/h Sturm</span>
-      `;
-    }
-  } else if (overlay === 'lightning') {
-    legendTitle.innerText = '⚡ Gewitterpotenzial CAPE (Modellprognose, keine Blitzmessung):';
-    legendBar.style.background = 'linear-gradient(90deg, #64d2ff, #ffd166, #ff9500, #ff3b30)';
-    legendLabels.innerHTML = `
-      <span style="color:#64d2ff;">&lt; 300 Gering</span>
-      <span style="color:#ffd166;">500</span>
-      <span style="color:#ff9500;">1000</span>
-      <span style="color:#ff3b30;">&gt; 2000 J/kg Hoch</span>
-    `;
-  } else if (overlay === 'clouds') {
-    legendTitle.innerText = '☁️ 48h Bewölkungsgrad (Wolkenfelder & Inversion):';
-    legendBar.style.background = 'linear-gradient(90deg, #ffd166, #cbd5e1, #94a3b8, #1e293b)';
-    legendLabels.innerHTML = `
-      <span style="color:#ffd166;">0% Wolkenlos</span>
-      <span style="color:#cbd5e1;">40% Heiter</span>
-      <span style="color:#94a3b8;">80% Bedeckt</span>
-    `;
-  } else if (overlay === 'temp') {
-    legendTitle.innerText = '🌡️ 48h Temperaturfeld (DEM-Höhenkorrektur & 0°C-Isotherme):';
-    legendBar.style.background = 'linear-gradient(90deg, #1e40af, #06b6d4, #22c55e, #eab308, #f97316, #ef4444)';
-    legendLabels.innerHTML = `
-      <span style="color:#1e40af;">&lt; -5°C</span>
-      <span style="color:#06b6d4;">0°C Frostgrenze</span>
-      <span style="color:#22c55e;">10°C</span>
-      <span style="color:#f97316;">20°C</span>
-      <span style="color:#ef4444;">&gt; 28°C</span>
-    `;
-  } else if (overlay === 'pressure') {
-    legendTitle.innerText = '⏱️ 48h Luftdruck QNH & Marching-Squares Isobaren:';
-    legendBar.style.background = 'linear-gradient(90deg, #ef4444, #93c5fd, #3b82f6)';
-    legendLabels.innerHTML = `
-      <span style="color:#ef4444;">&lt; 1008 hPa Tief (T)</span>
-      <span style="color:#93c5fd;">1013 hPa Normal</span>
-      <span style="color:#3b82f6;">&gt; 1022 hPa Hoch (H)</span>
-    `;
-  } else if (overlay === 'pollen') {
-    legendTitle.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
-        <span>🌿 Pollenflug &amp; Wind-Drift</span>
-        <span style="font-size:11px; color:#94a3b8; font-weight:600;">CAMS / Open-Meteo</span>
-      </div>
-    `;
-    legendBar.style.background = 'linear-gradient(90deg, rgba(52,211,153,0.45), #facc15, #f97316, #ec4899)';
-    legendLabels.innerHTML = `
-      <span style="color:#34d399;">Gering</span>
-      <span style="color:#facc15;">Mäßig</span>
-      <span style="color:#f97316;">Hoch</span>
-      <span style="color:#ec4899;">Sehr hoch</span>
-    `;
-  }
-}
-
-/** Synchronisiert optional geladene Sports-Tab-Route auf die Hauptkarte. */
-export function syncSportsRouteOverlay() {
-  if (!state.map || !state.map.instance) return;
-  const gpx = state.sports && state.sports.parsedGPX;
-  if (!gpx || !Array.isArray(gpx.points) || gpx.points.length < 2) return;
-
-  if (state.map._syncedSportsTrackId === gpx.name && state.map._sportsMirrorLayer) return;
-  if (state.map._sportsMirrorLayer) {
-    try { state.map.instance.removeLayer(state.map._sportsMirrorLayer); } catch (_) {}
-  }
-
-  const latLngs = gpx.points.map(p => [p.lat, p.lon]);
-  const grp = L.layerGroup([
-    L.polyline(latLngs, { color: '#020617', weight: 6, opacity: 0.75 }),
-    L.polyline(latLngs, { color: '#00e5ff', weight: 3.5, opacity: 0.95 })
-  ]).addTo(state.map.instance);
-
-  state.map._sportsMirrorLayer = grp;
-  state.map._syncedSportsTrackId = gpx.name;
-
-  const tourBanner = document.getElementById('gpx-active-tour-banner');
-  const gatbName = document.getElementById('gatb-name');
-  const gatbStats = document.getElementById('gatb-stats');
-  if (tourBanner && gpx.name) {
-    tourBanner.style.display = 'flex';
-    if (gatbName) gatbName.innerText = gpx.name;
-    if (gatbStats && gpx.totalDistanceKm !== undefined) {
-      gatbStats.innerText = `(${gpx.totalDistanceKm} km, +${gpx.totalAscentM || 0} Hm)`;
-    }
-  }
+  const isStormView = overlay === 'lightning' || Boolean(state.map.showLightningOverlay);
+  const info = isStormView && !state.map._thunderAlertDismissed ? describeStorms(spec) : null;
+  box.style.display = info && (info.storm.level > 0 || overlay === 'lightning') ? '' : 'none';
+  if (!info) return;
+  box.dataset.level = String(info.storm.level);
+  setText('tab-threat-level', info.storm.level ? info.storm.label : 'Kein Gewitter in Sicht');
+  setText('tab-when-val', `${info.when} laut Wettermodell${finite(info.cape) ? `, CAPE\u00a0${formatNumber(Math.round(info.cape))}\u00a0J/kg` : ''}`);
+  setText('tab-advice', STORM_ADVICE[info.storm.level]);
 }

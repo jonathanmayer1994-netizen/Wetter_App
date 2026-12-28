@@ -50,7 +50,8 @@ export function initDockAnchor() {
     settleTimer = setTimeout(reanchor, SETTLE_MS);
   };
 
-  if ('onscrollend' in window) {
+  // Ältere Browser melden das Ende des Scrollens nicht
+  if (window.onscrollend !== undefined) {
     window.addEventListener('scrollend', reanchor, { passive: true });
   } else {
     let scrollTimer;

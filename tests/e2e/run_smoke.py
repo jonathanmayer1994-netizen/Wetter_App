@@ -1,44 +1,36 @@
 #!/usr/bin/env python3
 """
-Deterministic E2E smoke runner for Best Weather (runs locally & in GitHub Actions CI).
-Works directly with Python + Playwright (no pytest dependency required locally).
+Startet alle Browser-Tests, mehrere zugleich, und zeigt am Ende, was nicht bestanden hat.
+
+python3 tests/e2e/run_smoke.py                 alle Suiten
+python3 tests/e2e/run_smoke.py map sport       nur diese
+BW_ROOT=dist-web und BW_ENGINE=webkit wirken wie in app.py beschrieben. test_offline.py braucht den fertigen Bau,
+test_ios.py den der iOS-App (dist-ios).
 """
 
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-E2E_DIR = Path(__file__).resolve().parent
-
-SMOKE_SUITES = [
-    "test_notifications_suite.py",
-    "test_daily_report_synthesis.py",
-    "test_daily_condition_harmonization.py",
-]
+HERE = Path(__file__).resolve().parent
 
 
-def main() -> int:
-    env = os.environ.copy()
-    existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT)
+def run(script):
+    done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    print(f"\n=== {script.name} ===\n{done.stdout}{done.stderr}", flush=True)
+    return script.name if done.returncode else None
 
-    failed = []
-    for name in SMOKE_SUITES:
-        script = E2E_DIR / name
-        print(f"\n=== E2E: {name} ===", flush=True)
-        proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT), env=env)
-        if proc.returncode != 0:
-            failed.append(name)
 
-    if failed:
-        print(f"\n❌ E2E Smoke fehlgeschlagen: {', '.join(failed)}")
-        return 1
-
-    print(f"\n✅ Alle {len(SMOKE_SUITES)} E2E Smoke Suites bestanden.")
-    return 0
+def main():
+    wanted = sys.argv[1:]
+    scripts = [HERE / f"test_{name}.py" for name in wanted] or sorted(HERE.glob("test_*.py"))
+    with ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 4) // 2))) as pool:
+        failed = [name for name in pool.map(run, scripts) if name]
+    print(f"\nNicht bestanden: {', '.join(failed)}" if failed else f"\nAlle {len(scripts)} Suiten bestanden")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

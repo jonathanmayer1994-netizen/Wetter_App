@@ -1,14 +1,23 @@
 /**
- * BEST WEATHER — CSS @layer Cascade Entry (Phase P5 + Multi-Device M1–M4)
- * Declares deterministic layer precedence so extracted view/component sheets
- * override legacy style.css cleanly WITHOUT needing !important.
+ * BEST WEATHER — Reihenfolge der Stile
+ *
+ * Spätere Ebenen gewinnen ohne `!important`. Ganz unten liegt das Stylesheet der Kartenbibliothek.
  */
-@layer reset, tokens, legacy, base, layout, components, views, utilities, overrides;
+@layer vendor, tokens, base, components, layout, overrides;
 
+@import "../vendor/leaflet/leaflet.css" layer(vendor);
 @import "./tokens.css" layer(tokens);
-@import "../style.css" layer(legacy);
+@import "./base.css" layer(base);
+@import "./layers/components-base.css" layer(components);
+@import "./layers/components-shell.css" layer(components);
+@import "./layers/components-modal.css" layer(components);
+@import "./layers/components-overview.css" layer(components);
+@import "./layers/components-weather.css" layer(components);
+@import "./layers/components-search.css" layer(components);
+@import "./layers/components-settings.css" layer(components);
+@import "./layers/components-tour.css" layer(components);
+@import "./layers/components-sources.css" layer(components);
+@import "./layers/components-map.css" layer(components);
 @import "./layers/layout-phone-landscape.css" layer(layout);
 @import "./layers/layout-duo.css" layer(layout);
-@import "./layers/layout-ipad-mac.css" layer(layout);
 @import "./overrides.css" layer(overrides);
-@import "./layers/design-cockpit.css" layer(overrides);

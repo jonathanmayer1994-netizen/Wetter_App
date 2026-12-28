@@ -7,7 +7,7 @@ const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
 const MAX_MERCATOR_LAT = 85.05112877980659;
 
-export function clampMercatorLat(lat) {
+function clampMercatorLat(lat) {
   return Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, lat));
 }
 

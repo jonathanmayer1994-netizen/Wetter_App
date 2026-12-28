@@ -1,3 +1,26 @@
+/** Werte, die der Bau einsetzt (vite.config.js) */
 declare const __APP_TARGET__: 'web' | 'ios';
 declare const __ENABLE_WEB_SW__: boolean;
-declare const __APP_VERSION__: string;
+
+/** Kartenbibliothek (vendor/leaflet) */
+declare const L: any;
+
+/** Aufrufe zwischen den Bereichen (app.js), Brücke zur iOS-App und Erweiterungen einzelner Browser */
+interface Window {
+  [name: string]: any;
+}
+
+/** Einstellungen beim Laden von einem Dienst */
+interface LoadOptions {
+  signal?: AbortSignal;
+  /** Gespeicherte Antwort übergehen */
+  forceRefresh?: boolean;
+  nowMs?: number;
+}
+
+interface Navigator {
+  /** Safari: App vom Home-Bildschirm gestartet */
+  standalone?: boolean;
+  setAppBadge?: (count?: number) => Promise<void>;
+  clearAppBadge?: () => Promise<void>;
+}

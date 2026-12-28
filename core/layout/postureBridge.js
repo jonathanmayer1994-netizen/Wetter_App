@@ -1,13 +1,17 @@
 /**
- * BEST WEATHER — Native Posture, Hinge & Keyboard Shortcut Bridge
- * Synchronizes iOS 27.1+ `DeviceHinge` / `ReservedRegion` events (via `bw:devicePosture`)
- * and viewport geometry into canonical CSS custom properties and `data-device-profile`.
- * Also mounts the iPhone Duo Tabletop "Alpine Desk Clock" overlay (`70°–135°` posture).
+ * BEST WEATHER — Haltung des Geräts, Tastenkürzel und Tischuhr
+ *
+ * Setzt aus Fenstergröße und Gelenk (iOS-App: Ereignis `bw:devicePosture`) das Geräteprofil `data-device-profile` und
+ * die Lage des Gelenks für das Stylesheet. Halb geklappt zeigt das iPhone Duo eine Uhr mit Wetter.
  */
 
-import { classifyDeviceProfile, computeHingeLayout } from './deviceProfile.js';
+import { describeNow } from '../conditions.js';
+import { formatTemp } from '../domUtils.js';
+import { getTodayDailyIndex } from '../forecastIndex.js';
+import { radarRateAt } from '../rainRadar.js';
 import { state } from '../state.js';
-import { dispatcher, ACTIONS } from '../dispatcher.js';
+import { onWeatherUpdated } from '../weatherUpdates.js';
+import { classifyDeviceProfile, computeHingeLayout } from './deviceProfile.js';
 
 let _currentPosture = 'flat';
 let _currentHingeAngle = null;
@@ -26,52 +30,6 @@ function readQueryOverride() {
   }
 }
 
-function formatTabletopTemp() {
-  const cur = state.weatherData?.current?.temperature_2m;
-  if (cur !== null && cur !== undefined && Number.isFinite(Number(cur))) {
-    const unit = state.tempUnit === 'F' ? 'F' : 'C';
-    const val = unit === 'F' ? (Number(cur) * 9) / 5 + 32 : Number(cur);
-    return `${Math.round(val)}°`;
-  }
-  const heroTxt = document.getElementById('hero-current-temp')?.textContent?.trim();
-  if (heroTxt && /^-?\d+(?:[.,]\d+)?$/.test(heroTxt)) {
-    return `${Math.round(Number(heroTxt.replace(',', '.')))}°`;
-  }
-  return '--°';
-}
-
-function formatTabletopMinMax() {
-  const maxArr = state.weatherData?.daily?.temperature_2m_max;
-  const minArr = state.weatherData?.daily?.temperature_2m_min;
-  const hi = Array.isArray(maxArr) && maxArr[0] !== null && maxArr[0] !== undefined && Number.isFinite(Number(maxArr[0]))
-    ? Number(maxArr[0])
-    : null;
-  const lo = Array.isArray(minArr) && minArr[0] !== null && minArr[0] !== undefined && Number.isFinite(Number(minArr[0]))
-    ? Number(minArr[0])
-    : null;
-  if (hi !== null && lo !== null) {
-    const unit = state.tempUnit === 'F' ? 'F' : 'C';
-    const conv = (v) => Math.round(unit === 'F' ? (v * 9) / 5 + 32 : v);
-    return `↓ ${conv(lo)}°  ·  ↑ ${conv(hi)}°`;
-  }
-  const heroHi = document.getElementById('hero-temp-max')?.textContent?.trim();
-  const heroLo = document.getElementById('hero-temp-min')?.textContent?.trim();
-  if (heroHi && heroLo && heroHi !== '--°' && heroLo !== '--°') {
-    return `↓ ${heroLo}  ·  ↑ ${heroHi}`;
-  }
-  return '';
-}
-
-function extractHeroConditionParts() {
-  const raw = document.getElementById('hero-condition-text')?.textContent?.trim() || '';
-  if (!raw || raw === '—') return { icon: '', label: '' };
-  const match = raw.match(/^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*(.*)$/u);
-  if (match) {
-    return { icon: match[1], label: match[2].trim() };
-  }
-  return { icon: '', label: raw };
-}
-
 function ensureTabletopOverlay() {
   let el = document.getElementById('bw-tabletop-clock');
   if (el) return el;
@@ -79,29 +37,28 @@ function ensureTabletopOverlay() {
   el = document.createElement('div');
   el.id = 'bw-tabletop-clock';
   el.className = 'bw-tabletop-clock';
-  el.setAttribute('aria-label', 'Alpine Hütten-Wetteruhr');
+  el.setAttribute('aria-label', 'Uhr mit Wetter');
   el.innerHTML = `
     <div class="bwt-top-pane">
-      <div class="bwt-loc" id="bwt-loc-name">Best Weather</div>
-      <div class="bwt-time" id="bwt-clock-time">--:--</div>
+      <div class="bwt-loc" id="bwt-loc-name"></div>
+      <div class="bwt-time" id="bwt-clock-time"></div>
       <div class="bwt-temp-row">
-        <span class="bwt-icon" id="bwt-wx-icon">🌤️</span>
-        <span class="bwt-temp" id="bwt-temp-val">--°</span>
+        <span class="bwt-icon" id="bwt-wx-icon" role="img"></span>
+        <span class="bwt-temp" id="bwt-temp-val">–</span>
       </div>
       <div class="bwt-minmax" id="bwt-minmax-val"></div>
     </div>
     <div class="bwt-hinge-gap" aria-hidden="true"></div>
     <div class="bwt-bottom-deck">
-      <div class="bwt-deck-title">Schnellzugriff</div>
       <div class="bwt-deck-grid">
-        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-overview">☀️ Wetter</button>
-        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-mountain">🏔️ Bergklima</button>
-        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-map">🗺️ Live-Radar</button>
-        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-sports">🚴 Sport &amp; GPX</button>
+        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-overview">☀️ Übersicht</button>
+        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-mountain">📊 Wetter Details</button>
+        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-sports">🚴 Sport</button>
+        <button type="button" class="bwt-deck-btn" data-bwt-tab="tab-map">🗺️ Karte</button>
       </div>
       <div class="bwt-deck-actions">
-        <button type="button" class="bwt-action-pill" id="bwt-refresh-btn">🔄 Aktualisieren</button>
-        <button type="button" class="bwt-action-pill" id="bwt-exit-btn">Vollansicht</button>
+        <button type="button" class="action-btn action-btn-secondary" id="bwt-refresh-btn">🔄 Neu laden</button>
+        <button type="button" class="action-btn action-btn-secondary" id="bwt-exit-btn">Uhr schließen</button>
       </div>
     </div>
   `;
@@ -143,27 +100,19 @@ function ensureTabletopOverlay() {
 }
 
 function updateTabletopData() {
-  const clockEl = document.getElementById('bwt-clock-time');
-  const locEl = document.getElementById('bwt-loc-name');
-  const tempEl = document.getElementById('bwt-temp-val');
-  const mmEl = document.getElementById('bwt-minmax-val');
-  const iconEl = document.getElementById('bwt-wx-icon');
-  if (!clockEl) return;
-
-  const now = new Date();
-  clockEl.textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  if (locEl) locEl.textContent = state.currentLocation?.name || 'Best Weather';
-  if (tempEl) tempEl.textContent = formatTabletopTemp();
-  if (mmEl) mmEl.textContent = formatTabletopMinMax();
-
-  const heroCond = extractHeroConditionParts();
-  if (iconEl) {
-    iconEl.textContent = heroCond.icon || '🌤️';
-  }
-  if (mmEl) {
-    const minMax = formatTabletopMinMax();
-    mmEl.textContent = minMax || heroCond.label;
-  }
+  const clock = document.getElementById('bwt-clock-time');
+  if (!clock) return;
+  const set = (id, text) => { document.getElementById(id).textContent = text; };
+  clock.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  set('bwt-loc-name', state.currentLocation.name);
+  const weather = state.weatherData;
+  const temp = (value) => (Number.isFinite(value) ? formatTemp(value, { unit: state.unit, withUnit: false }) : '–');
+  const now = weather?.current ? describeNow(weather, radarRateAt(state.rainRadar, Date.now())) : null;
+  const today = weather ? getTodayDailyIndex(weather.daily).idx : 0;
+  set('bwt-temp-val', temp(weather?.current?.temperature_2m));
+  set('bwt-wx-icon', now?.icon || '');
+  document.getElementById('bwt-wx-icon').setAttribute('aria-label', now?.label || '');
+  set('bwt-minmax-val', weather ? `Heute ${temp(weather.daily.temperature_2m_min?.[today])} bis ${temp(weather.daily.temperature_2m_max?.[today])}` : 'Keine Wetterdaten');
 }
 
 function updateTabletopVisibility() {
@@ -184,7 +133,7 @@ function updateTabletopVisibility() {
   }
 }
 
-export function applyDeviceLayoutProfile() {
+function applyDeviceLayoutProfile() {
   const root = document.documentElement;
   if (!root) return 'phone-compact';
 
@@ -238,14 +187,6 @@ function handleShortcutAction(action) {
     window.switchTab(tabMap[action]);
     return true;
   }
-  if (action === 'search') {
-    const searchInput = document.getElementById('location-search-input') || document.getElementById('search-input');
-    if (searchInput) {
-      searchInput.focus();
-      searchInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return true;
-    }
-  }
   if (action === 'refresh' && typeof window.loadLocation === 'function' && state.currentLocation) {
     window.loadLocation(state.currentLocation, { forceRefresh: true });
     return true;
@@ -275,8 +216,8 @@ export function initPostureBridge() {
     setTimeout(scheduleSync, 280);
   }, { passive: true });
 
-  // Native iOS 27.1+ DeviceHinge + ReservedRegion event
-  window.addEventListener('bw:devicePosture', (ev) => {
+  // iOS-App: Winkel und Lage des Gelenks
+  window.addEventListener('bw:devicePosture', (/** @type {CustomEvent} */ ev) => {
     const d = ev?.detail || {};
     _currentHingeAngle = typeof d.hingeAngle === 'number' && Number.isFinite(d.hingeAngle) ? d.hingeAngle : null;
     if (typeof d.posture === 'string') {
@@ -291,37 +232,19 @@ export function initPostureBridge() {
     scheduleSync();
   });
 
-  // Native iPad/Mac keyboard command bridge
-  window.addEventListener('bw:nativeShortcut', (ev) => {
+  // Tastenkürzel aus dem Menü der iOS-App
+  window.addEventListener('bw:nativeShortcut', (/** @type {CustomEvent} */ ev) => {
     if (ev?.detail?.action) handleShortcutAction(ev.detail.action);
   });
 
-  // Browser / iPad / Mac keyboard shortcuts (⌘1–5, ⌘K, ⌘R)
+  // Tastenkürzel ⌘1 bis ⌘5; ⌘K öffnet die Schnellsuche (features/search.js)
   window.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     const tag = (document.activeElement?.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+    if (tag === 'input' || tag === 'textarea' || /** @type {HTMLElement | null} */ (document.activeElement)?.isContentEditable) return;
 
-    if (e.key >= '1' && e.key <= '5') {
-      if (handleShortcutAction(`tab-${e.key}`)) e.preventDefault();
-    } else if (e.key.toLowerCase() === 'k') {
-      if (handleShortcutAction('search')) e.preventDefault();
-    }
+    if (e.key >= '1' && e.key <= '5' && handleShortcutAction(`tab-${e.key}`)) e.preventDefault();
   });
 
-  // Keep tabletop clock live as soon as weather/location updates arrive
-  dispatcher.on(ACTIONS.WEATHER_UPDATED, () => {
-    setTimeout(updateTabletopData, 0);
-  });
-  dispatcher.on(ACTIONS.LOCATION_LOADED, () => {
-    setTimeout(updateTabletopData, 0);
-  });
-
-  window.__setDeviceProfileOverride = (profile) => {
-    _currentOverride = profile || null;
-    _tabletopDismissed = false;
-    delete document.documentElement.dataset.tabletopDismissed;
-    return applyDeviceLayoutProfile();
-  };
-  window.__updateTabletopData = updateTabletopData;
+  onWeatherUpdated(updateTabletopData);
 }

@@ -1,34 +1,30 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "0.69.2",
-  "description": "Ultra-High Precision Alpine Weather & Urban Climate Platform",
+  "version": "0.70.0",
+  "description": "Wetter, Berge und Touren: Web-App und Inhalt der iOS-App",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --mode web",
     "build:web": "vite build --mode web && node scripts/generate-sw-manifest.mjs dist-web",
-    "build:ios": "vite build --mode ios && node scripts/build-native-pollen.mjs",
-    "lint:js": "eslint .",
-    "lint:css": "stylelint style.css \"styles/**/*.css\"",
+    "build:ios": "vite build --mode ios && node scripts/build-native.mjs",
+    "lint": "eslint . && stylelint \"styles/**/*.css\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test tests/*.test.js",
-    "check": "node scripts/check-syntax.mjs",
+    "check:accuracy": "node scripts/check-accuracy.mjs",
     "check:version": "node scripts/check-version-sync.mjs",
     "sync:version": "node scripts/check-version-sync.mjs --fix",
-    "verify": "npm run check && npm run check:version && npm run typecheck && npm test && npm run build:web && npm run build:ios"
+    "verify": "npm run lint && npm run check:version && npm run typecheck && npm test && npm run build:web && npm run build:ios"
   },
   "keywords": [
-    "alpine-weather",
+    "wetter",
+    "alpen",
     "pwa",
     "gpx",
-    "offline",
-    "downscaling"
+    "offline"
   ],
   "author": "Jona",
   "license": "UNLICENSED",
-  "dependencies": {
-    "web-push": "^3.6.7"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",

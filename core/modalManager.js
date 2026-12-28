@@ -1,7 +1,8 @@
 /**
- * BEST WEATHER — Centralized Modal & Dialog Manager
- * Provides Focus-Trap, Escape-Stack (LIFO), Focus-Restore, and ref-counted
- * `document.body.classList` (`modal-open`) so nested modals never leak scroll locks.
+ * BEST WEATHER — Fenster über der Seite
+ *
+ * Hält den Tastaturfokus im obersten Fenster, schließt es mit Escape und gibt den Fokus danach zurück. Solange ein
+ * Fenster offen ist, scrollt die Seite darunter nicht (`modal-open`), auch wenn mehrere übereinanderliegen.
  */
 
 const FOCUSABLE_SELECTOR = [
@@ -15,6 +16,22 @@ const FOCUSABLE_SELECTOR = [
 
 const _stack = [];
 let _keyListenerBound = false;
+
+/** Safari setzt beim Antippen keinen Fokus auf einen Knopf. Damit der Fokus trotzdem dorthin zurückfindet, zählt der letzte Klick. */
+const CLICK_COUNTS_MS = 1000;
+/** @type {{ element: HTMLElement | null, at: number }} */
+let lastClick = { element: null, at: 0 };
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', ({ target }) => {
+    lastClick = { element: target instanceof Element ? /** @type {HTMLElement | null} */ (target.closest(FOCUSABLE_SELECTOR)) : null, at: performance.now() };
+  }, true);
+}
+
+function openerOfModal() {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) return active;
+  return performance.now() - lastClick.at < CLICK_COUNTS_MS ? lastClick.element : null;
+}
 
 function getFocusableElements(container) {
   if (!container || typeof container.querySelectorAll !== 'function') return [];
@@ -82,7 +99,7 @@ function ensureKeyListener() {
 
 export const ModalManager = {
   /**
-   * Registers an open modal on the stack, locks body scroll (ref-counted), and traps focus.
+   * Meldet ein geöffnetes Fenster an: Fokus hinein, Seite darunter fest.
    * @param {HTMLElement} element
    * @param {{ onClose?: () => void, initialFocus?: HTMLElement | null }} [options]
    */
@@ -95,7 +112,11 @@ export const ModalManager = {
       _stack.splice(existingIdx, 1);
     }
 
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Jedes Fenster beginnt oben, auch wenn es beim letzten Mal gescrollt war
+    const card = element.querySelector('.modal-card');
+    if (card) card.scrollTop = 0;
+
+    const previousFocus = openerOfModal();
     element.setAttribute('aria-modal', 'true');
     if (!element.hasAttribute('role')) {
       element.setAttribute('role', 'dialog');
@@ -120,7 +141,7 @@ export const ModalManager = {
   },
 
   /**
-   * Removes a modal from the stack, restores prior focus, and unlocks body scroll when stack empties.
+   * Meldet ein Fenster ab und gibt den Fokus zurück; war es das letzte, scrollt die Seite wieder.
    * @param {HTMLElement} element
    */
   close(element) {

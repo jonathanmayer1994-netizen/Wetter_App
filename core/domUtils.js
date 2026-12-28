@@ -1,5 +1,5 @@
 /**
- * BEST WEATHER — Central DOM, Security & Calendar Helpers
+ * BEST WEATHER — Entfernung, Temperaturtexte und HTML
  */
 
 const ESCAPE_MAP = {
@@ -21,78 +21,50 @@ export function calculateHaversineDistanceKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export const haversineDistanceKm = calculateHaversineDistanceKm;
-
 export function getTempUnitSymbol(unit = 'celsius') {
   return unit === 'fahrenheit' ? '°F' : '°C';
 }
 
+/** Ein fehlender Wert ist nicht 0. */
+const numberOf = (value) => (value === null || value === '' ? NaN : Number(value));
+
 export function convertTempValue(celsius, unit = 'celsius') {
-  const num = Number(celsius);
+  const num = numberOf(celsius);
   if (!Number.isFinite(num)) return NaN;
   return unit === 'fahrenheit' ? (num * 9 / 5) + 32 : num;
 }
 
+/** "5,5 °C" mit schmalem, nicht umbrechendem Leerzeichen; ohne Einheit "5,5°". */
+function degreeText(value, { decimals, signed, unit, withUnit }) {
+  const number = value.toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
+  return `${signed && value > 0 ? '+' : ''}${number}${withUnit ? `\u202F${getTempUnitSymbol(unit)}` : '°'}`;
+}
+
 export function formatTemp(celsius, { withUnit = true, decimals = 0, unit = 'celsius', signed = false } = {}) {
   const converted = convertTempValue(celsius, unit);
-  if (!Number.isFinite(converted)) return withUnit ? `--${getTempUnitSymbol(unit)}` : '--°';
+  if (!Number.isFinite(converted)) return '–';
   const factor = Math.pow(10, decimals);
   const rounded = Math.round(converted * factor) / factor;
   const normalized = Object.is(rounded, -0) ? 0 : rounded;
-  const valStr = decimals > 0 ? normalized.toFixed(decimals) : String(Math.round(normalized));
-  const prefix = signed && normalized > 0 ? '+' : '';
-  const suffix = withUnit ? getTempUnitSymbol(unit) : '°';
-  return `${prefix}${valStr}${suffix}`;
+  return degreeText(normalized, { decimals, signed, unit, withUnit });
 }
 
 export function formatTempDelta(deltaCelsius, { withUnit = true, decimals = 1, unit = 'celsius', signed = false } = {}) {
-  const num = Number(deltaCelsius);
-  if (!Number.isFinite(num)) return withUnit ? `--${getTempUnitSymbol(unit)}` : '--°';
+  const num = numberOf(deltaCelsius);
+  if (!Number.isFinite(num)) return '–';
   const scaled = unit === 'fahrenheit' ? num * (9 / 5) : num;
   const factor = Math.pow(10, decimals);
   const rounded = Math.round(scaled * factor) / factor;
   const normalized = Object.is(rounded, -0) ? 0 : rounded;
-  const valStr = decimals > 0 ? normalized.toFixed(decimals) : String(Math.round(normalized));
-  const prefix = signed && normalized > 0 ? '+' : '';
-  const suffix = withUnit ? getTempUnitSymbol(unit) : '°';
-  return `${prefix}${valStr}${suffix}`;
+  return degreeText(normalized, { decimals, signed, unit, withUnit });
 }
 
-/**
- * Escaped HTML-Sonderzeichen sicher für HTML-Text & HTML-Attribute
- */
+/** Text für HTML und Attribute */
 export function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (ch) => ESCAPE_MAP[ch] || ch);
 }
 
-/**
- * Validiert eine externe HTTPS-URL streng per WHATWG URL Parser
- * und prüft optional gegen erlaubte Hostnamen (exakt oder Subdomain).
- */
-export function validateHttpsUrl(rawUrl, allowedHosts = null) {
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) return null;
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol !== 'https:') return null;
-    const host = u.hostname.toLowerCase();
-    if (!host) return null;
-    if (Array.isArray(allowedHosts) && allowedHosts.length > 0) {
-      const ok = allowedHosts.some((allowed) => {
-        const cleanAllowed = String(allowed || '').toLowerCase();
-        return host === cleanAllowed || host.endsWith(`.${cleanAllowed}`);
-      });
-      if (!ok) return null;
-    }
-    return u;
-  } catch (_) {
-    return null;
-  }
-}
-
-/**
- * Liefert den lokalen Kalendertag (YYYY-MM-DD) ohne UTC-Tagesverschiebung um Mitternacht
- */
+/** Kalendertag des Geräts, z. B. „2026-12-27“ */
 export function getLocalCalendarDateKey(ts = Date.now()) {
   const d = new Date(ts);
   if (isNaN(d.getTime())) return '';
@@ -101,5 +73,3 @@ export function getLocalCalendarDateKey(ts = Date.now()) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-
-export { parseOpenMeteoTimeMs } from './timeUtils.js';

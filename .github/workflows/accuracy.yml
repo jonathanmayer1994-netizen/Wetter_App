@@ -1,0 +1,28 @@
+name: Dauertest gegen Wetterstationen
+
+# Jeden Montag und auf Knopfdruck. Prüft, dass die App die Werte des Wetterdienstes unverändert zeigt.
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    name: Vorhersage und Messung
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Ende 2 heißt: Zu wenige Stationen haben geantwortet. Das ist kein Fehler der App.
+      - name: Compare with 42 stations
+        run: node scripts/check-accuracy.mjs || [ $? -eq 2 ]

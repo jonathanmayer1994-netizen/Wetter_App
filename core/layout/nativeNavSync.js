@@ -1,92 +1,52 @@
 /**
- * BEST WEATHER — Native iOS Liquid-Glass TabView Synchronization Bridge
- * Active ONLY inside BestWeather-iOS (when WKWebView provides `bestWeatherNative` handler).
- * The public Web-PWA is 100% untouched.
+ * BEST WEATHER — Abgleich mit der Tab-Leiste der iOS-App
+ *
+ * In der iOS-App zeichnet Swift die Leiste am unteren Rand (NativeTabShell.swift). Von hier bekommt sie den offenen Tab,
+ * die Warnpunkte, das gewählte Design und ob sie verschwinden soll, weil Karte oder Tischuhr den ganzen Bildschirm brauchen.
  */
 
+import { AlpineStorage } from '../../storage.js';
 import { IS_IOS_TARGET } from '../platformFeatures.js';
 import { state } from '../state.js';
-import { dispatcher, ACTIONS } from '../dispatcher.js';
 
-let _initialized = false;
-let _lastPayloadJson = '';
+const MAP_FULLSCREEN = ['mobile-map-fullscreen-active', 'sports-map-fullscreen-active'];
+const DOT_IDS = ['tab-dot-mountain', 'tab-dot-sports'];
+let lastSent = '';
 
-function isWarnDotVisible(id) {
-  const el = document.getElementById(id);
-  if (!el) return false;
-  return el.classList.contains('is-visible') ||
-    el.classList.contains('visible') ||
-    el.classList.contains('active') ||
-    getComputedStyle(el).display !== 'none' && Number(getComputedStyle(el).opacity || '1') > 0.05 && el.offsetWidth > 0;
+const nativeHandler = () => (IS_IOS_TARGET ? window.webkit?.messageHandlers?.bestWeatherNative : null);
+const hasWarning = (tab) => document.getElementById(`tab-dot-${tab}`)?.hidden === false;
+
+function isBarHidden() {
+  const { deviceProfile, tabletopDismissed } = document.documentElement.dataset;
+  const showsClock = ['duo-tabletop', 'duo-tent'].includes(deviceProfile) && tabletopDismissed !== '1';
+  return showsClock || MAP_FULLSCREEN.some((name) => document.body.classList.contains(name));
 }
 
-function isChromeHidden() {
-  const body = document.body;
-  const root = document.documentElement;
-  if (!body || !root) return false;
-  const profile = root.dataset.deviceProfile;
-  const tabletopActive = (profile === 'duo-tabletop' || profile === 'duo-tent') && root.dataset.tabletopDismissed !== '1';
-  return (
-    body.classList.contains('mobile-map-fullscreen-active') ||
-    body.classList.contains('sports-map-fullscreen-active') ||
-    tabletopActive
-  );
-}
-
+/** Schickt den Stand an die Leiste, wenn sich etwas geändert hat. */
 export function pushNativeNavState() {
-  if (!IS_IOS_TARGET || typeof window === 'undefined') return;
-  const handler = window.webkit?.messageHandlers?.bestWeatherNative;
-  if (!handler || typeof handler.postMessage !== 'function') return;
-
-  const payload = {
+  const handler = nativeHandler();
+  if (!handler) return;
+  const message = {
     action: 'syncNavState',
-    activeTab: state.activeTab || 'tab-overview',
-    mountainWarn: isWarnDotVisible('tab-dot-mountain') || isWarnDotVisible('mbn-dot-mountain'),
-    sportsWarn: isWarnDotVisible('tab-dot-sports') || isWarnDotVisible('mbn-dot-sports'),
-    chromeHidden: isChromeHidden(),
+    activeTab: state.activeTab,
+    mountainWarn: hasWarning('mountain'),
+    sportsWarn: hasWarning('sports'),
+    chromeHidden: isBarHidden(),
+    theme: AlpineStorage.safeGetItem('best_weather_theme', 'dark')
   };
-  const json = JSON.stringify(payload);
-  if (json === _lastPayloadJson) return;
-  _lastPayloadJson = json;
-  try {
-    handler.postMessage(payload);
-  } catch {
-    // Ignore transient WKWebView lifecycle teardown errors
-  }
+  const text = JSON.stringify(message);
+  if (text === lastSent) return;
+  lastSent = text;
+  handler.postMessage(message);
 }
 
 export function initNativeNavSync() {
-  if (_initialized || typeof window === 'undefined') return;
-  const handler = window.webkit?.messageHandlers?.bestWeatherNative;
-  if (!IS_IOS_TARGET || !handler) return;
-
-  _initialized = true;
+  if (!nativeHandler()) return;
   document.documentElement.classList.add('is-ios-native-nav');
-
-  // Keep native SwiftUI TabView selection synced on programmatic switches
-  dispatcher.on(ACTIONS.TAB_SWITCH, () => pushNativeNavState());
-  dispatcher.on(ACTIONS.WEATHER_UPDATED, () => setTimeout(pushNativeNavState, 50));
-
-  // Track fullscreen map / tabletop / warning-dot changes
-  let rafId = 0;
-  const schedule = () => {
-    if (rafId) return;
-    rafId = requestAnimationFrame(() => {
-      rafId = 0;
-      pushNativeNavState();
-    });
-  };
-
-  if (typeof MutationObserver !== 'undefined') {
-    const bodyObs = new MutationObserver(schedule);
-    bodyObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    const rootObs = new MutationObserver(schedule);
-    rootObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-profile', 'data-tabletop-dismissed'] });
-    for (const id of ['tab-dot-mountain', 'mbn-dot-mountain', 'tab-dot-sports', 'mbn-dot-sports']) {
-      const dot = document.getElementById(id);
-      if (dot) bodyObs.observe(dot, { attributes: true, attributeFilter: ['class', 'style'] });
-    }
-  }
-
+  const observer = new MutationObserver(pushNativeNavState);
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-profile', 'data-tabletop-dismissed'] });
+  for (const id of DOT_IDS) observer.observe(document.getElementById(id), { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('bw:theme', pushNativeNavState);
   pushNativeNavState();
 }

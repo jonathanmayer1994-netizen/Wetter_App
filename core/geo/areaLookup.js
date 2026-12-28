@@ -1,5 +1,5 @@
 /**
- * BEST WEATHER — Country and warning area of a point (only the countries in warningAreas.js)
+ * BEST WEATHER — Land und Warngebiet eines Punkts (nur Länder aus warningAreas.js)
  */
 
 import { pointInRing } from './terrain.js';
@@ -34,8 +34,8 @@ function kmToRing(lon, lat, ring) {
 const AREA_MARGIN_KM = 3;
 
 /**
- * Country and areas of a point. Areas within 3 km count too: the borders are simplified and a
- * warning for the neighbouring valley should rather be shown than missed.
+ * Land und Gebiete eines Punkts. Auch Gebiete im Umkreis von 3 km zählen: Die Grenzen sind vereinfacht, und eine Warnung
+ * fürs Nachbartal ist besser zu viel als zu wenig.
  */
 export function locateWarningArea(lat, lon) {
   let country = null;
@@ -57,6 +57,7 @@ export function locateWarningArea(lat, lon) {
   }
   return {
     country,
+    isInside: nearest === 0,
     nearNames: country ? [...near[country]] : [],
     knownNames: new Set(country ? Object.keys(WARNING_AREAS[country]) : [])
   };

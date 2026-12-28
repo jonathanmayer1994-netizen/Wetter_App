@@ -1,190 +1,99 @@
 /**
- * BEST WEATHER — Reactive State Store (Task 8b)
+ * BEST WEATHER — Gemeinsamer Zustand der App
  */
 
-import { OFFICIAL_KNOWN_ELEVATIONS, DEFAULT_FALLBACK_LOCATION } from './constants.js';
 import { AlpineStorage } from '../storage.js';
-import { DEFAULT_POLLEN_PROFILE, normalizePollenProfile } from './pollenEngine.js';
+import { validateLocation } from './contracts.js';
+import { normalizePollenProfile } from './pollenEngine.js';
+import { startPlace } from './startPlace.js';
 
-const LAST_GPS_KEY = 'best_weather_last_gps';
-const cachedGpsLocation = AlpineStorage.safeGetItem(LAST_GPS_KEY, null);
+const savedFavorites = () => AlpineStorage.getFavorites().filter((p) => p?.name && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map(validateLocation);
+
+/** Eigene Allergene; die ersten Versionen kannten nur den Schalter. */
+const savedPollenProfile = () => normalizePollenProfile(
+  AlpineStorage.safeGetItem('best_weather_pollen_profile_v1', null) || { enabled: AlpineStorage.safeGetItem('best_weather_pollen_enabled', true) }
+);
 
 export const state = {
   isOfflineMode: typeof navigator !== 'undefined' && navigator.onLine === false,
   offlineMeta: null,
   lastWeatherLoadedAt: 0,
-  lastWeatherDayKey: '',
   previousTab: null,
-  nowcastRadarEnabled: true,
-  nowcastGpxEnabled: true,
-  currentLocation: cachedGpsLocation || { ...DEFAULT_FALLBACK_LOCATION, isGps: false },
+  currentLocation: startPlace(),
   weatherData: null,
+  /** Weitere Angaben der Dienste: Gelände, Föhnhinweis, Lawinenbericht, Schneestationen; `isComplete`, sobald alle geantwortet haben */
+  sources: { isComplete: false, terrain: null, foehn: null, bulletin: null, stations: null },
+  /** Lage am Ort, aus Vorhersage und `sources` für die aktuelle Uhrzeit berechnet (core/placeWeather.js) */
   microData: null,
   multiModel: null,
-  actualVerification: null,
+  measurement: null,
+  rainRadar: null,
   airQuality: null,
   warnings: [],
   errors: {},
-  unit: (() => {
-    try {
-      return (typeof localStorage !== 'undefined' && localStorage.getItem('best_weather_unit') === 'fahrenheit') ? 'fahrenheit' : 'celsius';
-    } catch (_) {
-      return 'celsius';
-    }
-  })(),
+  unit: AlpineStorage.safeGetItem('best_weather_unit', null) === 'fahrenheit' ? 'fahrenheit' : 'celsius',
   activeTab: 'tab-overview',
-  activeAspect: { tilt: 45, azimuth: 0, isAuto: true },
-  selectedAltitudeHour: 0,
-  favorites: [],
+  favorites: savedFavorites(),
   overviewHourlyMode: 'highres',
   daily10DayExpanded: false,
   map: {
     instance: null,
     marker: null,
-    activeLayer: 'radar',
+    inspectorMarker: null,
+    inspectedPoint: null,
     activeOverlay: 'precip',
     activeBase: 'osm-dark',
-    radarTileLayer: null,
     baseTileLayer: null,
     hillshadeTileLayer: null,
     topReliefLayer: null,
-    satelliteLabelsLayer: null,
+    baseLabelsLayer: null,
     precipPhaseEnabled: true,
     showStratusOverlay: true,
     showLightningOverlay: false,
     legendVisible: false,
-    futureRadarLayerGroup: null,
-    weatherLayerGroup: null,
-    radarFrames: [],
+    /** @type {import('../features/map/mapTimeline.js').MapFrame[]} */
     unifiedRadarFrames: [],
     radarIndex: 0,
     radarFloatIndex: 0,
     liveRadarIndex: 0,
-    radarInterval: null,
     radarRafId: null,
-    radarImageBuffer: new Map(),
     radarPlaying: false,
-    radarPlaybackSpeed: (() => {
-      try {
-        const s = parseFloat(localStorage.getItem('best_weather_radar_speed'));
-        return (s === 1 || s === 1.5 || s === 2) ? s : 1;
-      } catch (e) {
-        return 1;
-      }
-    })(),
-    solarTransitionEnabled: (() => {
-      try {
-        return localStorage.getItem('best_weather_solar_transition') !== 'false';
-      } catch (e) {
-        return true;
-      }
-    })(),
-    solarTerminatorLayer: null,
-    solarAmbientOverlay: null,
-    radarHost: '',
-    regionalStationsData: [],
+    radarPlaybackSpeed: [1, 1.5, 2].find((speed) => speed === AlpineStorage.safeGetItem('best_weather_radar_speed', 1)) || 1,
+    /** Ab Werk aus: Der Nachtschatten macht die Wetterfarben schwerer lesbar */
+    solarTransitionEnabled: AlpineStorage.safeGetItem('best_weather_solar_transition', false) === true,
     pollenFilter: 'personal'
   },
-  pollenEnabled: true,
-  pollenProfile: (() => {
-    try {
-      const legacyOn = localStorage.getItem('best_weather_pollen_enabled');
-      const savedRaw = AlpineStorage.safeGetItem('best_weather_pollen_profile_v1', null);
-      const prof = normalizePollenProfile(savedRaw || { ...DEFAULT_POLLEN_PROFILE, enabled: legacyOn !== 'false' });
-      if (legacyOn === 'false') prof.enabled = false;
-      return prof;
-    } catch (_) {
-      return { ...DEFAULT_POLLEN_PROFILE, allergens: [...DEFAULT_POLLEN_PROFILE.allergens] };
-    }
-  })(),
-  mountain3D: {},
+  pollenProfile: savedPollenProfile(),
   canvasEngine: null,
+  /** Geladene Tour (features/tour/session.js) */
   sports: {
     initialized: false,
-    category: 'mountain', // 'bike', 'mountain' oder 'skitour'
-    sportType: 'hiking',  // 'road_bike', 'gravel_mtb', 'e_bike', 'hiking', 'via_ferrata', 'trailrun', 'high_alpine', 'ski_touring'
-    fitnessLevel: 'normal',
-    bikeSpeedKmH: 26.0,
-    mountainSpeedKmH: 4.0,
-    mountainAscentHmH: 400,
-    skitourAscentHmH: 400,
-    skitourSpeedKmH: 3.5,
-    skitourDescentKmH: 25.0,
+    /** Kennung der Beispieltour; null bei eigener GPX-Datei */
+    sampleId: null,
+    /** Zählt mit jeder geöffneten Tour hoch; bleibt gleich, wenn nur Höhen nachgeladen werden */
+    tourId: 0,
+    sportType: 'hiking',
+    /** Eigenes Tempo je Sportart, ergänzt SPORTS[…].pace aus engines/tour.js */
+    paces: {},
     pauseMinutes: 0,
-    startDateStr: (() => {
-      const now = new Date();
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    })(),
-    startTimeStr: '08:00',
-    waypointFilter: 'all',
-    activeTour: 'nebelhorn-oberstdorf',
-    startTimeMs: Date.now(),
-    trackingActive: false,
-    watchId: null,
-    currentProgressKm: 0,
-    currentPointIndex: 0,
-    observedPaceFactor: 1.0,
-    timeDeltaMinutes: 0,
-    actualStartTimeMs: null,
-    gpxText: null,
-    gpxName: 'Nebelhorn Rundtour (2.224 m)',
-    parsedGPX: null,
-    timeline: null,
-    hazards: null,
-    scrubberKm: 0,
-    requestSeq: 0,
-    munterSmallGroup: true,
-    slopeOverlayEnabled: false,
-    demSamples: null,
-    slopeLayerGroup: null,
+    /** "JJJJ-MM-TT" am Ort der Tour */
+    startDate: '',
+    startClock: '08:00',
+    track: null,
+    terrain: null,
+    /** Vorhersagepunkte der Strecke mit ihrer Vorhersage */
+    places: [],
+    bulletin: null,
+    snowStations: null,
+    radarAt: null,
+    /** Ergebnis von computeTour() */
+    tour: null,
+    /** Amtlicher Lawinenbericht für den Zeitraum der Tour */
+    avalanche: null,
+    loadState: 'idle',
+    error: '',
+    positionKm: 0,
     map: null,
-    routeLine: null,
-    routeBgLine: null,
-    startMarker: null,
-    endMarker: null,
-    milestoneMarkers: [],
-    scrubberMarker: null,
-    cachedForecasts: {},
-    cachedForecast: null
+    routeLine: null
   }
 };
-
-// Sync initial pollenEnabled boolean with centralized pollenProfile
-state.pollenEnabled = state.pollenProfile?.enabled !== false;
-
-// Initialize favorites from device-scoped storage (Isoliert pro Gerät, update-sicher)
-state.favorites = [];
-try {
-  const deviceUuid = AlpineStorage.getDeviceUuid();
-  const deviceKey = AlpineStorage.getDeviceFavoritesKey(deviceUuid);
-  let saved = AlpineStorage.safeGetItem(deviceKey, null);
-
-  // Migration: Wenn noch kein gerätespezifischer Key existiert, aus Legacy-Key migrieren
-  if (!Array.isArray(saved) || saved.length === 0) {
-    const legacy = AlpineStorage.safeGetItem('best_weather_favorites_v4', null);
-    if (Array.isArray(legacy) && legacy.length > 0) {
-      saved = legacy;
-      AlpineStorage.safeSetItem(deviceKey, saved);
-      AlpineStorage.saveDeviceFavorites(deviceUuid, saved).catch(() => {});
-    }
-  }
-
-  if (Array.isArray(saved) && saved.length > 0) {
-    state.favorites = saved.map(fav => {
-      const lower = (fav.name || '').toLowerCase();
-      if (OFFICIAL_KNOWN_ELEVATIONS[lower]) {
-        return {
-          ...fav,
-          elevation: OFFICIAL_KNOWN_ELEVATIONS[lower].elevation,
-          isMountain: OFFICIAL_KNOWN_ELEVATIONS[lower].isMountain,
-          country: fav.country || OFFICIAL_KNOWN_ELEVATIONS[lower].country
-        };
-      }
-      return fav;
-    });
-  } else {
-    state.favorites = [];
-  }
-} catch (e) {
-  state.favorites = [];
-}

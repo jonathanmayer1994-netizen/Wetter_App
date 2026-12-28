@@ -1,13 +1,13 @@
 /**
- * BEST WEATHER — Contact form of the legal page
+ * BEST WEATHER — Kontaktformular auf der Datenschutzseite
  *
- * There is no server behind it: the form fills in an email that the person sends from their own mail
- * app. The button is a real link, because the iOS app only hands tapped links to the system.
+ * Dahinter steht kein Server: Das Formular füllt eine E-Mail aus, die man mit dem eigenen Mailprogramm verschickt.
+ * Der Knopf ist ein echter Link, weil die iOS-App nur angetippte Links an das System weitergibt.
  */
 
 export const CONTACT_EMAIL = 'support@hardcore-coiner.com';
 
-/** Mail apps cut off or reject very long links. */
+/** Mailprogramme kürzen sehr lange Links oder lehnen sie ab. */
 export const MAX_MESSAGE_LENGTH = 1500;
 
 const oneLine = (value) => String(value || '').replace(/\s+/g, ' ').trim();
@@ -18,7 +18,7 @@ export function buildContactMail({ topic, name, message }) {
   const sender = oneLine(name).slice(0, 80);
   const subject = `Best Weather: ${oneLine(topic) || 'Anfrage'}`;
   const body = sender ? `${text}\n\n${sender}` : text;
-  // RFC 6068: line breaks in mailto links are CRLF
+  // RFC 6068: Zeilenumbrüche in mailto-Links sind CRLF
   const encode = (value) => encodeURIComponent(value.replace(/\n/g, '\r\n'));
   return { subject, body, href: `mailto:${CONTACT_EMAIL}?subject=${encode(subject)}&body=${encode(body)}` };
 }

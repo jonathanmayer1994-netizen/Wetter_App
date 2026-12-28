@@ -1,49 +1,320 @@
 /**
- * BEST WEATHER — Canonical Design Tokens (CSS @layer tokens)
- * Gradual Strangler-Fig migration target for P5 (style.css -> styles/).
- * Standardized breakpoints: 480px (sm) / 768px (md) / 1024px (lg) / 1280px (xl).
+ * BEST WEATHER — Gestaltungswerte
+ *
+ * Alle Stile nutzen nur diese Namen. Das helle Design (unten) gibt denselben Namen andere Werte, deshalb braucht kaum ein
+ * Baustein eigene Regeln dafür. Welches gilt, legt core/pageStart.js fest.
  */
 :root {
-  /* Breakpoint reference tokens */
-  --bw-bp-sm: 480px;
-  --bw-bp-md: 768px;
-  --bw-bp-lg: 1024px;
-  --bw-bp-xl: 1280px;
+  color-scheme: dark;
 
-  /* iPhone Duo / Foldable posture & hinge tokens (updated live by postureBridge.js) */
+  --font-main: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Farben: Text, Flächen, Linien. --ink ist die Grundfarbe für Abstufungen: rgb(var(--ink) / 0.1) */
+  --ink: 255 255 255;
+  --text-1: rgb(255 255 255);
+  --text-2: rgb(226 232 240 / 0.92);
+  --text-3: rgb(203 213 225 / 0.84);
+  --surface: rgb(15 29 49 / 0.84);
+  --surface-strong: rgb(12 23 41 / 0.97);
+  --surface-line: rgb(255 255 255 / 0.11);
+  --surface-shadow: 0 10px 26px rgb(0 0 0 / 0.36), inset 0 1px 0 rgb(255 255 255 / 0.1);
+  --tile: rgb(255 255 255 / 0.05);
+  --tile-strong: rgb(255 255 255 / 0.1);
+  --line: rgb(255 255 255 / 0.11);
+  --line-strong: rgb(255 255 255 / 0.24);
+  --field: rgb(9 19 34 / 0.92);
+  /* Schiene von Schiebereglern und Pfeil im Auswahlfeld */
+  --track: rgb(255 255 255 / 0.22);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cbd5e1' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.25 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --sheet: #0d1a30;
+  /* Saum um Text, der über einer Linie liegt */
+  --text-halo: 0 0 2px var(--sheet), 0 0 3px var(--sheet), 0 0 4px var(--sheet), 0 0 5px var(--sheet);
+  --shade: rgb(3 8 16 / 0.72);
+  --bar: rgb(12 22 40 / 0.96);
+  --bar-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  --ridge-far: rgb(148 185 235 / 0.08);
+  --ridge-mid: rgb(10 20 42 / 0.34);
+  --ridge-near: rgb(4 9 20 / 0.52);
+
+  --accent: #7dd3fc;
+  --accent-tile: rgb(125 211 252 / 0.15);
+  --accent-line: rgb(125 211 252 / 0.42);
+  --focus: #38bdf8;
+  --action: #0369a1;
+  --action-line: #0ea5e9;
+  --on-action: #ffffff;
+  --ok: #6ee7a0;
+  --warn: #fde68a;
+  --warn-tile: rgb(245 158 11 / 0.15);
+  --warn-line: rgb(251 191 36 / 0.42);
+  --danger: #fecaca;
+  --danger-tile: rgb(239 68 68 / 0.18);
+  --danger-line: rgb(248 113 113 / 0.5);
+
+  /* Diagramme: geprüft auf Unterscheidbarkeit, auch bei Farbfehlsichtigkeit */
+  --chart-blue: #338ced;
+  --chart-orange: #e76624;
+  --chart-aqua: #00a888;
+  --chart-sun: #e0a526;
+
+  /* Tag und Nacht im Tagesverlauf */
+  --day-zone: rgb(253 230 138 / 0.13);
+  --day-edge: rgb(253 230 138 / 0.5);
+  --night-zone: rgb(1 5 16 / 0.5);
+
+  /* Tiefe Wolken in der Legende der Karte */
+  --map-fog: #7d6e83;
+
+  /* Niederschlagsart: Balken und kleine Zahlen */
+  --rain: #6bb3f8;
+  --snow: #e2e8f0;
+  --sleet: #7fd6d6;
+  --ice: #fca5a5;
+
+  /* Gezeichnetes Wettersymbol der Hauptkarte */
+  --sky-cloud: #cddaeb;
+  --sky-sun: #ffcf5c;
+  --sky-moon: #f1e3b0;
+  --sky-water: #7dd3fc;
+  --sky-snow: #f8fafc;
+  --sky-ice: #a5f3fc;
+
+  /* Kleine Symbole (core/uiIcons.js) */
+  --ic-ice: #7dd3fc;
+  --ic-icelight: #bae6fd;
+  --ic-water: #38bdf8;
+  --ic-sun: #fde68a;
+  --ic-amber: #fbbf24;
+  --ic-mint: #6ee7a0;
+  --ic-green: #86efac;
+  --ic-red: #fca5a5;
+  --ic-coral: #fb7185;
+  --ic-slate: #e2e8f0;
+  --ic-muted: #cbd5e1;
+  --ic-purple: #c4b5fd;
+  --ic-moon: #fde68a;
+  --ic-moonshade: #334155;
+
+  /* Warnstufen des DWD: Gelb, Orange, Rot, Violett */
+  --level-1: #facc15;
+  --level-2: #fb923c;
+  --level-3: #f87171;
+  --level-4: #e879f9;
+
+  /* Stufen für Luft, Pollen und UV, von gut bis extrem; die Stufe steht immer auch als Wort da */
+  --scale-1: #30d158;
+  --scale-2: #a3e635;
+  --scale-3: #ffd166;
+  --scale-4: #ff9f0a;
+  --scale-5: #ff453a;
+  --scale-6: #bf5af2;
+
+  /* Steilheit auf Tour, von flach bis sehr steil; geprüft auf Unterscheidbarkeit */
+  --steep-1: #338ced;
+  --steep-2: #e0bd22;
+  --steep-3: #ea7317;
+  --steep-4: #d42f62;
+
+  /* Schrift: nie unter 12 px. Angaben in rem folgen der Schriftgröße des Geräts. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+
+  /* Kleinstes Ziel für den Finger */
+  --tap: 2.75rem;
+
+  --radius-s: 0.625rem;
+  --radius-m: 0.875rem;
+  --radius-l: 1.125rem;
+
+  /* Faltgeräte: Lage und Breite des Gelenks, gesetzt von core/layout/postureBridge.js */
   --bw-hinge-x: 50%;
   --bw-hinge-w: 0px;
   --bw-pane-left: 100%;
   --bw-pane-right: 100%;
-  --bw-pane-gap: 16px;
+}
 
-  /* Hardware-friendly glass blur tiers (target: <45 active backdrop-filters) */
-  --bw-blur-sm: 8px;
-  --bw-blur-md: 12px;
-  --bw-blur-lg: 20px;
+/*
+ * --- Hintergrund (Einstellungen › Darstellung) ------------------------------------------------------------------------
+ * --page-top ist die Farbe am oberen Rand der Seite, sie füllt auch den Streifen hinter Uhrzeit und Akkuanzeige. Die Werte
+ * gelten für die Seite und für die Farbtupfer in der Auswahl.
+ */
+:root,
+[data-bg-theme="auto"] {
+  --page: #081220;
+  --page-top: #081220;
+  --page-image: radial-gradient(circle at 18% 0%, rgb(56 189 248 / 0.14), transparent 44%);
+  --glow: rgb(100 210 255 / 0.22);
+}
 
-  /* Corner radii */
-  --bw-radius-sm: 0.625rem;
-  --bw-radius-md: 1rem;
-  --bw-radius-lg: 1.5rem;
-  --bw-radius-pill: 999px;
+[data-bg-theme="alpine-navy"] {
+  --page: #081733;
+  --page-top: #0a224a;
+  --page-image: linear-gradient(180deg, #0a224a 0%, #164682 50%, #081733 100%);
+  --glow: rgb(56 189 248 / 0.34);
+}
 
-  /* Z-index scale */
-  --bw-z-base: 1;
-  --bw-z-sticky: 40;
-  --bw-z-nav: 80;
-  --bw-z-modal: 900;
-  --bw-z-toast: 9900;
+[data-bg-theme="aurora"] {
+  --page: #041c24;
+  --page-top: #052e2b;
+  --page-image: linear-gradient(180deg, #052e2b 0%, #0d5c52 50%, #041c24 100%);
+  --glow: rgb(45 212 191 / 0.36);
+}
 
-  /* Motion (GPU-composited only: transform, opacity) */
-  --bw-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --bw-dur-fast: 150ms;
-  --bw-dur-med: 240ms;
+[data-bg-theme="alpenglow"] {
+  --page: #190b24;
+  --page-top: #2e123b;
+  --page-image: linear-gradient(180deg, #2e123b 0%, #63254f 50%, #190b24 100%);
+  --glow: rgb(244 114 182 / 0.34);
+}
 
-  /* Scalable rem typography scale (supports iOS Dynamic Type) */
-  --bw-text-xs: 0.75rem;
-  --bw-text-sm: 0.8125rem;
-  --bw-text-base: 0.9375rem;
-  --bw-text-lg: 1.125rem;
-  --bw-text-xl: 1.375rem;
+[data-bg-theme="glacier"] {
+  --page: #0d2842;
+  --page-top: #164268;
+  --page-image: linear-gradient(180deg, #164268 0%, #2973a6 50%, #0d2842 100%);
+  --glow: rgb(125 211 252 / 0.36);
+}
+
+[data-bg-theme="obsidian"] {
+  --page: #000000;
+  --page-top: #000000;
+  --page-image: linear-gradient(180deg, #000000 0%, #05070c 50%, #000000 100%);
+  --glow: rgb(148 163 184 / 0.14);
+}
+
+/* --- Helles Design: dunkle Schrift auf hellen Flächen, für Sonnenlicht. Jeder Text hat mindestens 4,5:1 Kontrast. ----- */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --ink: 15 30 54;
+  --text-1: #0b1526;
+  --text-2: #263449;
+  --text-3: #4a5a70;
+  --surface: rgb(255 255 255 / 0.95);
+  --surface-strong: rgb(255 255 255 / 0.985);
+  --surface-line: rgb(15 30 54 / 0.12);
+  --surface-shadow: 0 1px 2px rgb(15 30 54 / 0.06), 0 8px 22px rgb(15 30 54 / 0.08);
+  --tile: rgb(15 30 54 / 0.05);
+  --tile-strong: rgb(15 30 54 / 0.1);
+  --line: rgb(15 30 54 / 0.13);
+  --line-strong: rgb(15 30 54 / 0.32);
+  --field: #ffffff;
+  --track: rgb(15 30 54 / 0.24);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23263449' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.25 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --sheet: #f8fbfe;
+  --shade: rgb(15 30 54 / 0.5);
+  --bar: rgb(255 255 255 / 0.98);
+  --bar-shadow: 0 10px 28px rgb(15 30 54 / 0.2);
+  --ridge-far: rgb(70 115 170 / 0.16);
+  --ridge-mid: rgb(60 100 150 / 0.2);
+  --ridge-near: rgb(50 85 130 / 0.26);
+
+  --accent: #075f96;
+  --accent-tile: rgb(2 132 199 / 0.12);
+  --accent-line: rgb(2 132 199 / 0.5);
+  --focus: #0369a1;
+  --action-line: #0369a1;
+  --ok: #13693a;
+  --warn: #854a00;
+  --warn-tile: rgb(245 158 11 / 0.16);
+  --warn-line: rgb(180 83 9 / 0.5);
+  --danger: #a81616;
+  --danger-tile: rgb(239 68 68 / 0.12);
+  --danger-line: rgb(220 38 38 / 0.5);
+
+  --chart-blue: #1f6fcf;
+  --chart-orange: #d4570f;
+  --chart-aqua: #00856d;
+  --chart-sun: #a86f00;
+
+  --day-zone: rgb(250 204 21 / 0.16);
+  --day-edge: rgb(168 111 0 / 0.5);
+  --night-zone: rgb(30 41 89 / 0.13);
+
+  --rain: #175ea8;
+  --snow: #4b6380;
+  --sleet: #0d6b70;
+  --ice: #b3261e;
+
+  --sky-cloud: #8fa9c8;
+  --sky-sun: #f0a30a;
+  --sky-moon: #b8923a;
+  --sky-water: #1f7fd1;
+  --sky-snow: #7f9bbd;
+  --sky-ice: #2a9bb8;
+
+  --ic-ice: #0b76b8;
+  --ic-icelight: #5d87b3;
+  --ic-water: #0369a1;
+  --ic-sun: #b37400;
+  --ic-amber: #b45309;
+  --ic-mint: #15803d;
+  --ic-green: #3b8230;
+  --ic-red: #c62828;
+  --ic-coral: #cf3650;
+  --ic-slate: #5b6b82;
+  --ic-muted: #5b6b82;
+  --ic-purple: #7c3aed;
+  --ic-moon: #f5c542;
+  --ic-moonshade: #7c8799;
+
+  --level-1: #a87b00;
+  --level-2: #c65a08;
+  --level-3: #cc2222;
+  --level-4: #9a26ab;
+
+  --scale-1: #1f9447;
+  --scale-2: #6b9410;
+  --scale-3: #b98600;
+  --scale-4: #cf6a05;
+  --scale-5: #cf2a20;
+  --scale-6: #8d33bd;
+
+  --steep-1: #1f6fcf;
+  --steep-2: #c49200;
+  --steep-3: #d64a0c;
+  --steep-4: #a3154f;
+}
+
+/* Hintergründe des hellen Designs. Der Verlauf endet nach 45rem, damit lange Seiten unten nicht dunkler wirken. */
+[data-theme="light"],
+[data-theme="light"] [data-bg-theme="auto"] {
+  --page: #dfeaf6;
+  --page-top: #cfe2f5;
+  --page-image: linear-gradient(180deg, #cfe2f5 0%, #e3edf8 45rem, #eaf1f8 100%);
+  --glow: rgb(255 255 255 / 0.7);
+}
+
+:is([data-theme="light"], [data-theme="light"] *)[data-bg-theme="alpine-navy"] {
+  --page: #d3e5f8;
+  --page-top: #b4d4f5;
+  --page-image: linear-gradient(180deg, #b4d4f5 0%, #d6e7f9 45rem, #e6f0fa 100%);
+}
+
+:is([data-theme="light"], [data-theme="light"] *)[data-bg-theme="aurora"] {
+  --page: #d9f0ea;
+  --page-top: #c0e8de;
+  --page-image: linear-gradient(180deg, #c0e8de 0%, #dcf1ec 45rem, #e8f5f1 100%);
+}
+
+:is([data-theme="light"], [data-theme="light"] *)[data-bg-theme="alpenglow"] {
+  --page: #f7e4ec;
+  --page-top: #f6d3e0;
+  --page-image: linear-gradient(180deg, #f6d3e0 0%, #f8e5ec 45rem, #faeef2 100%);
+}
+
+:is([data-theme="light"], [data-theme="light"] *)[data-bg-theme="glacier"] {
+  --page: #dcf0f7;
+  --page-top: #c6e7f3;
+  --page-image: linear-gradient(180deg, #c6e7f3 0%, #dff1f8 45rem, #ebf6fa 100%);
+}
+
+:is([data-theme="light"], [data-theme="light"] *)[data-bg-theme="obsidian"] {
+  --page: #ffffff;
+  --page-top: #ffffff;
+  --page-image: linear-gradient(180deg, #ffffff, #ffffff);
 }

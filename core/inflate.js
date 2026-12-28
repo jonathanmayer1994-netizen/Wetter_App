@@ -1,7 +1,7 @@
 /**
- * BEST WEATHER — Minimal zlib/DEFLATE decoder (RFC 1950/1951)
- * Used for the Bright Sky radar grid. `DecompressionStream` is only available from
- * iOS 16.4, while the app supports iOS 15.
+ * BEST WEATHER — Kleiner Entpacker für zlib/DEFLATE (RFC 1950/1951)
+ *
+ * Für das Radargitter von Bright Sky. `DecompressionStream` gibt es erst ab iOS 16.4, die App läuft ab iOS 16.0.
  */
 
 const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
@@ -11,7 +11,7 @@ const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 
 const CODE_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 const MAX_BITS = 15;
 
-/** Lookup table indexed by the next 15 bits: (symbol << 4) | codeLength */
+/** Tabelle über die nächsten 15 Bits: (Symbol << 4) | Codelänge */
 function buildTable(lengths) {
   const count = new Uint16Array(MAX_BITS + 1);
   for (const len of lengths) if (len) count[len]++;
@@ -40,8 +40,8 @@ function getFixedTables() {
 }
 
 /**
- * @param {Uint8Array} src zlib stream
- * @param {number} expectedLength exact number of output bytes
+ * @param {Uint8Array} src zlib-Daten
+ * @param {number} expectedLength genaue Zahl der entpackten Bytes
  * @returns {Uint8Array}
  */
 export function inflateZlib(src, expectedLength) {

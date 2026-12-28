@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildWidget, widgetUrls } from '../core/widgetForecast.js';
+import { at, during, forecast, series } from './helpers/weather.js';
+
+const NOW = at('2026-07-01T14:20');
+const MINUTE = 60 * 1000;
+const base = forecast({ days: 3 });
+const { time } = base.hourly;
+const place = { name: 'Testdorf' };
+
+/** Vorhersage mit Regen in den genannten Stunden des ersten Tages */
+const withRain = (hours, mm = 1) => forecast({
+  days: 3, elevation: 700,
+  daily: { temperature_2m_max: [24.4, 20, 20], temperature_2m_min: [11.6, 10, 10] },
+  hourly: {
+    temperature_2m: series(time, 18), relative_humidity_2m: series(time, 60),
+    precipitation: series(time, 0, during(hours, mm)), weather_code: series(time, 1, during(hours, 61)), precipitation_probability: series(time, 5, during(hours, 80))
+  }
+});
+
+/** Antwort des Radars: 0,01 mm in 5 Minuten je Schritt ab Lauf `run` */
+const radar = (amount, run = NOW - 5 * MINUTE) => ({
+  latlon_position: { x: 0, y: 0 },
+  radar: Array.from({ length: 37 }, (_, i) => run + (i - 12) * 5 * MINUTE).map((ms) => ({
+    timestamp: new Date(ms).toISOString(), source: `radar::${new Date(run).toISOString()}`, precipitation_5: [[amount((ms - NOW) / MINUTE)]]
+  }))
+});
+
+test('Widget: Adressen nennen den Ort höchstens auf 100 m genau', () => {
+  const urls = widgetUrls({ lat: 47.72649, lon: 10.31391, elevation: 674.4 }, NOW);
+  assert.match(urls.forecast, /latitude=47\.726&longitude=10\.314&/);
+  assert.match(urls.forecast, /forecast_days=3&/);
+  assert.match(urls.radar, /lat=47\.726&lon=10\.314&/);
+  assert.equal(widgetUrls({ lat: 36.7, lon: -4.4 }, NOW).radar, undefined, 'außerhalb der Radarabdeckung');
+  assert.equal(widgetUrls({ lat: NaN, lon: 1 }, NOW), null);
+});
+
+test('Widget: jetzt, Tageswerte und die nächsten Stunden', () => {
+  const widget = buildWidget({ place, forecast: withRain([16, 17]), nowMs: NOW });
+  const [now] = widget.entries;
+  assert.equal(widget.place, 'Testdorf');
+  assert.equal(widget.asOf, '14:20 Uhr');
+  assert.deepEqual([now.temp, now.high, now.low], ['18°', '24°', '12°']);
+  assert.deepEqual(now.hours.map((h) => h.clock), ['15 Uhr', '16 Uhr', '17 Uhr', '18 Uhr', '19 Uhr', '20 Uhr']);
+  assert.deepEqual(now.hours.map((h) => h.symbol.includes('rain')), [false, true, true, false, false, false]);
+  assert.deepEqual(now.hours.map((h) => h.chance), [null, '80 %', '80 %', null, null, null]);
+  assert.equal(widget.credit, 'Open-Meteo');
+});
+
+test('Widget: Ansichten für zwölf Stunden, jede mit ihren eigenen Werten', () => {
+  const { entries } = buildWidget({ place, forecast: withRain([16, 17]), nowMs: NOW });
+  assert.equal(entries[0].ms, NOW);
+  assert.equal(entries[1].ms, at('2026-07-01T14:30'));
+  assert.equal(entries.at(-1).ms, at('2026-07-02T02:00'));
+  assert.ok(entries.every((e, i) => i === 0 || e.ms > entries[i - 1].ms));
+  const later = entries.find((e) => e.ms === at('2026-07-01T17:00'));
+  assert.match(later.label, /Regen/);
+  assert.equal(entries.at(-1).high, '20°', 'nach Mitternacht gelten die Werte des neuen Tages');
+});
+
+test('Widget: Regen aus dem Radar mit festen Uhrzeiten', () => {
+  const { entries, spoken, credit } = buildWidget({ place, forecast: withRain([]), radar: radar((m) => (m >= 30 && m < 60 ? 25 : 0)), nowMs: NOW });
+  const { rain } = entries[0];
+  assert.equal(rain.source, 'radar');
+  assert.equal(rain.status, 'starts');
+  assert.match(rain.text, /^Regen beginnt gegen 14:50 Uhr und dauert etwa 30 Minuten$/);
+  assert.equal(rain.short, 'Regen ab 14:50');
+  assert.equal(rain.stamp, 'DWD-Radar 14:15 Uhr');
+  assert.match(rain.peak, /^bis 3,0\s?mm\/h$/);
+  assert.equal(rain.bars.filter((b) => b > 0).length, 6);
+  assert.equal(entries.find((e) => e.ms === at('2026-07-01T15:00')).rain.short, 'Regen bis 15:20');
+  assert.match(spoken.rain, /^Testdorf: Regen beginnt gegen 14:50 Uhr/);
+  assert.equal(credit, 'Open-Meteo · DWD');
+});
+
+test('Widget: ein altes Radarbild zählt nicht, Grad Fahrenheit und Minusgrade', () => {
+  const old = buildWidget({ place, forecast: withRain([]), radar: radar(() => 25, NOW - 40 * MINUTE), nowMs: NOW });
+  assert.ok(!old.entries[0].rain || old.entries[0].rain.source === 'model');
+  assert.equal(buildWidget({ place, unit: 'fahrenheit', forecast: withRain([]), nowMs: NOW }).entries[0].temp, '64°');
+  const frost = withRain([]);
+  frost.hourly.temperature_2m = series(time, -4);
+  assert.match(buildWidget({ place, forecast: frost, nowMs: NOW }).spoken.weather, /minus 4 Grad/);
+});
+
+test('Widget: ohne brauchbare Vorhersage keine Ansicht', () => {
+  assert.equal(buildWidget({ place, forecast: { error: true }, nowMs: NOW }), null);
+  assert.equal(buildWidget({ place, forecast: withRain([]), nowMs: NOW + 10 * 86400000 }), null);
+});

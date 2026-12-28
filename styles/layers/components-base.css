@@ -1,0 +1,779 @@
+/**
+ * BEST WEATHER — Bausteine: Karten, Knöpfe, Werte, Tabellen, Diagramme
+ *
+ * Kleine Knöpfe behalten ihre Größe, reagieren aber auf mindestens 44 px (::after).
+ */
+
+/* --- Karten ----------------------------------------------------------------------------------- */
+
+.glass-card {
+  --card-side: 1rem;
+
+  position: relative;
+  min-width: 0;
+  padding: 1rem var(--card-side);
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--surface-shadow);
+}
+
+@media (min-width: 1024px) {
+  .glass-card {
+    --card-side: 1.25rem;
+
+    padding-block: 1.125rem;
+  }
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+  margin-bottom: 0.75rem;
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-1);
+}
+
+.card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.card-title > span:not(.card-icon) {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.card-tag {
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--text-3);
+}
+
+.detail-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.875rem;
+}
+
+.detail-card > .card-header {
+  margin-bottom: 0;
+}
+
+.detail-card > :empty {
+  display: none;
+}
+
+/* Von JavaScript befüllte Bereiche stapeln ihren Inhalt mit gleichem Abstand */
+.detail-card > div:not([class]),
+.danger-report,
+.ski-slopes,
+#ski-snow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+/* --- Symbole (core/uiIcons.js ersetzt Emojis durch gezeichnete Symbole) ------------------------ */
+
+.bw-i2-ic {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  line-height: 1;
+  vertical-align: -0.18em;
+}
+
+.bw-i2-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bw-i2-dot {
+  width: 0.72em;
+  height: 0.72em;
+}
+
+.card-icon .bw-i2-ic,
+.emb-icon .bw-i2-ic {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+/* --- Text --------------------------------------------------------------------------------------- */
+
+.detail-note,
+.vfy-note,
+.section-desc,
+.sheet-source,
+.source-note,
+.tour-note {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.sheet-source,
+.source-note {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.section-desc a,
+.vfy-note a,
+.detail-note a,
+.source-link {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+.source-link {
+  display: inline-block;
+  padding-block: 0.375rem;
+  font-weight: 600;
+}
+
+.vfy-subtitle,
+.detail-sub-title,
+.tour-sub-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-1);
+}
+
+.fact-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.forecast-credit {
+  font-size: var(--text-xs);
+  text-align: center;
+  color: var(--text-3);
+}
+
+.forecast-credit-link {
+  display: inline-block;
+  padding-block: 0.5rem;
+  color: inherit;
+}
+
+/* --- Knöpfe ------------------------------------------------------------------------------------- */
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  padding: 0.5rem 1.125rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tile-strong);
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.action-btn-primary {
+  background: var(--action);
+  border-color: var(--action-line);
+  color: var(--on-action);
+}
+
+.action-btn-danger {
+  background: var(--danger-tile);
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+.action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .action-btn:not(:disabled):hover {
+    border-color: var(--accent-line);
+  }
+}
+
+.detail-actions,
+.modal-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.detail-actions > .action-btn {
+  flex: 1 1 12rem;
+}
+
+.modal-footer-actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.confirm-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-m);
+  background: var(--danger-tile);
+}
+
+.confirm-box p {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-1);
+}
+
+/* Auswahl als Reihe kleiner Knöpfe */
+.metric-tabs,
+.tour-chips,
+.place-chips,
+.ppp-chips,
+.ppp-presets,
+.bg-theme-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.met-btn,
+.tour-chip,
+.place-chip,
+.ppp-chip,
+.ppp-preset-btn,
+.bg-theme-chip,
+.settings-jump-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.met-btn::after,
+.tour-chip::after,
+.place-chip::after,
+.ppp-chip::after,
+.ppp-preset-btn::after,
+.bg-theme-chip::after,
+.settings-jump-pill::after,
+.sus-btn::after,
+.offline-ttl-pill::after,
+.notif-loc-mode-btn::after,
+.hgt-btn::after,
+.tab-btn::after,
+.tour-segments button::after,
+.chart-table summary::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - var(--tap)) / 2)) 0;
+}
+
+.met-btn.active,
+.tour-chip[aria-pressed="true"],
+.ppp-chip.is-active,
+.ppp-preset-btn.is-active,
+.bg-theme-chip.is-active,
+.settings-jump-pill.is-active {
+  background: var(--accent-tile);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+/* --- Werte ---------------------------------------------------------------------------------------- */
+
+/* Vier Werte stehen in zwei oder vier Spalten, sechs in zwei oder drei, eine ungerade Zahl füllt die letzte Zeile: nie bleibt einer allein */
+.fact-grid {
+  --all-in-row: 31rem;
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 0.375rem, (var(--all-in-row) - 100%) * 999, max(50% - 0.25rem, min(100%, 7.25rem))), 1fr));
+  gap: 0.5rem;
+}
+
+/* Lange Texte brauchen breitere Karten */
+.fact-grid.is-wide {
+  --all-in-row: 46rem;
+}
+
+.fact-grid:has(> :last-child:nth-child(6n)) {
+  grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 1rem) / 3, (27rem - 100%) * 999, max(50% - 0.25rem, min(100%, 7.25rem))), 1fr));
+}
+
+.fact-grid:has(> :last-child:nth-child(odd)) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fact-grid:has(> :last-child:nth-child(odd)) > div {
+  flex: 1 1 8.75rem;
+}
+
+.fact-grid > div {
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-s);
+  background: var(--tile);
+}
+
+.fact-grid dt {
+  margin-bottom: 0.125rem;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-3);
+}
+
+.fact-grid dd {
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact-grid.is-large dd:not(.fact-sub) {
+  font-size: var(--text-xl);
+}
+
+.fact-grid dd small {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fact-grid .fact-sub,
+.fact-sub {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+/* Farbpunkt neben einem Text, der dasselbe sagt */
+.level-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+/* Gefahr an Form und Farbe erkennbar: Dreieck, Raute, Kreis */
+.level-mark {
+  display: inline-block;
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.level-mark[data-level="yellow"] {
+  border-radius: 0;
+  background: var(--level-1);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.level-mark[data-level="red"] {
+  border-radius: 0;
+  background: var(--level-3);
+  clip-path: polygon(50% 4%, 100% 96%, 0 96%);
+}
+
+.window-list,
+.webcam-list,
+.snow-stations {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.window-list li {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-s);
+  background: var(--tile);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.window-list strong {
+  font-size: var(--text-md);
+  color: var(--text-1);
+}
+
+/* --- Tabellen ---------------------------------------------------------------------------------------- */
+
+.altitude-table,
+.model-table,
+.vfy-table,
+.chart-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.altitude-table th,
+.altitude-table td,
+.model-table th,
+.model-table td,
+.vfy-table th,
+.vfy-table td,
+.chart-table th,
+.chart-table td {
+  padding: 0.5rem 0.375rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Die Werte beginnen und enden bündig mit dem übrigen Text der Karte */
+:is(.model-table, .vfy-table, .chart-table) :is(th, td):first-child {
+  padding-left: 0;
+}
+
+:is(.model-table, .vfy-table, .chart-table) :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* Bei großer Schrift trennen sich lange Wörter, statt über Kachel oder Karte hinauszuragen */
+.card-title,
+.fact-grid,
+.altitude-table,
+.model-table,
+.vfy-table,
+.chart-table {
+  hyphens: auto;
+  hyphenate-limit-chars: 8 4 3;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 3;
+}
+
+.altitude-table thead th,
+.model-table thead th,
+.vfy-table thead th,
+.chart-table thead th {
+  border-top: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.altitude-table small,
+.model-table small,
+.vfy-table small {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+/* --- Diagramme --------------------------------------------------------------------------------------- */
+
+.chart {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.chart-empty {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+/* Nennt die Werte einer Stunde und ist zugleich die Legende */
+.chart-readout {
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-readout,
+.chart-readout strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+}
+
+.chart-readout strong {
+  gap: 0.375rem;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.chart-readout i {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.chart.is-lines .chart-readout i {
+  width: 0.875rem;
+  height: 3px;
+}
+
+.chart-body {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  padding-top: 0.5rem;
+}
+
+.chart-scale {
+  position: relative;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-scale span {
+  position: absolute;
+  right: 0.5rem;
+  transform: translateY(-50%);
+}
+
+.chart-plot {
+  position: relative;
+  height: 8.5rem;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.chart-gridline,
+.chart-reference {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--line);
+}
+
+.chart-reference {
+  border-top-color: var(--text-3);
+}
+
+.chart-reference b {
+  position: absolute;
+  right: 0;
+  bottom: 0.125rem;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  text-shadow: var(--text-halo);
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.chart-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--text-1);
+}
+
+.chart-marks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.chart-marks svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-marks path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-group {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding-inline: 1px;
+}
+
+.chart-group i {
+  flex: 1 1 0;
+  max-width: 1.5rem;
+  border-radius: 4px 4px 0 0;
+  background: var(--c);
+}
+
+/* Auch kleine Mengen bleiben sichtbar */
+.chart-group i.is-filled {
+  min-height: 2px;
+}
+
+.chart-axis {
+  position: relative;
+  height: 1.125rem;
+  margin-left: 2.75rem;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.chart-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.chart-table summary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-block: 0.25rem;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chart-table-scroll {
+  max-height: 16rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* --- Pfeil „führt weiter“ ---------------------------------------------------------------------------- */
+
+.go-arrow,
+.hha-action-btn::after {
+  content: "";
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-inline: 0.5rem 0.125rem;
+  border: solid currentcolor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+/* --- Hinweis am unteren Rand -------------------------------------------------------------------------- */
+
+.app-notice {
+  position: fixed;
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+  bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  left: max(0.75rem, env(safe-area-inset-left, 0px));
+  z-index: 9900;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: var(--sheet);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.45);
+}
+
+.app-notice p {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.app-notice-action,
+.app-notice-close {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.app-notice-action {
+  padding-inline: 0.75rem;
+  background: var(--accent-tile);
+}
+
+.app-notice-close {
+  color: var(--text-2);
+}
+
+@media (min-width: 1024px) {
+  .app-notice {
+    bottom: 1.5rem;
+  }
+}

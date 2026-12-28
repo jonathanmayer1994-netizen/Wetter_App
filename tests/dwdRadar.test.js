@@ -1,86 +1,95 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-
 import { inflateZlib } from '../core/inflate.js';
 import {
-  RADAR_COLS, RADAR_ROWS, buildRadarUrl, closestRadarFrame, decodeRadarFrame,
-  isInRadarCoverage, latLonToRadarGrid, parseRadarResponse
+  RADAR_COLS, RADAR_ROWS, buildRadarUrl, closestRadarFrame, decodeRadarFrame, isInRadarCoverage, latLonToRadarGrid, parseRadarResponse
 } from '../core/dwdRadar.js';
+import { fetchRainRadar, parsePointRadar, radarRateAt } from '../core/rainRadar.js';
 import { DwdRadarStore } from '../features/map/dwdRadarStore.js';
+import { latToNormY, lonToNormX } from '../features/map/mapMercator.js';
+import { mockFetch } from './helpers/browser.js';
 
-test('inflate matches zlib for stored, fixed and dynamic blocks', () => {
+test('das eigene Entpacken liefert dasselbe wie zlib und erkennt kaputte Daten', () => {
   let seed = 7;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const samples = [
     Buffer.alloc(0), Buffer.from('a'), Buffer.alloc(100000),
     Buffer.from('Schneefallgrenze '.repeat(3000)),
-    Buffer.from(Array.from({ length: 200000 }, () => Math.floor(rnd() * 256))),
-    Buffer.from(Array.from({ length: 200000 }, () => (rnd() < 0.9 ? 0 : Math.floor(rnd() * 30))))
+    Buffer.from(Array.from({ length: 200000 }, () => Math.floor(random() * 256))),
+    Buffer.from(Array.from({ length: 200000 }, () => (random() < 0.9 ? 0 : Math.floor(random() * 30))))
   ];
-  for (const s of samples) {
-    for (const opts of [{ level: 0 }, { level: 1 }, { level: 9 }, { strategy: zlib.constants.Z_FIXED }, { strategy: zlib.constants.Z_HUFFMAN_ONLY }]) {
-      assert.ok(Buffer.from(inflateZlib(zlib.deflateSync(s, opts), s.length)).equals(s), `${s.length} ${JSON.stringify(opts)}`);
+  const ways = [{ level: 0 }, { level: 1 }, { level: 9 }, { strategy: zlib.constants.Z_FIXED }, { strategy: zlib.constants.Z_HUFFMAN_ONLY }];
+  for (const sample of samples) {
+    for (const way of ways) {
+      assert.ok(Buffer.from(inflateZlib(zlib.deflateSync(sample, way), sample.length)).equals(sample), `${sample.length} ${JSON.stringify(way)}`);
     }
   }
-  const ok = zlib.deflateSync(samples[3]);
-  assert.throws(() => inflateZlib(ok.subarray(0, ok.length >> 1), samples[3].length));
-  assert.throws(() => inflateZlib(ok, samples[3].length - 1));
+  const whole = zlib.deflateSync(samples[3]);
+  assert.throws(() => inflateZlib(whole.subarray(0, whole.length >> 1), samples[3].length));
+  assert.throws(() => inflateZlib(whole, samples[3].length - 1));
   assert.throws(() => inflateZlib(new Uint8Array(20), 10));
 });
 
-test('projection reproduces the documented corners of the DWD grid', () => {
+test('das Raster trifft die vom DWD genannten Eckpunkte', () => {
   const corners = [
     [55.86208711, 1.463301510, -0.5, -0.5], [55.84543856, 18.73161645, 1099.5, -0.5],
     [45.68460578, 16.58086935, 1099.5, 1199.5], [45.69642538, 3.566994635, -0.5, 1199.5]
   ];
   for (const [lat, lon, col, row] of corners) {
     const g = latLonToRadarGrid(lat, lon);
-    assert.ok(Math.abs(g.col - col) < 0.01 && Math.abs(g.row - row) < 0.01, `${lat},${lon} -> ${g.col},${g.row}`);
+    assert.ok(Math.abs(g.col - col) < 0.01 && Math.abs(g.row - row) < 0.01, `${lat}, ${lon}: ${g.col}, ${g.row}`);
   }
 });
 
-test('coverage includes Germany and its rim but not the southern Alps', () => {
+test('die Abdeckung reicht über Deutschland und den Rand, nicht bis in die Südalpen', () => {
   for (const [name, lat, lon] of [['Kempten', 47.73, 10.32], ['Berlin', 52.52, 13.4], ['Innsbruck', 47.27, 11.39], ['Hamburg', 53.55, 10]]) {
     assert.equal(isInRadarCoverage(lat, lon), true, name);
   }
   for (const [name, lat, lon] of [['Cortina', 46.54, 12.14], ['Wien', 48.2, 16.37], ['Genf', 46.2, 6.14], ['New York', 40.7, -74]]) {
     assert.equal(isInRadarCoverage(lat, lon), false, name);
   }
+  assert.equal(isInRadarCoverage(NaN, 10), false);
 });
 
+/** Gepacktes Radarbild mit Werten (0,01 mm je 5 Minuten) an einzelnen Orten */
 function frameWith(points) {
   const raw = new Uint16Array(RADAR_COLS * RADAR_ROWS);
-  for (const [lat, lon, v] of points) {
+  for (const [lat, lon, value] of points) {
     const g = latLonToRadarGrid(lat, lon);
-    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) raw[(Math.round(g.row) + dr) * RADAR_COLS + Math.round(g.col) + dc] = v;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) raw[(Math.round(g.row) + dr) * RADAR_COLS + Math.round(g.col) + dc] = value;
   }
   return zlib.deflateSync(Buffer.from(raw.buffer)).toString('base64');
 }
 
-test('store returns rates in mm/h, "no data" outside coverage and nothing before decoding', async () => {
+test('Radar der Karte: mm je Stunde, trocken ist 0 und ohne Radar gibt es keinen Wert', async () => {
   const data = frameWith([[47.73, 10.32, 50], [52.52, 13.4, 500], [46.54, 12.14, 50]]);
   assert.equal(decodeRadarFrame(data).length, RADAR_COLS * RADAR_ROWS);
   DwdRadarStore.setFrames([{ path: 'p', data }]);
-  assert.equal(DwdRadarStore.sampleAtLatLon(47.73, 10.32, 'p').hasTile, false);
+  assert.ok(Number.isNaN(DwdRadarStore.rateAt(47.73, 10.32, 'p')), 'noch nicht entpackt');
   await new Promise((resolve) => DwdRadarStore.setOnReady(resolve));
 
-  assert.ok(Math.abs(DwdRadarStore.sampleAtLatLon(47.73, 10.32, 'p').rateMmH - 6) < 0.01, '0.5 mm / 5 min = 6 mm/h');
-  assert.ok(Math.abs(DwdRadarStore.sampleAtLatLon(52.52, 13.4, 'p').rateMmH - 60) < 0.01);
-  assert.deepEqual(DwdRadarStore.sampleAtLatLon(50.1, 8.7, 'p'), { hasTile: true, rateMmH: 0, rvSnowMask: 0, dbz: 0 });
-  assert.equal(DwdRadarStore.sampleAtLatLon(46.54, 12.14, 'p').hasTile, false);
+  const rates = [[47.73, 10.32, 6], [52.52, 13.4, 60], [50.1, 8.7, 0]];
+  for (const [lat, lon, rate] of rates) assert.ok(Math.abs(DwdRadarStore.rateAt(lat, lon, 'p') - rate) < 0.01, `${lat}, ${lon}`);
+  assert.ok(Number.isNaN(DwdRadarStore.rateAt(46.54, 12.14, 'p')), 'außerhalb zählt auch ein gelieferter Wert nicht');
+  assert.ok(Number.isNaN(DwdRadarStore.rateAt(47.73, 10.32, 'unbekannt')));
 
-  const nw = DwdRadarStore.latLonToNormXY(55.5, 5.5);
-  const se = DwdRadarStore.latLonToNormXY(46.5, 15.5);
-  const m = DwdRadarStore.buildViewportTileMatrix('p', nw.nx, se.nx, nw.ny, se.ny);
-  for (const [lat, lon, mm] of [[47.73, 10.32, 6], [52.52, 13.4, 60], [50.1, 8.7, 0]]) {
-    const n = DwdRadarStore.latLonToNormXY(lat, lon);
-    assert.ok(Math.abs(DwdRadarStore.sampleAtNormXYWithMatrix(m, n.nx, n.ny).rateMmH - mm) < 0.01, `${lat},${lon}`);
-  }
-  assert.equal(DwdRadarStore.buildViewportTileMatrix('unknown', 0, 1, 0, 1), null);
+  const view = DwdRadarStore.prepareView('p', lonToNormX(5.5), lonToNormX(15.5), latToNormY(55.5), latToNormY(46.5));
+  for (const [lat, lon, rate] of rates) assert.ok(Math.abs(DwdRadarStore.rateInView(view, lonToNormX(lon), latToNormY(lat)) - rate) < 0.01, `Ausschnitt ${lat}, ${lon}`);
+  assert.equal(DwdRadarStore.prepareView('unbekannt', 0, 1, 0, 1), null);
 });
 
-test('frames keep measurement and nowcast apart and never reach beyond their time', () => {
+test('ein kaputtes Radarbild wird übergangen, das nächste trotzdem entpackt', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  DwdRadarStore.setFrames([{ path: 'kaputt', data: 'AAAA' }, { path: 'gut', data: frameWith([[47.73, 10.32, 10]]) }]);
+  DwdRadarStore.request('kaputt');
+  DwdRadarStore.request('gut');
+  assert.equal(await new Promise((resolve) => DwdRadarStore.setOnReady(resolve)), 'gut');
+  assert.equal(DwdRadarStore.request('kaputt'), false);
+  assert.ok(Math.abs(DwdRadarStore.rateAt(47.73, 10.32, 'gut') - 1.2) < 0.01);
+});
+
+test('Messung und Radarvorhersage bleiben getrennt und gelten nur für ihren Zeitpunkt', () => {
   const run = '2026-12-23T12:05:00+00:00';
   const frames = parseRadarResponse({ radar: [
     { timestamp: '2026-12-23T12:10:00+00:00', source: `RADARCOMP::RV::${run}`, precipitation_5: 'x' },
@@ -92,4 +101,49 @@ test('frames keep measurement and nowcast apart and never reach beyond their tim
   assert.equal(closestRadarFrame(frames, Date.parse('2026-12-23T12:40:00Z')), null);
   assert.deepEqual(parseRadarResponse(null), []);
   assert.match(buildRadarUrl(Date.parse('2026-12-23T12:07:41Z')), /date=2026-12-23T11:00Z&last_date=2026-12-23T14:10Z$/);
+});
+
+// --- Regen am Ort ---
+
+const RUN = Date.parse('2026-07-01T12:00:00Z');
+const MINUTE = 60 * 1000;
+
+/** Antwort für einen Ort: Messung bis zum Lauf, danach Vorhersage; `raw(minuten)` in 0,01 mm je 5 Minuten */
+const pointAnswer = (raw, from = -60, to = 120) => ({
+  latlon_position: { x: 1.2, y: 0.9 },
+  radar: Array.from({ length: (to - from) / 5 + 1 }, (_, i) => from + i * 5).map((minutes) => ({
+    timestamp: new Date(RUN + minutes * MINUTE).toISOString(),
+    source: `RADOLAN::RV::${new Date(RUN).toISOString()}`,
+    precipitation_5: [[0, 0, 0], [0, raw(minutes), 0], [0, 0, 0]]
+  }))
+});
+
+test('Radar am Ort: Messung und Vorhersage in mm je Stunde', () => {
+  const radar = parsePointRadar(pointAnswer((minutes) => (minutes > 0 && minutes <= 30 ? 25 : 0)), RUN + 8 * MINUTE);
+  assert.equal(radar.steps.length, 37);
+  assert.deepEqual([radar.steps[12].isForecast, radar.steps[13].isForecast], [false, true]);
+  assert.equal(radarRateAt(radar, RUN + 10 * MINUTE), 3, '0,25 mm in 5 Minuten sind 3 mm/h');
+  assert.equal(radarRateAt(radar, RUN), 0);
+  assert.equal(radarRateAt(radar, RUN + 4 * 60 * MINUTE), null);
+  assert.equal(radarRateAt(null, RUN), null);
+});
+
+test('ein alter oder lückenhafter Radarlauf gilt nicht', () => {
+  assert.equal(parsePointRadar(pointAnswer(() => 0), RUN + 26 * MINUTE), null, 'älter als 25 Minuten');
+  assert.equal(parsePointRadar(pointAnswer(() => null), RUN), null);
+  assert.equal(parsePointRadar(pointAnswer(() => 0, -10, 10), RUN), null, 'weniger als sechs Schritte');
+  assert.equal(parsePointRadar({ radar: [] }, RUN), null);
+  assert.equal(parsePointRadar(null, RUN), null);
+});
+
+test('Radar wird nur dort abgefragt, wo es misst, und mit gerundeter Position', async () => {
+  const web = mockFetch([['brightsky', pointAnswer(() => 0)]]);
+  try {
+    assert.equal(await fetchRainRadar({ lat: 48.2, lon: 16.37 }, { nowMs: RUN }), null);
+    assert.equal(web.calls.length, 0);
+    assert.equal((await fetchRainRadar({ lat: 47.7265123, lon: 10.3139456 }, { nowMs: RUN + 2 * MINUTE })).runMs, RUN);
+    assert.match(String(web.calls[0]), /lat=47\.727&lon=10\.314&distance=1000&format=plain&date=2026-07-01T10:55Z&last_date=2026-07-01T14:05Z$/);
+  } finally {
+    web.restore();
+  }
 });

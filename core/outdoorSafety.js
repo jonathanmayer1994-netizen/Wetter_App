@@ -1,22 +1,18 @@
 /**
- * BEST WEATHER — Outdoor traffic light
+ * BEST WEATHER — Tour-Ampel
  *
- * Fixed order: official weather warning, then official avalanche bulletin, then the weather model.
- * The worst answer decides. Green is only possible when every required source was checked for the
- * whole tour; a missing source turns green into grey, never the other way round.
+ * Feste Reihenfolge: amtliche Wetterwarnung, amtlicher Lawinenbericht, Wettermodell. Die schlechteste Antwort entscheidet.
+ * Grün gibt es nur, wenn jede nötige Quelle für die ganze Tour geprüft ist. Fehlt eine, wird aus Grün Grau, nie umgekehrt.
  */
 
 import { warningsForSpan } from './officialWarnings.js';
 
 const RANK = { green: 0, yellow: 1, red: 2 };
 
-/** Services rarely publish warnings further ahead than this. */
-export const WARNING_HORIZON_MS = 48 * 3600000;
+/** Weiter voraus veröffentlichen die Dienste selten Warnungen. */
+const WARNING_HORIZON_MS = 48 * 3600000;
 
 const EXPOSED_EVENTS = /gewitter|sturm|orkan|böen|wind|lawine|thunder|tornado|storm|gale|avalanche|squall|blizzard/i;
-
-/** Titles of the model list start with a symbol; the traffic light has its own dots. */
-const plainTitle = (title) => String(title || '').replace(/^[^\p{L}\p{N}]+/u, '');
 
 function warningColor(w) {
   if (w.level >= 3) return 'red';
@@ -29,15 +25,14 @@ function warningColor(w) {
  * @param {number} input.startMs
  * @param {number} input.endMs
  * @param {{status:string, warnings:object[], source:string, sourceUrl:string, aboveWarningArea?:boolean}|null} input.official
- * @param {object|null} input.avalanche report of microEngine.js
- * @param {boolean} [input.steepOverLimit] route exceeds the slope limit of the reduction method
+ * @param {any} input.avalanche Bericht aus engines/avalanche.js für die Zeit der Tour
  * @param {boolean} [input.snowOnRoute]
- * @param {{level:string, alerts?:object[]}|null} input.hazards model hazards along the route
- * @param {boolean} [input.modelIncomplete] forecast is a placeholder or does not cover the tour
+ * @param {Array<{level:'red'|'yellow', title:string}>|null} input.hazards Gefahren aus engines/tour.js
+ * @param {boolean} [input.modelIncomplete] Vorhersage reicht nicht für die ganze Tour
  * @param {number} [input.nowMs]
  */
 export function assessOutdoorSafety({
-  category, startMs, endMs, official, avalanche, steepOverLimit = false, snowOnRoute = false,
+  category, startMs, endMs, official, avalanche, snowOnRoute = false,
   hazards, modelIncomplete = false, nowMs = Date.now()
 }) {
   const reasons = [];
@@ -66,8 +61,8 @@ export function assessOutdoorSafety({
   if (avalancheRelevant) {
     if (avalanche?.isOfficialBulletin && avalanche.dangerLevel >= 1) {
       const level = avalanche.dangerLevel;
-      const color = level >= 4 || (level === 3 && steepOverLimit) ? 'red' : (level === 3 || steepOverLimit ? 'yellow' : 'green');
-      add('Amtlicher Lawinenbericht', color, `Gefahrenstufe ${avalanche.dangerTitle}${steepOverLimit ? ', Route über der empfohlenen Steilheit' : ''}`, avalanche.officialLink || '');
+      const where = avalanche.criticalText ? ` ${avalanche.criticalText}` : '';
+      add('Amtlicher Lawinenbericht', level >= 4 ? 'red' : (level >= 2 ? 'yellow' : 'green'), `Gefahrenstufe ${avalanche.dangerTitle}${where}`, avalanche.officialLink || '');
     } else {
       missing.push({
         title: 'Für diesen Tag und Ort liegt kein amtlicher Lawinenbericht vor',
@@ -80,10 +75,8 @@ export function assessOutdoorSafety({
   if (modelIncomplete || !hazards) {
     missing.push({ title: 'Die Wettervorhersage deckt die Tour nicht vollständig ab', url: '', linkName: '' });
   } else {
-    // The avalanche entries of the model list only repeat the bulletin.
-    const own = (hazards.alerts || []).filter((a) => !/^Lawinengefahr/.test(a.type || '') && a.severity !== 'green');
-    const worst = own.filter((a) => a.severity === 'red').concat(own.filter((a) => a.severity !== 'red'));
-    if (worst.length) worst.slice(0, 3).forEach((a) => add('Wettermodell', a.severity === 'red' ? 'red' : 'yellow', plainTitle(a.title)));
+    const worst = [...hazards].sort((a, b) => RANK[b.level] - RANK[a.level]);
+    if (worst.length) worst.slice(0, 3).forEach((h) => add('Wettermodell', h.level, h.title));
     else add('Wettermodell', 'green', 'Keine Auffälligkeiten entlang der Route');
   }
 

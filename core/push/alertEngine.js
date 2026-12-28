@@ -1,20 +1,20 @@
 /**
- * BEST WEATHER — Shared Pure Alert & Morning Briefing Engine
- * Runs identically in:
- *   - Cloudflare Workers Push-Relay (`services/push-relay/src/worker.mjs`)
- *   - Local CLI Dispatcher (`scripts/weather-push-dispatcher.mjs`)
- *   - Browser/Node Unit Tests
- * Zero Node.js or DOM dependencies.
+ * BEST WEATHER — Regeln für Wettermeldungen
+ *
+ * Läuft unverändert im Push-Dienst (`services/push-relay/src/worker.mjs`) und in der iOS-App, deshalb
+ * ohne Zugriff auf Seite oder Netz. Fehlt ein Wert der Vorhersage, löst die Regel nichts aus.
  */
 
+import { currentValues } from '../conditions.js';
 import { buildDailyReport } from '../dailyReportEngine.js';
+import { finite } from '../metrics.js';
+import { currentHourIndex, describeRainCourse, describeThunderstorm, describeWhen, rainStepsFromModel } from '../nowcastEngine.js';
+import { glazeLevel } from '../physics/precipAndComfort.js';
 import { describePollenOutlook } from '../pollenEngine.js';
-import {
-  computeHailRiskScore,
-  analyzeRainNowcastSeries,
-  buildMinutely15Slots,
-  recommendStormBoostCron
-} from '../nowcastEngine.js';
+import { locationTimeMs, toLocationClockHM } from '../timeUtils.js';
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 export function isHourInQuietWindow(hour, quietStart = 22, quietEnd = 6) {
   if (quietStart === quietEnd) return false;
@@ -25,7 +25,7 @@ export function isHourInQuietWindow(hour, quietStart = 22, quietEnd = 6) {
 }
 
 /**
- * Computes local wall-clock date/time and quiet-window flag for an IANA timezone.
+ * Datum und Uhrzeit in einer Zeitzone und ob dort gerade Ruhezeit ist.
  */
 export function getLocalTimeInfo(timeZoneName, quietStart = 22, quietEnd = 6, now = new Date()) {
   const tz = timeZoneName || 'Europe/Berlin';
@@ -72,8 +72,7 @@ export function getLocalTimeInfo(timeZoneName, quietStart = 22, quietEnd = 6, no
 }
 
 /**
- * Checks whether local time is inside the daily morning briefing delivery window.
- * Prevents premature 05:00 delivery while offering catch-up until noon (or +4h).
+ * Darf der tägliche Bericht jetzt raus? Nie vor der gewählten Zeit; verpasst holt er bis mittags oder vier Stunden lang nach.
  */
 export function isInMorningBriefingWindow(briefingTimeStr, hour, minute = 0) {
   const [rawH, rawM] = String(briefingTimeStr || '07:00').split(':');
@@ -89,259 +88,181 @@ export function isInMorningBriefingWindow(briefingTimeStr, hour, minute = 0) {
   return currentTotalMin >= earliestDepositMin && currentTotalMin < latestDepositMin;
 }
 
-/**
- * Builds an on-demand morning briefing payload (e.g. for `POST /v1/devices/me/test` with `{ kind: "briefing" }`).
- */
+/** Täglicher Bericht auf Wunsch (Testknopf); null, wenn die Vorhersage für heute fehlt. */
 export function buildMorningBriefingPayload(deviceConfig, weather, timeInfo) {
-  const resolvedTime = timeInfo || getLocalTimeInfo(deviceConfig?.location?.tz || 'Europe/Berlin');
-  const alert = buildDailyReport(deviceConfig, weather, resolvedTime);
-  return {
-    ...alert,
-    isTest: true,
-    tag: `briefing-test-${resolvedTime.dateString}-${Date.now()}`
+  const report = buildDailyReport(deviceConfig, weather, timeInfo);
+  return report && { ...report, isTest: true, tag: `briefing-test-${timeInfo.dateString}-${Date.now()}` };
+}
+
+/** Stärkste Gewitterstufe der nächsten drei Stunden und ihr Beginn. */
+function upcomingStorm(weather, nowMs) {
+  const { hourly, minutely_15: quarter, utc_offset_seconds: offset } = weather;
+  const hourEnds = (hourly?.time || []).map((t) => locationTimeMs(t, offset));
+  let worst = null;
+  const consider = (startMs, values) => {
+    if (startMs > nowMs + 3 * HOUR) return;
+    const storm = describeThunderstorm(values);
+    if (storm.level >= 2 && storm.level > (worst?.level ?? 0)) worst = { ...storm, startMs: Math.max(nowMs, startMs) };
   };
+  (quarter?.time || []).forEach((t, i) => {
+    const end = locationTimeMs(t, offset);
+    if (end <= nowMs) return;
+    const amount = quarter.precipitation?.[i];
+    const gusts = hourly.wind_gusts_10m?.[hourEnds.findIndex((hourEnd) => hourEnd >= end)];
+    consider(end - 15 * MINUTE, { weatherCode: quarter.weather_code?.[i], gusts, rainRate: finite(amount) ? amount * 4 : null });
+  });
+  // Auch die Stundenwerte beschreiben die Stunde vor ihrem Zeitstempel
+  hourEnds.forEach((end, i) => {
+    if (end <= nowMs) return;
+    consider(end - HOUR, { weatherCode: hourly.weather_code?.[i], gusts: hourly.wind_gusts_10m?.[i], rainRate: hourly.precipitation?.[i] });
+  });
+  return worst;
 }
 
 /**
- * Evaluates all weather alert rules for ONE device with isolated cooldown state.
- * When `options.deferStateCommit` is true, state mutations are attached as `alert._onSent()`
- * so callers commit cooldowns only after successful push delivery.
+ * Prüft alle Regeln für ein Gerät. Mit `deferStateCommit` hängt die Änderung des Zustands als `_onSent()`
+ * an der Meldung, damit eine Sperrzeit erst nach erfolgreicher Zustellung beginnt.
  */
 export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo, nowMs = Date.now(), options = {}) {
   const alerts = [];
-  const deferStateCommit = Boolean(options.deferStateCommit);
   const rules = deviceConfig.rules || {};
   const locName = deviceConfig.location?.name || 'Dein Standort';
+  const hourly = weather?.hourly || {};
+  const offset = weather?.utc_offset_seconds;
+  const hour = currentHourIndex(weather, nowMs);
+  const current = currentValues(weather, nowMs) || {};
+  const clock = (ms) => toLocationClockHM(ms, offset);
+  const isCoolingDown = (key, hours) => nowMs - (deviceState[key] || 0) < hours * HOUR;
+  const hourEnds = (hourly.time || []).map((t) => locationTimeMs(t, offset));
 
-  const current = weather.current || {};
-  const hourly = weather.hourly || {};
-  const currentHour = (() => {
-    const hPrefix = `${timeInfo.dateString}T${String(timeInfo.hour).padStart(2, '0')}`;
-    if (Array.isArray(hourly.time)) {
-      const matched = hourly.time.findIndex((t) => String(t).startsWith(hPrefix));
-      if (matched >= 0) return matched;
-    }
-    return timeInfo.hour;
-  })();
+  const push = (alert, commit) => {
+    if (options.deferStateCommit) alert._onSent = commit;
+    else commit();
+    alerts.push(alert);
+  };
 
-  // 1. Morning Briefing (once per local calendar date)
-  if (rules.briefingAlert) {
-    const alreadySentToday = deviceState.lastBriefingDate === timeInfo.dateString;
-    if (!alreadySentToday && isInMorningBriefingWindow(rules.briefingTime, timeInfo.hour, timeInfo.minute)) {
-      const dailyReportAlert = buildDailyReport(deviceConfig, weather, timeInfo);
-      const applyBriefing = () => {
-        deviceState.lastBriefingDate = timeInfo.dateString;
-        deviceState.lastBriefingAt = nowMs;
-        deviceState.lastBriefingCount = 1;
-      };
-      if (deferStateCommit) dailyReportAlert._onSent = applyBriefing;
-      else applyBriefing();
-      alerts.push(dailyReportAlert);
-    }
+  // 1. Täglicher Bericht, einmal je Kalendertag am Ort
+  if (rules.briefingAlert && deviceState.lastBriefingDate !== timeInfo.dateString &&
+    isInMorningBriefingWindow(rules.briefingTime, timeInfo.hour, timeInfo.minute)) {
+    const report = buildDailyReport(deviceConfig, weather, timeInfo);
+    if (report) push(report, () => { deviceState.lastBriefingDate = timeInfo.dateString; });
   }
 
-  // 2. Multi-Parameter Hail & Lightning Score (suppresses generic severe alert duplicate)
-  let hasHailAlert = false;
-  if (rules.hailAlert) {
-    const m15Slots = buildMinutely15Slots(weather.minutely_15, nowMs, 120, weather.utc_offset_seconds);
-    const m15MaxRain = m15Slots.length ? Math.max(0, ...m15Slots.map((s) => s.mmH)) : 0;
-    const m15Codes = m15Slots.map((s) => s.weatherCode || 0);
-    const firstConvSlot = m15Slots.find((s) => s.weatherCode >= 95 || s.mmH >= 8);
-    const etaStr = firstConvSlot
-      ? (firstConvSlot.minuteOffset <= 5 ? ' (ab sofort)' : ` (in ca. ${firstConvSlot.minuteOffset} Min.)`)
-      : '';
-
-    const nextCapes = (hourly.cape || []).slice(currentHour, currentHour + 3);
-    const maxCape = Math.max(0, ...nextCapes.map((v) => Number(v) || 0));
-    const rawFreeze = Number(hourly.freezing_level_height?.[currentHour]);
-    const curFreeze = Number.isFinite(rawFreeze) ? rawFreeze : 2800;
-    const nextGust = Math.max(
-      Number(current.wind_gusts_10m) || 0,
-      ...(hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 2).map((v) => Number(v) || 0)
-    );
-    const nextRain = Math.max(
-      Number(current.precipitation) || 0,
-      m15MaxRain,
-      ...(hourly.precipitation || []).slice(currentHour, currentHour + 2).map((v) => Number(v) || 0)
-    );
-    const nextCodes = [
-      current.weather_code,
-      ...m15Codes,
-      ...(hourly.weather_code || []).slice(currentHour, currentHour + 2)
-    ];
-    const worstCode = nextCodes.some((c) => c === 99)
-      ? 99
-      : nextCodes.some((c) => c === 96)
-        ? 96
-        : nextCodes.some((c) => c === 95)
-          ? 95
-          : (current.weather_code || 0);
-
-    const hailRisk = computeHailRiskScore({
-      cape: maxCape,
-      freezingLevelM: curFreeze,
-      weatherCode: worstCode,
-      windGustsKmh: nextGust,
-      rainRateMmH: nextRain
-    });
-
-    const hailThreshold = Math.max(50, Number(rules.hailThreshold) || 50);
-    const hailCooldown = 90 * 60 * 1000;
-    const isHailCooldown = (nowMs - (deviceState.lastHailAlertAt || 0)) < hailCooldown;
-    const escalated = hailRisk.score >= ((deviceState.lastHailScore || 0) + 20);
-    if (hailRisk.score >= hailThreshold && (!timeInfo.isQuietHours || hailRisk.score >= 75) && (!isHailCooldown || escalated)) {
-      const alertObj = {
-        type: 'hail',
-        isEmergency: hailRisk.score >= 75,
-        title: `${hailRisk.emoji} ${hailRisk.label} (${hailRisk.score}/100)`,
-        body: `${locName}${etaStr}: ${hailRisk.factors.slice(0, 3).join(' • ')}. Bitte Fahrzeuge & Tour rechtzeitig schützen.`,
-        tag: `hail-${timeInfo.dateString}-${currentHour}`,
-        requireInteraction: hailRisk.score >= 75,
-        data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'hail' }
-      };
-      const applyHail = () => {
-        deviceState.lastHailAlertAt = nowMs;
-        deviceState.lastHailScore = hailRisk.score;
-      };
-      if (deferStateCommit) alertObj._onSent = applyHail;
-      else applyHail();
-      alerts.push(alertObj);
-      hasHailAlert = true;
+  // 2. Gewitter: „Hagel und Gewitter“ geht vor, damit dieselbe Zelle nicht zweimal gemeldet wird
+  let hasStorm = false;
+  if ((rules.hailAlert || rules.severeAlert) && hourly.time) {
+    const storm = upcomingStorm(weather, nowMs);
+    const byHailRule = rules.hailAlert && storm?.level >= (Number(rules.hailThreshold) >= 75 ? 3 : 2);
+    if (storm && (byHailRule || rules.severeAlert)) {
+      hasStorm = true;
+      const isNew = !isCoolingDown('lastStormAt', 1.5) || storm.level > (deviceState.lastStormLevel || 0);
+      if (isNew && (!timeInfo.isQuietHours || storm.level >= 3)) {
+        const when = storm.startMs - nowMs < 5 * MINUTE ? 'jetzt' : describeWhen(storm.startMs, nowMs, clock);
+        push({
+          type: byHailRule ? 'hail' : 'severe',
+          isEmergency: storm.level >= 3,
+          title: `${storm.icon} ${storm.label} laut Vorhersage`,
+          body: `${[`${locName}: ${when}`, ...storm.details].join(', ')}. Geh rechtzeitig in ein festes Gebäude oder ins Auto, meide Gipfel, Grate und offenes Gelände.`,
+          tag: `storm-${timeInfo.dateString}-${timeInfo.hour}`,
+          requireInteraction: storm.level >= 3,
+          data: { url: './', tab: 'tab-map', overlay: 'precip', type: byHailRule ? 'hail' : 'severe' }
+        }, () => {
+          deviceState.lastStormAt = nowMs;
+          deviceState.lastStormLevel = storm.level;
+        });
+      }
     }
   }
+  if (timeInfo.isQuietHours) return alerts;
 
-  // 2b. Severe Thunderstorm Alert (fallback when no hail alert triggered)
-  let hasSevereAlert = hasHailAlert;
-  if (rules.severeAlert && !hasHailAlert) {
-    const curCode = current.weather_code;
-    const nextCodes = (hourly.weather_code || []).slice(currentHour, currentHour + 3);
-    const isSevere = [95, 96, 99].includes(curCode) || nextCodes.some((c) => [95, 96, 99].includes(c));
-    const severeCooldown = 60 * 60 * 1000;
-    const isCooldownActive = (nowMs - (deviceState.lastSevereAlertAt || 0)) < severeCooldown;
-
-    if (isSevere && !isCooldownActive) {
-      const alertObj = {
-        type: 'severe',
-        isEmergency: true,
-        title: `⚡ Gewitter laut Vorhersage: ${locName}`,
-        body: 'In den nächsten Stunden sind Gewitter mit Hagel oder Starkregen möglich. Bitte rechtzeitig Schutz suchen.',
-        tag: `severe-${timeInfo.dateString}-${currentHour}`,
-        requireInteraction: true,
-        data: { url: './', tab: 'tab-map', type: 'severe' }
-      };
-      const applySevere = () => { deviceState.lastSevereAlertAt = nowMs; };
-      if (deferStateCommit) alertObj._onSent = applySevere;
-      else applySevere();
-      alerts.push(alertObj);
-      hasSevereAlert = true;
-    }
-  }
-
-  // 3. Wind & Gusts Alert (quiet during night)
-  if (rules.windAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
-    const threshold = rules.windThreshold || 60;
-    const nextGusts = (hourly.wind_gusts_10m || []).slice(currentHour, currentHour + 4).map(Number).filter(Number.isFinite);
-    const curGust = Number.isFinite(Number(current.wind_gusts_10m)) ? Number(current.wind_gusts_10m) : 0;
-    const maxGust = Math.round(Math.max(curGust, ...nextGusts));
-
-    const windCooldown = 3 * 60 * 60 * 1000;
-    const isWindCooldownActive = (nowMs - (deviceState.lastWindAlertAt || 0)) < windCooldown;
-    const isSignificantIncrease = maxGust >= ((deviceState.lastWindMax || 0) + 15);
-
-    if (maxGust >= threshold && (!isWindCooldownActive || isSignificantIncrease)) {
-      const alertObj = {
+  // 3. Böen
+  if (rules.windAlert && !hasStorm) {
+    const threshold = Number(rules.windThreshold) || 60;
+    const gustsAhead = (hourly.wind_gusts_10m || []).filter((v, i) => finite(v) && hourEnds[i] > nowMs && hourEnds[i] <= nowMs + 4 * HOUR);
+    const maxGust = Math.round(Math.max(finite(current.wind_gusts_10m) ? current.wind_gusts_10m : 0, ...gustsAhead));
+    if (maxGust >= threshold && (!isCoolingDown('lastWindAlertAt', 3) || maxGust >= (deviceState.lastWindMax || 0) + 15)) {
+      push({
         type: 'wind',
-        title: `💨 Sturmböen laut Vorhersage (${maxGust} km/h)`,
-        body: `In ${locName} werden stürmische Böen von bis zu ${maxGust} km/h erwartet (Schwelle: >${threshold} km/h).`,
-        tag: `wind-${timeInfo.dateString}-${Math.floor(currentHour / 3)}`,
+        title: `💨 Böen bis ${maxGust} km/h`,
+        body: `${locName}: laut Vorhersage in den nächsten drei Stunden. Deine Schwelle liegt bei ${threshold} km/h.`,
+        tag: `wind-${timeInfo.dateString}-${Math.floor(timeInfo.hour / 3)}`,
         data: { url: './', tab: 'tab-map', type: 'wind' }
-      };
-      const applyWind = () => {
+      }, () => {
         deviceState.lastWindAlertAt = nowMs;
         deviceState.lastWindMax = maxGust;
-      };
-      if (deferStateCommit) alertObj._onSent = applyWind;
-      else applyWind();
-      alerts.push(alertObj);
+      });
     }
   }
 
-  // 4. Frost & Black-Ice Alert (quiet during night)
-  if (rules.frostAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
-    const curTemp = (typeof current.temperature_2m === 'number' && Number.isFinite(current.temperature_2m)) ? current.temperature_2m : null;
-    const nextTemps = (hourly.temperature_2m || [])
-      .slice(currentHour, currentHour + 6)
-      .filter((v) => typeof v === 'number' && Number.isFinite(v));
-    const candidates = curTemp !== null ? [curTemp, ...nextTemps] : nextTemps;
-    const minUpcomingTemp = candidates.length > 0 ? Math.min(...candidates) : null;
-
-    const frostCooldown = 6 * 60 * 60 * 1000;
-    const isFrostCooldownActive = (nowMs - (deviceState.lastFrostAlertAt || 0)) < frostCooldown;
-
-    if (minUpcomingTemp !== null && curTemp !== null && minUpcomingTemp <= (rules.frostThreshold ?? 0) && curTemp > 1 && !isFrostCooldownActive) {
-      const alertObj = {
+  // 4. Glatteis und Frost. Gefrierender Regen wird zwölf Stunden vorher gemeldet, also auch am Abend für die Nacht
+  if (rules.frostAlert && hour >= 0) {
+    const glaze = hourEnds.map((end, i) => (
+      end > nowMs && end <= nowMs + 13 * HOUR ? glazeLevel(hourly.weather_code?.[i], hourly.precipitation?.[i], hourly.snowfall?.[i]) : 0
+    ));
+    const glazeWorst = Math.max(0, ...glaze);
+    const icy = glazeWorst ? glaze.indexOf(glazeWorst) : -1;
+    const threshold = Number(rules.frostThreshold ?? 0);
+    const temps = (hourly.temperature_2m || []).slice(hour, hour + 7).filter(finite);
+    const min = temps.length ? Math.min(...temps) : null;
+    const frosty = (hourly.temperature_2m || []).findIndex((t, i) => i >= hour && finite(t) && t <= threshold);
+    if (icy >= 0 && (!isCoolingDown('lastIceAlertAt', 12) || glazeWorst > (deviceState.lastIceLevel ?? 2))) {
+      const startMs = locationTimeMs(hourly.time[icy], offset) - HOUR;
+      const when = startMs <= nowMs ? 'jetzt' : `ab etwa ${clock(startMs)} Uhr`;
+      const isSure = glazeWorst === 2;
+      push({
         type: 'frost',
-        title: '❄️ Frost und Glätte möglich',
-        body: `Temperaturen fallen in Kürze auf ${minUpcomingTemp.toFixed(1)}°C. Glättegefahr auf Straßen und Gehwegen!`,
-        tag: `frost-${timeInfo.dateString}-${Math.floor(currentHour / 6)}`,
+        isEmergency: isSure,
+        title: `🧊 ${isSure ? 'Glatteis' : 'Glätte'} möglich in ${locName}`,
+        body: isSure
+          ? `Gefrierender Regen laut Vorhersage ${when}. Straßen und Wege können spiegelglatt werden.`
+          : `Etwas gefrierender Sprühregen laut Vorhersage ${when}. Straßen und Wege können stellenweise vereisen.`,
+        tag: `ice-${timeInfo.dateString}`,
+        requireInteraction: isSure,
         data: { url: './', tab: 'tab-overview', type: 'frost' }
-      };
-      const applyFrost = () => { deviceState.lastFrostAlertAt = nowMs; };
-      if (deferStateCommit) alertObj._onSent = applyFrost;
-      else applyFrost();
-      alerts.push(alertObj);
+      }, () => {
+        deviceState.lastIceAlertAt = nowMs;
+        deviceState.lastIceLevel = glazeWorst;
+      });
+    } else if (icy < 0 && min !== null && min <= threshold && current.temperature_2m > threshold + 1 && !isCoolingDown('lastFrostAlertAt', 6)) {
+      const startMs = locationTimeMs(hourly.time[frosty], offset);
+      push({
+        type: 'frost',
+        title: `❄️ Frost ab etwa ${clock(startMs)} Uhr`,
+        body: `${locName}: Die Temperatur fällt auf ${Math.round(min)} °C. Nasse Straßen und Wege können glatt werden.`,
+        tag: `frost-${timeInfo.dateString}-${Math.floor(timeInfo.hour / 6)}`,
+        data: { url: './', tab: 'tab-overview', type: 'frost' }
+      }, () => { deviceState.lastFrostAlertAt = nowMs; });
     }
   }
 
-  // 5. Rain Nowcast Push (15-min resolution)
-  if (rules.nowcastRainAlert && !hasSevereAlert && !timeInfo.isQuietHours) {
-    let slots = buildMinutely15Slots(weather.minutely_15, nowMs, 90, weather.utc_offset_seconds);
-    let threshold = 0.35;
-    if (slots.length < 2) {
-      slots = [
-        { minuteOffset: 0, mmH: Number(current.precipitation) || 0 },
-        { minuteOffset: 60, mmH: Number(hourly.precipitation?.[currentHour + 1]) || 0 }
-      ];
-      threshold = 0.45;
-    }
-    const rainAnalysis = analyzeRainNowcastSeries(slots, threshold);
-    const rainCooldown = 2 * 60 * 60 * 1000;
-    const isRainCooldown = (nowMs - (deviceState.lastRainNowcastAt || 0)) < rainCooldown;
-    if (rainAnalysis.status === 'incoming' && rainAnalysis.startMin !== null && rainAnalysis.startMin <= 60 && !isRainCooldown) {
-      const alertObj = {
+  // 5. Regen in der nächsten Stunde, wenn es gerade trocken ist
+  if (rules.nowcastRainAlert && !hasStorm && !isCoolingDown('lastRainNowcastAt', 2)) {
+    const course = describeRainCourse(rainStepsFromModel(weather, nowMs), nowMs, { weather, clock });
+    if (course?.status === 'starts' && course.startMs - nowMs <= HOUR && course.peak >= 0.3) {
+      push({
         type: 'nowcast_rain',
-        title: `🌧️ Regen-Nowcast für ${locName}`,
-        body: `${rainAnalysis.summary} — rechtzeitig Regenschutz mitnehmen.`,
-        tag: `nowcast-rain-${timeInfo.dateString}-${currentHour}`,
+        title: `${course.phase === 'snow' || course.phase === 'sleet' ? '🌨️' : '🌧️'} ${course.text}`,
+        body: `${locName}: laut Vorhersage bis ${String(Math.round(course.peak * 10) / 10).replace('.', ',')} mm pro Stunde.`,
+        tag: `nowcast-rain-${timeInfo.dateString}-${timeInfo.hour}`,
         data: { url: './', tab: 'tab-map', overlay: 'precip', type: 'nowcast_rain' }
-      };
-      const applyRain = () => { deviceState.lastRainNowcastAt = nowMs; };
-      if (deferStateCommit) alertObj._onSent = applyRain;
-      else applyRain();
-      alerts.push(alertObj);
+      }, () => { deviceState.lastRainNowcastAt = nowMs; });
     }
   }
 
-  deviceState.stormBoostRecommended = Boolean(rules.stormBoostAlert && recommendStormBoostCron(hourly, currentHour).shouldBoost);
-
-  // 6. Pollen-Alarm: einmal am Tag vor der Belastung, ein weiteres Mal nur bei höherer Stufe
-  const outlook = deviceConfig.pollenOutlook || null;
-  if (rules.pollenAlert && outlook && !timeInfo.isQuietHours && outlook.level >= (Number(rules.pollenThreshold) || 2)) {
+  // 6. Pollen: einmal am Tag vor der Belastung, ein weiteres Mal nur bei höherer Stufe
+  const outlook = deviceConfig.pollenOutlook;
+  if (rules.pollenAlert && outlook && outlook.level >= (Number(rules.pollenThreshold) || 2)) {
     const sentLevel = deviceState.lastPollenDate === timeInfo.dateString ? Number(deviceState.lastPollenLevel) || 0 : 0;
     if (outlook.level > sentLevel) {
-      const alertObj = {
+      push({
         type: 'pollen',
         ...describePollenOutlook(outlook, locName),
         tag: `pollen-${timeInfo.dateString}`,
         data: { url: './', tab: 'tab-overview', type: 'pollen' }
-      };
-      const applyPollen = () => {
+      }, () => {
         deviceState.lastPollenDate = timeInfo.dateString;
         deviceState.lastPollenLevel = outlook.level;
-      };
-      if (deferStateCommit) alertObj._onSent = applyPollen;
-      else applyPollen();
-      alerts.push(alertObj);
+      });
     }
   }
 

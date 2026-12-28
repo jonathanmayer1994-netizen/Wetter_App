@@ -1,17 +1,16 @@
 /**
- * BEST WEATHER — Iterative Ramer-Douglas-Peucker Track Simplification
- * Stack-based (no recursion overflow, no Array.slice()) shared between gpx.worker.js,
- * data tooling, and unit tests.
+ * BEST WEATHER — Strecken vereinfachen (Ramer-Douglas-Peucker)
+ * Ohne Rekursion, damit auch sehr lange Strecken nicht am Stapelspeicher scheitern.
  */
 
 /**
- * Approximate perpendicular distance (in meters) from `pt` to segment [`lineStart`, `lineEnd`].
+ * Abstand des Punkts von der Strecke zwischen `lineStart` und `lineEnd` in Metern (Näherung).
  * @param {{ lat: number, lon: number }} pt
  * @param {{ lat: number, lon: number }} lineStart
  * @param {{ lat: number, lon: number }} lineEnd
  * @returns {number}
  */
-export function perpendicularDistanceMeters(pt, lineStart, lineEnd) {
+function perpendicularDistanceMeters(pt, lineStart, lineEnd) {
   const latScale = 111320;
   const lonScale = 111320 * Math.cos(((lineStart.lat + lineEnd.lat) / 2) * (Math.PI / 180));
 
@@ -37,10 +36,10 @@ export function perpendicularDistanceMeters(pt, lineStart, lineEnd) {
 }
 
 /**
- * Simplifies an array of `{ lat, lon, ... }` points using iterative RDP.
+ * Lässt Punkte weg, die weniger als `epsilon` Meter von der vereinfachten Linie abweichen.
  * @template {{ lat: number, lon: number }} T
  * @param {T[]} points
- * @param {number} [epsilon=8.0] tolerance in meters
+ * @param {number} [epsilon=8.0] Toleranz in Metern
  * @returns {T[]}
  */
 export function rdpDecimateIterative(points, epsilon = 8.0) {

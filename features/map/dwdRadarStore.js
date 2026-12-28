@@ -1,145 +1,127 @@
 /**
- * BEST WEATHER — DWD Radar Store
- * Keeps the compressed frames of the current radar run and decodes them on demand.
- * Outside the DWD coverage `hasTile` is false, so the map shows the model forecast there.
+ * BEST WEATHER — Radarbilder der Karte
+ *
+ * Hält die gepackten Bilder des aktuellen DWD-Laufs und entpackt sie erst, wenn sie gebraucht werden. Wo kein Radar
+ * misst, ist die Rate NaN; dort zeigt die Karte das Wettermodell.
  */
 
 import {
-  RADAR_COLS,
-  RADAR_GRID,
-  RADAR_RATE_LUT,
-  RADAR_ROWS,
-  decodeRadarFrame,
-  getRadarCoverageMask,
-  isInRadarCoverage,
-  latLonToRadarGrid,
-  radarRho
+  RADAR_COLS, RADAR_GRID, RADAR_RATE_LUT, RADAR_ROWS, decodeRadarFrame, getRadarCoverageMask, isInRadarCoverage, latLonToRadarGrid, radarRho
 } from '../../core/dwdRadar.js';
+import { normXToLon, normYToLat } from './mapMercator.js';
 
-const NO_TILE = Object.freeze({ hasTile: false, rateMmH: 0, rvSnowMask: 0 });
-const LUT_N = 1024;
+/** Ein entpacktes Bild braucht 1,3 MB, eine ganze Zeitleiste hat 25. */
+const MAX_DECODED = 32;
+const VIEW_STEPS = 1024;
 
-function normToLat(ny) {
-  return (Math.atan(Math.sinh(Math.PI * (1 - 2 * ny))) * 180) / Math.PI;
+/** @type {Map<string, string>} Kennung → gepacktes Bild */
+let packed = new Map();
+/** @type {Map<string, Uint8Array>} Kennung → entpacktes Bild, zuletzt benutzte am Ende */
+const decoded = new Map();
+let queue = [];
+let timer = null;
+let onReady = null;
+
+function decodeNext() {
+  timer = null;
+  const path = queue.shift();
+  if (packed.has(path) && !decoded.has(path)) {
+    try {
+      decoded.set(path, decodeRadarFrame(packed.get(path)));
+      if (decoded.size > MAX_DECODED) decoded.delete(decoded.keys().next().value);
+      onReady?.(path);
+    } catch (err) {
+      packed.delete(path);
+      console.warn('DWD-Radarbild nicht lesbar:', err?.message || err);
+    }
+  }
+  if (queue.length) timer = setTimeout(decodeNext, 16);
+}
+
+/** Rate zwischen vier Rasterpunkten; NaN, sobald einer davon außerhalb der Radarabdeckung liegt. */
+function rateOnGrid(grid, col, row) {
+  const c = Math.floor(col);
+  const r = Math.floor(row);
+  if (c < 0 || r < 0 || c >= RADAR_COLS - 1 || r >= RADAR_ROWS - 1) return NaN;
+  const i = r * RADAR_COLS + c;
+  const mask = getRadarCoverageMask();
+  if (!(mask[i] && mask[i + 1] && mask[i + RADAR_COLS] && mask[i + RADAR_COLS + 1])) return NaN;
+  const topLeft = grid[i];
+  const topRight = grid[i + 1];
+  const lowLeft = grid[i + RADAR_COLS];
+  const lowRight = grid[i + RADAR_COLS + 1];
+  if (!(topLeft | topRight | lowLeft | lowRight)) return 0;
+  const x = col - c;
+  const y = row - r;
+  const top = RADAR_RATE_LUT[topLeft] * (1 - x) + RADAR_RATE_LUT[topRight] * x;
+  const low = RADAR_RATE_LUT[lowLeft] * (1 - x) + RADAR_RATE_LUT[lowRight] * x;
+  return top * (1 - y) + low * y;
 }
 
 export const DwdRadarStore = {
-  /** 1.3 MB per decoded frame; one full timeline has 25 of them. */
-  MAX_CACHE: 32,
-  _frames: new Map(), // path -> base64
-  _decoded: new Map(), // path -> Uint8Array
-  _queue: [],
-  _timer: null,
-  _onReady: null,
-
-  setOnReady(fn) {
-    this._onReady = typeof fn === 'function' ? fn : null;
+  /** @param {(path: string) => void} callback meldet jedes entpackte Bild */
+  setOnReady(callback) {
+    onReady = callback;
   },
 
-  /** Replaces the available frames; decoded grids of frames that are still listed are kept. */
+  /** Ersetzt die Bilder; schon entpackte bleiben, solange sie noch dazugehören. */
   setFrames(frames) {
-    this._frames = new Map(frames.map((f) => [f.path, f.data]));
-    for (const path of [...this._decoded.keys()]) if (!this._frames.has(path)) this._decoded.delete(path);
-    this._queue = this._queue.filter((p) => this._frames.has(p));
+    packed = new Map(frames.map((frame) => [frame.path, frame.data]));
+    for (const path of [...decoded.keys()]) if (!packed.has(path)) decoded.delete(path);
+    queue = queue.filter((path) => packed.has(path));
   },
 
-  latLonToNormXY(lat, lon) {
-    const clampedLat = Math.max(-85.0511, Math.min(85.0511, lat));
-    const sinLat = Math.sin((clampedLat * Math.PI) / 180);
-    const nx = (((lon + 180) / 360) % 1 + 1) % 1;
-    const ny = 0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI);
-    return { nx, ny: Math.max(0, Math.min(0.999999, ny)) };
-  },
-
-  /** Decodes one frame per task so scrubbing stays responsive. */
+  /** true, wenn das Bild bereit ist; sonst wird es entpackt, eines nach dem anderen, damit die Karte flüssig bleibt. */
   request(path) {
-    if (!path || !this._frames.has(path)) return false;
-    const ready = this._decoded.get(path);
+    if (!packed.has(path)) return false;
+    const ready = decoded.get(path);
     if (ready) {
-      this._decoded.delete(path);
-      this._decoded.set(path, ready);
+      decoded.delete(path);
+      decoded.set(path, ready);
       return true;
     }
-    if (!this._queue.includes(path)) this._queue.push(path);
-    if (!this._timer) this._timer = setTimeout(() => this._decodeNext(), 0);
+    if (!queue.includes(path)) queue.push(path);
+    timer ??= setTimeout(decodeNext, 0);
     return false;
   },
 
-  _decodeNext() {
-    this._timer = null;
-    const path = this._queue.shift();
-    if (path && this._frames.has(path) && !this._decoded.has(path)) {
-      try {
-        this._decoded.set(path, decodeRadarFrame(this._frames.get(path)));
-        if (this._decoded.size > this.MAX_CACHE) this._decoded.delete(this._decoded.keys().next().value);
-        if (this._onReady) this._onReady(path);
-      } catch (err) {
-        this._frames.delete(path);
-        console.warn('DWD-Radarbild nicht lesbar:', err?.message || err);
-      }
-    }
-    if (this._queue.length > 0) this._timer = setTimeout(() => this._decodeNext(), 16);
-  },
-
-  _sampleGrid(grid, col, row) {
-    const c0 = Math.floor(col);
-    const r0 = Math.floor(row);
-    if (c0 < 0 || r0 < 0 || c0 >= RADAR_COLS - 1 || r0 >= RADAR_ROWS - 1) return NO_TILE;
-    const i = r0 * RADAR_COLS + c0;
-    const mask = getRadarCoverageMask();
-    if (!(mask[i] && mask[i + 1] && mask[i + RADAR_COLS] && mask[i + RADAR_COLS + 1])) return NO_TILE;
-    const v00 = grid[i], v10 = grid[i + 1], v01 = grid[i + RADAR_COLS], v11 = grid[i + RADAR_COLS + 1];
-    let rateMmH = 0;
-    if (v00 | v10 | v01 | v11) {
-      const fc = col - c0;
-      const fr = row - r0;
-      const top = RADAR_RATE_LUT[v00] * (1 - fc) + RADAR_RATE_LUT[v10] * fc;
-      const bottom = RADAR_RATE_LUT[v01] * (1 - fc) + RADAR_RATE_LUT[v11] * fc;
-      rateMmH = top * (1 - fr) + bottom * fr;
-    }
-    return { hasTile: true, rateMmH, rvSnowMask: 0 };
+  /** Regenrate in mm/h oder NaN ohne Radar */
+  rateAt(lat, lon, path) {
+    if (!isInRadarCoverage(lat, lon) || !this.request(path)) return NaN;
+    const { col, row } = latLonToRadarGrid(lat, lon);
+    return rateOnGrid(decoded.get(path), col, row);
   },
 
   /**
-   * Per-render lookup: in this projection the distance to the pole depends only on the
-   * latitude and the angle only on the longitude, so two small tables replace all trigonometry.
+   * Bereitet einen Kartenausschnitt vor: Der Abstand zum Pol hängt nur von der Breite ab und der Winkel nur von der
+   * Länge, deshalb ersetzen kleine Tabellen beim Zeichnen die Winkelfunktionen.
    */
-  buildViewportTileMatrix(path, nxMin, nxMax, nyMin, nyMax) {
-    const grid = this._decoded.get(path);
+  prepareView(path, nxMin, nxMax, nyMin, nyMax) {
+    const grid = decoded.get(path);
     if (!grid) return null;
-    const nxSpan = Math.max(1e-9, nxMax - nxMin);
-    const nySpan = Math.max(1e-9, nyMax - nyMin);
-    const sin = new Float64Array(LUT_N + 1);
-    const cos = new Float64Array(LUT_N + 1);
-    const rho = new Float64Array(LUT_N + 1);
-    for (let i = 0; i <= LUT_N; i++) {
-      const theta = (((nxMin + (nxSpan * i) / LUT_N) * 360 - 180 - RADAR_GRID.LON_0) * Math.PI) / 180;
-      sin[i] = Math.sin(theta);
-      cos[i] = Math.cos(theta);
-      rho[i] = radarRho(normToLat(nyMin + (nySpan * i) / LUT_N));
+    const width = Math.max(1e-9, nxMax - nxMin);
+    const height = Math.max(1e-9, nyMax - nyMin);
+    const sin = new Float64Array(VIEW_STEPS + 1);
+    const cos = new Float64Array(VIEW_STEPS + 1);
+    const rho = new Float64Array(VIEW_STEPS + 1);
+    for (let i = 0; i <= VIEW_STEPS; i++) {
+      const angle = ((normXToLon(nxMin + (width * i) / VIEW_STEPS) - RADAR_GRID.LON_0) * Math.PI) / 180;
+      sin[i] = Math.sin(angle);
+      cos[i] = Math.cos(angle);
+      rho[i] = radarRho(normYToLat(nyMin + (height * i) / VIEW_STEPS));
     }
-    return { grid, nxMin, nyMin, kx: LUT_N / nxSpan, ky: LUT_N / nySpan, sin, cos, rho };
+    return { grid, nxMin, nyMin, stepsX: VIEW_STEPS / width, stepsY: VIEW_STEPS / height, sin, cos, rho };
   },
 
-  sampleAtNormXYWithMatrix(m, nx, ny) {
-    if (!m) return NO_TILE;
-    const x = Math.max(0, Math.min(LUT_N - 1e-6, (nx - m.nxMin) * m.kx));
-    const y = Math.max(0, Math.min(LUT_N - 1e-6, (ny - m.nyMin) * m.ky));
+  /** Wie `rateAt`, aber schnell genug für jedes Bildkästchen eines vorbereiteten Ausschnitts. */
+  rateInView(view, nx, ny) {
+    const x = Math.max(0, Math.min(VIEW_STEPS - 1e-6, (nx - view.nxMin) * view.stepsX));
+    const y = Math.max(0, Math.min(VIEW_STEPS - 1e-6, (ny - view.nyMin) * view.stepsY));
     const xi = x | 0;
     const yi = y | 0;
-    const fx = x - xi;
-    const rho = m.rho[yi] + (m.rho[yi + 1] - m.rho[yi]) * (y - yi);
-    const s = m.sin[xi] + (m.sin[xi + 1] - m.sin[xi]) * fx;
-    const c = m.cos[xi] + (m.cos[xi + 1] - m.cos[xi]) * fx;
-    return this._sampleGrid(m.grid, rho * s + RADAR_GRID.X_0, rho * c - RADAR_GRID.Y_0);
-  },
-
-  /** @returns {{hasTile:boolean, rateMmH:number, rvSnowMask:number, dbz:number}} */
-  sampleAtLatLon(lat, lon, path) {
-    if (!path || !isInRadarCoverage(lat, lon) || !this.request(path)) return { ...NO_TILE, dbz: 0 };
-    const { col, row } = latLonToRadarGrid(lat, lon);
-    const res = this._sampleGrid(this._decoded.get(path), col, row);
-    const dbz = res.rateMmH > 0 ? Math.max(0, Math.round(23.01 + 16 * Math.log10(res.rateMmH))) : 0;
-    return { ...res, dbz };
+    const rho = view.rho[yi] + (view.rho[yi + 1] - view.rho[yi]) * (y - yi);
+    const sin = view.sin[xi] + (view.sin[xi + 1] - view.sin[xi]) * (x - xi);
+    const cos = view.cos[xi] + (view.cos[xi + 1] - view.cos[xi]) * (x - xi);
+    return rateOnGrid(view.grid, rho * sin + RADAR_GRID.X_0, rho * cos - RADAR_GRID.Y_0);
   }
 };

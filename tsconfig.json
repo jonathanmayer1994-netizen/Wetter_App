@@ -9,22 +9,20 @@
     "strict": false,
     "noImplicitThis": true,
     "skipLibCheck": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"]
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable",
+      "WebWorker.ImportScripts"
+    ]
   },
   "include": [
     "core/env.d.ts",
-    "core/cacheConfig.js",
-    "core/timeUtils.js",
-    "core/modalManager.js",
-    "core/platformFeatures.js",
-    "core/pushRelayClient.js",
-    "core/domUtils.js",
-    "core/contracts.js",
-    "core/alpinePhysics.js",
-    "core/geo/terrain.js",
-    "core/gpx/rdp.js",
-    "core/layout/deviceProfile.js",
-    "core/physics/precipAndComfort.js",
-    "engines/avalancheMeta.js"
+    "app.js",
+    "storage.js",
+    "httpClient.js",
+    "core/**/*.js",
+    "engines/**/*.js",
+    "features/**/*.js"
   ]
 }

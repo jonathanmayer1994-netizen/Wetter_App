@@ -1,0 +1,1611 @@
+/**
+ * BEST WEATHER — Übersicht: Gefahrenhinweis, Favoriten, Hauptkarte, Stunden, Zehn-Tage-Liste, Kacheln
+ */
+
+/* --- Aufteilung ---------------------------------------------------------------------------------- */
+
+/* Der Anteil in Prozent greift bei großer Schrift, damit beide Spalten breit genug bleiben */
+@media (min-width: 1024px) {
+  .desktop-overview-grid {
+    --columns: minmax(0, min(25rem, 48%)) minmax(0, 1fr);
+  }
+}
+
+/* --- Gefahrenhinweis -------------------------------------------------------------------------------- */
+
+.hero-hazard-alert {
+  grid-column: 1 / -1;
+  --level: var(--level-1);
+
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 0.875rem;
+  border: 1px solid var(--level);
+  border-left-width: 0.375rem;
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--level) 14%, var(--sheet));
+}
+
+.hero-hazard-alert[data-level="2"] {
+  --level: var(--level-2);
+}
+
+.hero-hazard-alert[data-level="3"] {
+  --level: var(--level-3);
+}
+
+.hero-hazard-alert[data-level="4"] {
+  --level: var(--level-4);
+}
+
+.hha-content {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.hha-icon {
+  flex: none;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.hha-text-wrap {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.hha-badge {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-1);
+}
+
+.hha-msg {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.hha-action-btn {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tile-strong);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+/* --- Allererster Start ---------------------------------------------------------------------------------- */
+
+.first-place-card > p {
+  margin-block: 0.375rem 0.875rem;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.first-place-card .action-btn {
+  flex: 1 1 8.5rem;
+}
+
+/* --- Favoriten ---------------------------------------------------------------------------------------- */
+
+.overview-favorites-strip {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: calc(var(--layout-side) * -1);
+  padding-inline: var(--layout-side);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.overview-favorites-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ofs-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.ofs-pill.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-tile);
+  color: var(--accent);
+}
+
+.ofs-ele {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.ofs-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ofs-add-pill {
+  border-color: var(--accent-line);
+  border-style: dashed;
+  color: var(--accent);
+}
+
+.ofs-manage-pill {
+  padding-inline: 0.5rem;
+}
+
+@media (min-width: 1024px) {
+  .overview-favorites-strip {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+
+/* --- Hauptkarte -------------------------------------------------------------------------------------------- */
+
+.hero-card {
+  --card-side: 1.125rem;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 1.125rem 0.625rem;
+}
+
+.hero-location-row,
+.hero-temp-row,
+.hero-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.hero-city-name {
+  min-width: 0;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.elevation-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3125rem;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-tile);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.hero-inline-svg {
+  display: block;
+  flex: none;
+}
+
+.hero-temp-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  min-width: 0;
+}
+
+.hero-main-temp {
+  display: flex;
+  flex: none;
+  font-size: clamp(3.5rem, 15vw, 4.25rem);
+  font-weight: 250;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-condition-text {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.hero-weather-icon {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.hero-weather-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-metric-strip {
+  display: flex;
+  padding-block: 0.625rem;
+  border-block: 1px solid var(--line);
+}
+
+.hero-metric-cell {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+.hero-metric-cell + .hero-metric-cell {
+  border-left: 1px solid var(--line);
+}
+
+.hmc-lbl {
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  color: var(--text-3);
+}
+
+.hmc-val {
+  font-size: var(--text-md);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hmc-slash {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.hmc-ice {
+  color: var(--accent);
+}
+
+/* Anbieter und Uhrzeit der Vorhersage; Open-Meteo verlangt den Link direkt bei den Werten */
+.hero-source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 2rem;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-decoration: none;
+  color: var(--text-2);
+}
+
+.hero-station-svg {
+  color: var(--accent);
+}
+
+.hero-update-time {
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-align: right;
+  color: var(--text-3);
+}
+
+.hero-update-time.is-stale {
+  color: var(--warn);
+}
+
+/* Amtliche Warnungen: letzte Zeile der Karte, als Ganzes antippbar */
+.official-warnings-row {
+  --level: var(--text-3);
+
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.official-warnings-row::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--level);
+}
+
+.official-warnings-row::after,
+.bento-open-mark {
+  content: "›";
+  margin-left: auto;
+  font-size: 1.125rem;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+.official-warnings-row:disabled {
+  cursor: default;
+}
+
+.official-warnings-row:disabled::after {
+  content: none;
+}
+
+.official-warnings-row[data-tone="ok"] {
+  --level: var(--ok);
+
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.official-warnings-row[data-tone="level-1"] {
+  --level: var(--level-1);
+}
+
+.official-warnings-row[data-tone="level-2"] {
+  --level: var(--level-2);
+}
+
+.official-warnings-row[data-tone="level-3"] {
+  --level: var(--level-3);
+}
+
+.official-warnings-row[data-tone="level-4"] {
+  --level: var(--level-4);
+}
+
+/* --- Stunden ---------------------------------------------------------------------------------------------------- */
+
+.hourly-granularity-toggle {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 999px;
+  background: var(--tile-strong);
+}
+
+.hgt-btn {
+  position: relative;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.hgt-btn.active {
+  background: var(--accent-tile);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  color: var(--accent);
+}
+
+.hourly-scroll-container {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: calc(var(--card-side) * -1);
+  padding: 0.125rem var(--card-side) 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@media (hover: none) {
+  .hourly-scroll-container {
+    scrollbar-width: none;
+  }
+}
+
+.hourly-scroll-container:focus-visible {
+  outline-offset: -2px;
+}
+
+.hourly-item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 4.25rem;
+  padding: 0.625rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--tile);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hourly-item.current-now {
+  border-color: var(--accent);
+  background: var(--accent-tile);
+}
+
+.hourly-item.past {
+  background: none;
+}
+
+.hourly-time {
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-1);
+}
+
+.ht-label {
+  display: block;
+  font-weight: 700;
+}
+
+.ht-clock {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.current-now .ht-label {
+  color: var(--accent);
+}
+
+.hourly-icon {
+  font-size: 1.625rem;
+  line-height: 1;
+}
+
+/* Die Zeile bleibt auch ohne Wert stehen, damit die Temperaturen auf einer Höhe liegen */
+.hourly-pop {
+  min-height: 1rem;
+  font-size: var(--text-xs);
+  line-height: 1rem;
+}
+
+.hourly-temp {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hourly-wind,
+.hourly-felt {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.hourly-wind small {
+  font-size: inherit;
+}
+
+.hourly-llb-pill,
+.daily-llb-pill {
+  display: inline-block;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.375rem;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.hourly-best-window {
+  margin-top: 0.625rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+/* --- Zehn-Tage-Liste ------------------------------------------------------------------------------------------------ */
+
+.daily-card {
+  container: daily / inline-size;
+  padding-inline: 0;
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.daily-card > .card-header {
+  padding-inline: var(--card-side);
+}
+
+@media (min-width: 1024px) {
+  .daily-card {
+    scroll-margin-top: 5.5rem;
+  }
+}
+
+.daily-table-header {
+  display: none;
+}
+
+.daily-item-wrapper {
+  border-top: 1px solid var(--line);
+}
+
+/* Zuerst drei Tage; wo Platz ist, stehen gleich alle da */
+@media (max-width: 1023px) {
+  .daily-extended-item.is-collapsed {
+    display: none;
+  }
+}
+
+/* Zwei unabhängige Zeilen: oben Tag, Wetterlage und Temperatur, darunter Sonne und Niederschlag */
+.daily-interactive-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  width: 100%;
+  padding: 0.75rem var(--card-side);
+  border: 0;
+  background: none;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.daily-interactive-row::before {
+  content: "";
+  flex: 0 0 100%;
+  order: 1;
+}
+
+.daily-interactive-row:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) {
+  .daily-interactive-row:hover {
+    background: var(--tile);
+  }
+}
+
+.daily-date-cell {
+  display: grid;
+  flex: 0 0 5.25rem;
+  line-height: 1.25;
+}
+
+.daily-date-cell strong {
+  font-size: var(--text-md);
+}
+
+.daily-date-cell small {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.day-short {
+  display: none;
+}
+
+.daily-condition-cell {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.daily-icon-box {
+  flex: none;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.daily-cond-text {
+  min-width: 0;
+  line-height: 1.25;
+  color: var(--text-2);
+}
+
+.daily-temp-cell {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  font-size: var(--text-lg);
+}
+
+.dt-min,
+.dt-sep {
+  color: var(--text-3);
+}
+
+.dt-max {
+  font-weight: 700;
+}
+
+.daily-expand-chevron {
+  flex: 0 0 0.75rem;
+  font-size: 1.125rem;
+  line-height: 1;
+  color: var(--text-3);
+  transition: transform 0.2s ease;
+}
+
+.expanded > .daily-interactive-row .daily-expand-chevron {
+  transform: rotate(90deg);
+}
+
+/* Passen die Sonnenbalken nicht neben die Stunden, rutschen sie in die ausgeblendete zweite Zeile */
+.daily-sun-cell {
+  display: flex;
+  flex: 1 1 3.75rem;
+  flex-wrap: wrap;
+  order: 2;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 1.375rem;
+  overflow: hidden;
+  color: var(--text-2);
+}
+
+.dsm-hours {
+  flex: none;
+  min-width: 3.75rem;
+  white-space: nowrap;
+}
+
+/* Sonnenbalken von 6 bis 19 Uhr */
+.dsm-chart {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.875rem;
+}
+
+.msb-bar {
+  width: 0.25rem;
+  height: 0.1875rem;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+
+.msb-low,
+.msb-mid,
+.msb-full {
+  height: 0.375rem;
+  background: var(--chart-sun);
+}
+
+.msb-mid {
+  height: 0.625rem;
+}
+
+.msb-full {
+  height: 100%;
+}
+
+.msb-night {
+  background: var(--line);
+}
+
+.daily-astro-pill {
+  display: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.daily-precip-cell {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  order: 2;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 0.375rem;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.daily-precip-dry {
+  color: var(--text-3);
+}
+
+.daily-precip-chip {
+  font-weight: 600;
+}
+
+.daily-precip-chip.is-heavy {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-tile);
+}
+
+.daily-expand-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: -0.625rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.daily-expand-toggle-btn[aria-expanded="true"] .det-arrow {
+  transform: rotate(180deg);
+}
+
+@media (min-width: 1024px) {
+  .daily-expand-toggle-btn {
+    display: none;
+  }
+}
+
+.daily-stale-notice {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 0.5rem var(--card-side);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* Amtliche Warnung des Tages */
+.daily-warning-line {
+  display: flex;
+  flex: 0 0 100%;
+  order: 3;
+  align-items: flex-start;
+  gap: 0.4375rem;
+  min-width: 0;
+  padding-top: 0.125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.daily-warning-line strong {
+  color: var(--text-1);
+}
+
+.warning-sign {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.ws-shape {
+  fill: var(--c);
+  stroke: var(--c);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.ws-mark {
+  stroke: var(--sheet);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* Der Zeitraum bricht nicht um */
+.dw-span {
+  white-space: nowrap;
+}
+
+/* Auf schmalen Listen steht die zweite Warnung erst im aufgeklappten Tag */
+.dw-others {
+  display: none;
+}
+
+/* Sehr schmal, etwa bei großer Schrift: Wochentag kurz, der Text der Wetterlage steht unter dem Symbol */
+@container daily (max-width: 21rem) {
+  .daily-date-cell {
+    flex-basis: 3.75rem;
+  }
+
+  .daily-condition-cell {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+  }
+
+  .daily-cond-text {
+    max-width: 100%;
+    hyphens: auto;
+  }
+
+  .day-full {
+    display: none;
+  }
+
+  .day-short {
+    display: inline;
+  }
+
+  .dsm-chart {
+    display: none;
+  }
+}
+
+/* Breit: eine Zeile je Tag mit Spaltenköpfen */
+@container daily (min-width: 47.5rem) {
+  .daily-table-header,
+  .daily-interactive-row {
+    display: grid;
+    grid-template-columns: 6.25rem minmax(7.5rem, 1fr) 12.5rem 9.25rem 5.5rem 0.75rem;
+  }
+
+  .daily-interactive-row::before {
+    content: none;
+  }
+
+  .daily-table-header {
+    gap: 0.625rem;
+    padding: 0 var(--card-side) 0.5rem;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-3);
+  }
+
+  .dth-temp {
+    text-align: right;
+  }
+
+  .daily-interactive-row > * {
+    grid-row: 1;
+  }
+
+  .daily-interactive-row > .daily-warning-line {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .dw-others {
+    display: inline;
+  }
+
+  .daily-precip-cell {
+    grid-column: 3;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .daily-sun-cell {
+    grid-column: 4;
+  }
+
+  .daily-temp-cell {
+    grid-column: 5;
+  }
+
+  .daily-expand-chevron {
+    grid-column: 6;
+  }
+}
+
+@container daily (min-width: 57.5rem) {
+  .daily-table-header,
+  .daily-interactive-row {
+    grid-template-columns: 6.25rem minmax(9rem, 1fr) 12.5rem 18rem 5.5rem 0.75rem;
+  }
+
+  .daily-astro-pill {
+    display: inline;
+  }
+}
+
+/* --- Aufgeklappter Tag --------------------------------------------------------------------------------------------------- */
+
+.daily-inline-accordion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: 0.25rem var(--card-side) 1rem;
+}
+
+.day-warnings {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.warning-timeline li {
+  display: grid;
+  grid-template-columns: 4.75rem 0.875rem minmax(0, 1fr);
+  gap: 0 0.625rem;
+}
+
+.wt-time {
+  font-weight: 700;
+  text-align: right;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Punkt zum Schritt, darunter die Linie in der Farbe der Stufe, die bis zum nächsten gilt */
+.wt-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 0.125rem;
+}
+
+.wt-marker::before {
+  content: "";
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 3px solid var(--c);
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.wt-marker.is-end::before {
+  border-color: var(--text-3);
+  background: none;
+}
+
+.warning-timeline li:not(:last-child) .wt-marker::after {
+  content: "";
+  flex: 1;
+  width: 4px;
+  margin-block: 0.1875rem 0.0625rem;
+  border-radius: 2px;
+  background: var(--next);
+}
+
+.wt-text {
+  display: grid;
+  gap: 0.125rem;
+  align-content: start;
+  padding-bottom: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.warning-timeline li:last-child .wt-text {
+  padding-bottom: 0;
+}
+
+.wt-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+}
+
+.wt-title strong {
+  font-size: var(--text-md);
+  color: var(--text-1);
+}
+
+.dw-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.dw-link {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* Bei großer Schrift auf schmalem Bildschirm steht die Uhrzeit über dem Text */
+@container daily (max-width: 21rem) {
+  .warning-timeline li {
+    grid-template-columns: 0.875rem minmax(0, 1fr);
+  }
+
+  .wt-marker {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+
+  .wt-time,
+  .wt-text {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+.inline-day-facts {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.inline-day-notes {
+  display: grid;
+  gap: 0.375rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.inline-footer-actions > .action-btn {
+  width: 100%;
+}
+
+@container daily (min-width: 46rem) {
+  .daily-inline-accordion {
+    grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+.day-chart-hud {
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  color: var(--text-3);
+}
+
+.dch-active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.875rem;
+  font-weight: 600;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-chart {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  column-gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+/* Drei Reihen über einer Zeitachse; Symbole und Verlauf haben dieselben Höhen */
+.dc-temp {
+  height: 7.5rem;
+  padding-block: 1.625rem 1.5rem;
+}
+
+/* Heute steht „Jetzt“ in einer eigenen Zeile über der Höchsttemperatur */
+.day-chart:has(.dc-now) .dc-temp {
+  height: 8.5rem;
+  padding-top: 2.625rem;
+}
+
+.dc-sun,
+.dc-precip {
+  height: 2.75rem;
+  padding-top: 0.625rem;
+}
+
+.dc-icons > span {
+  display: flex;
+  align-items: flex-end;
+}
+
+.dc-icons > .dc-temp {
+  align-items: center;
+}
+
+.day-chart-svg-wrap {
+  position: relative;
+  border-radius: 0.25rem;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.dc-curve {
+  position: relative;
+  height: 100%;
+}
+
+.dc-zone,
+.dc-hour,
+.dc-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+/* Über den Reihen bleibt eine Zeile frei, in der „Nacht“ und „Tag“ stehen */
+.has-sky :is(.dc-icons, .day-chart-svg-wrap) {
+  padding-top: 1.5rem;
+}
+
+.has-sky .dc-now {
+  top: 1.5rem;
+}
+
+.dc-zone {
+  container: sky / inline-size;
+  overflow: hidden;
+}
+
+.dc-zone.is-night {
+  background: var(--night-zone);
+}
+
+.dc-zone.is-day {
+  border-inline: 1px solid var(--day-edge);
+  background: var(--day-zone);
+}
+
+.dc-zone > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 1.5rem;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.dc-zone b {
+  font-weight: 600;
+}
+
+/* In kurzen Sommernächten reicht der Platz nur für das Symbol */
+@container sky (max-width: 4rem) {
+  .dc-zone b {
+    display: none;
+  }
+}
+
+/* Kurve und Balken liegen über den Flächen und behalten ihre Farben */
+.dc-row {
+  position: relative;
+}
+
+.dc-hour {
+  width: calc(100% / 24);
+  border-radius: 0.25rem;
+  background: rgb(var(--ink) / 0.16);
+}
+
+.dc-now {
+  z-index: 1;
+  border-left: 1px solid var(--text-2);
+}
+
+.dc-now b {
+  position: absolute;
+  top: -0.125rem;
+  left: 0;
+  padding-inline: 0.25rem;
+  background: var(--sheet);
+  border-radius: 0.25rem;
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-1);
+  transform: translateX(-50%);
+}
+
+.dc-now b.is-first {
+  transform: none;
+}
+
+.dc-now b.is-last {
+  transform: translateX(-100%);
+}
+
+.inline-day-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dc-line {
+  fill: none;
+  stroke: var(--chart-orange);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dc-fill {
+  fill: var(--chart-orange);
+  opacity: 0.12;
+}
+
+.dc-label {
+  position: absolute;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Die Beschriftung steht über dem höchsten und unter dem tiefsten Punkt der Kurve */
+.dc-label.is-max {
+  transform: translate(-50%, calc(-100% - 0.375rem));
+}
+
+.dc-label.is-min {
+  transform: translate(-50%, 0.4375rem);
+}
+
+.dc-row.dc-sun,
+.dc-row.dc-precip {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  align-items: end;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.dc-row > i {
+  max-width: 1.5rem;
+  margin-inline: 1px;
+  border-radius: 3px 3px 0 0;
+  background: var(--chart-sun);
+}
+
+.dc-precip > i {
+  background: var(--c, var(--rain));
+}
+
+/* Auch kleine Mengen bleiben sichtbar */
+.dc-row > i.is-filled {
+  min-height: 2px;
+}
+
+.dc-axis {
+  position: relative;
+  grid-column: 2;
+  height: 1.25rem;
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+  color: var(--text-3);
+}
+
+.dc-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+@container daily (max-width: 20rem) {
+  .dc-axis .is-minor {
+    display: none;
+  }
+}
+
+.dc-suntimes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  margin-top: 0.5rem;
+  padding-left: 1.75rem;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+/* --- Kacheln ------------------------------------------------------------------------------------------------------------------ */
+
+.bento-grid {
+  container: bento / inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(clamp(7.5rem, 50% - 0.375rem, 8.75rem), (100% - 1.75rem) / 3), 1fr));
+  gap: 0.75rem;
+}
+
+.bento-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 8.25rem;
+  padding: 0.75rem 0.875rem;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .bento-item:hover {
+    border-color: var(--accent-line);
+  }
+}
+
+.bento-item .card-header {
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
+
+.bento-item .card-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* Kleine Geräte und große Schrift: Der Titel braucht den Platz des Pfeils */
+@container bento (max-width: 19rem) {
+  .bento-item {
+    padding-inline: 0.75rem;
+  }
+
+  .bento-item .card-title {
+    gap: 0.375rem;
+    font-size: var(--text-sm);
+  }
+
+  .bento-item .card-header > :not(.card-title) {
+    display: none;
+  }
+}
+
+.bento-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.bento-main-val {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-main-val small {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+
+.bento-sub-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.bento-hint,
+.sun-times-row {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.uv-bar-gauge {
+  position: relative;
+  height: 0.375rem;
+  margin-block: 0.5rem 0.25rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--scale-1), var(--scale-3) 35%, var(--scale-4) 60%, var(--scale-5) 85%, var(--scale-6));
+}
+
+.uv-pointer {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--sheet);
+  border-radius: 50%;
+  background: var(--text-1);
+  transform: translate(-50%, -50%);
+}
+
+/* Wind: Text links, Kompass rechts; der Pfeil zeigt, woher der Wind kommt */
+.compass-body {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.5rem;
+}
+
+.compass-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 4rem;
+  height: 4rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--tile);
+}
+
+.compass-dial.is-large {
+  width: 6rem;
+  height: 6rem;
+}
+
+.compass-dial.is-large > .compass-arrow {
+  width: 0.25rem;
+  height: 52%;
+}
+
+.compass-dial > span {
+  position: absolute;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+.compass-n { top: 0.1875rem; }
+.compass-e { right: 0.25rem; }
+.compass-s { bottom: 0.1875rem; }
+.compass-w { left: 0.25rem; }
+
+.compass-arrow {
+  width: 0.1875rem;
+  height: 44%;
+  border-radius: 2px;
+  background: linear-gradient(var(--level-3) 50%, var(--line-strong) 50%);
+}
+
+.sun-arc-svg {
+  display: block;
+  width: 100%;
+  max-width: 11rem;
+  height: auto;
+  margin-block: 0.25rem;
+  overflow: visible;
+}
+
+.sun-arc-track {
+  stroke: var(--line-strong);
+}
+
+.sun-arc-done {
+  stroke: var(--sky-sun);
+}
+
+#sun-arc-point,
+.sun-arc-point {
+  fill: var(--sky-sun);
+}
+
+.sun-times-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.sun-times-row strong {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* --- Wie sicher ist die Vorhersage? ------------------------------------------------------------------------------------------------- */
+
+.expert-accordion-shell {
+  padding: 0;
+}
+
+.expert-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.625rem var(--card-side);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.emb-icon {
+  flex: none;
+  font-size: 1.125rem;
+}
+
+.emb-text-wrap {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.emb-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.emb-desc {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.emb-arrow {
+  flex: none;
+  color: var(--accent);
+  transition: transform 0.2s ease;
+}
+
+.expert-mode-btn.is-expanded .emb-arrow {
+  transform: rotate(180deg);
+}
+
+.expert-details-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0 var(--card-side) 1rem;
+}
+
+.expert-details-container.is-hidden {
+  display: none;
+}
+
+/* Zwei Abschnitte derselben Karte, nur durch eine Linie getrennt */
+.expert-details-container > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}

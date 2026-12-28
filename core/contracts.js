@@ -1,212 +1,107 @@
 /**
- * BEST WEATHER — Runtime Schema Validation & Contract Layer (Task 4a)
- * Sanitizes and normalizes third-party API payloads (Open-Meteo, LAWIS)
- * to guarantee complete type-safety and eliminate undefined/null runtime errors.
+ * BEST WEATHER — Prüfung der Antworten fremder Dienste
+ * Sichert Typen und Wertebereiche. Fehlende Werte bleiben null, nichts wird aufgefüllt.
  */
 
 import { DEFAULT_FALLBACK_LOCATION } from './constants.js';
 
+/** Gleicher Ort: höchstens rund 500 m auseinander. */
+export const isSamePlace = (a, b) => Boolean(a && b) && Math.abs(a.lat - b.lat) < 0.005 && Math.abs(a.lon - b.lon) < 0.005;
+
+/** Name eines Ortes für sich allein: Als Favorit oder im Widget wäre „Mein Standort“ bald falsch. */
+export function plainPlaceName({ name, isGps }) {
+  if (!isGps) return name;
+  return name.match(/\((.+)\)$/)?.[1] || 'Gespeicherter Standort';
+}
+
 /**
- * @typedef {Object} ValidatedLocation
+ * @typedef {Object} Place
  * @property {string} name
  * @property {number} lat
  * @property {number} lon
- * @property {number} elevation
+ * @property {number | null} elevation  null, solange die Höhe nicht bekannt ist
  * @property {string} country
  * @property {boolean} isMountain
+ * @property {boolean} [isGps]
+ * @property {string} [postcode]
+ * @property {string} [regionLabel]
+ * @property {number} [updatedAt]  Zeitpunkt der Ortung
  */
 
+const HIGH_PLACE_FROM_M = 1100;
+
 /**
- * Validates and normalizes location coordinates and elevation
+ * Bringt einen Ort in Form. Ohne brauchbare Koordinaten gilt der Standardort.
  * @param {any} raw
- * @returns {ValidatedLocation}
+ * @returns {Place}
  */
 export function validateLocation(raw) {
-  if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_FALLBACK_LOCATION };
-  }
+  const lat = Number(raw?.lat ?? raw?.latitude ?? NaN);
+  const lon = Number(raw?.lon ?? raw?.longitude ?? NaN);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { ...DEFAULT_FALLBACK_LOCATION };
 
-  const rawLat = typeof raw.lat === 'number' ? raw.lat : Number(raw.latitude);
-  const rawLon = typeof raw.lon === 'number' ? raw.lon : Number(raw.longitude);
-  const lat = Number.isFinite(rawLat) ? Math.max(-90, Math.min(90, rawLat)) : DEFAULT_FALLBACK_LOCATION.lat;
-  const lon = Number.isFinite(rawLon) ? Math.max(-180, Math.min(180, rawLon)) : DEFAULT_FALLBACK_LOCATION.lon;
-  const rawElev = Number(raw.elevation);
-  const elevation = (raw.elevation !== null && raw.elevation !== undefined && Number.isFinite(rawElev))
-    ? Math.round(rawElev)
-    : DEFAULT_FALLBACK_LOCATION.elevation;
-  const name = typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : 'Unbekannter Ort';
-  const country = typeof raw.country === 'string' ? raw.country : '';
-  const isMountain = Boolean(raw.isMountain !== undefined ? raw.isMountain : elevation >= 1100);
-
-  const validated = {
-    name,
-    lat,
-    lon,
+  const elevation = typeof raw.elevation === 'number' && Number.isFinite(raw.elevation) ? Math.round(raw.elevation) : null;
+  /** @type {Place} */
+  const place = {
+    name: String(raw.name || '').trim() || 'Unbekannter Ort',
+    lat: Math.max(-90, Math.min(90, lat)),
+    lon: Math.max(-180, Math.min(180, lon)),
     elevation,
-    country,
-    isMountain
+    country: String(raw.country || ''),
+    isMountain: Boolean(raw.isMountain ?? (elevation !== null && elevation >= HIGH_PLACE_FROM_M))
   };
-  if (raw.isGps !== undefined) validated.isGps = Boolean(raw.isGps);
-  if (raw.postcode) validated.postcode = String(raw.postcode);
-  if (raw.regionLabel) validated.regionLabel = String(raw.regionLabel);
-  if (Number.isFinite(Number(raw.updatedAt))) validated.updatedAt = Number(raw.updatedAt);
-  if (raw.source) validated.source = String(raw.source);
-  if (raw.isAutoDetect !== undefined) validated.isAutoDetect = Boolean(raw.isAutoDetect);
-  return validated;
+  if (raw.isGps) place.isGps = true;
+  if (raw.postcode) place.postcode = String(raw.postcode);
+  if (raw.regionLabel) place.regionLabel = String(raw.regionLabel);
+  if (Number.isFinite(raw.updatedAt)) place.updatedAt = raw.updatedAt;
+  return place;
 }
 
+const finiteOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Wertebereiche; was fehlt, bleibt null und wird in der Oberfläche als „–“ gezeigt. */
+const LIMITS = {
+  relative_humidity_2m: [0, 100], cloud_cover: [0, 100], precipitation_probability: [0, 100],
+  precipitation: [0, Infinity], snowfall: [0, Infinity], snow_depth: [0, Infinity],
+  wind_speed_10m: [0, Infinity], wind_gusts_10m: [0, Infinity], uv_index: [0, Infinity], visibility: [0, Infinity], cape: [0, Infinity]
+};
+
+function clean(key, value) {
+  const v = finiteOrNull(value);
+  if (v === null) return null;
+  const range = LIMITS[key];
+  return range ? Math.max(range[0], Math.min(range[1], v)) : v;
+}
+
+const CURRENT_FIELDS = [
+  'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'precipitation', 'snowfall', 'weather_code',
+  'cloud_cover', 'pressure_msl', 'surface_pressure', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'uv_index'
+];
+
 /**
- * Validates and normalizes current weather telemetry
+ * Aktuelle Werte ohne erfundene Ersatzwerte. Ohne Temperatur ist der Datensatz unbrauchbar (null).
  * @param {any} cur
- * @returns {Object}
+ * @returns {Record<string, any> | null}
  */
 export function validateCurrentWeather(cur) {
-  if (!cur || typeof cur !== 'object') {
-    return null;
-  }
-
-  const num = (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb;
-  const temp2m = num(cur.temperature_2m, 12.0);
-  return {
-    temperature_2m: temp2m,
-    apparent_temperature: num(cur.apparent_temperature, temp2m),
-    relative_humidity_2m: Math.max(0, Math.min(100, num(cur.relative_humidity_2m, 60))),
-    is_day: cur.is_day === 0 ? 0 : 1,
-    precipitation: Math.max(0, num(cur.precipitation, 0)),
-    rain: Math.max(0, num(cur.rain, 0)),
-    showers: Math.max(0, num(cur.showers, 0)),
-    snowfall: Math.max(0, num(cur.snowfall, 0)),
-    weather_code: num(cur.weather_code, 0),
-    cloud_cover: Math.max(0, Math.min(100, num(cur.cloud_cover, 30))),
-    pressure_msl: num(cur.pressure_msl, 1013.2),
-    surface_pressure: num(cur.surface_pressure, 955.0),
-    wind_speed_10m: Math.max(0, num(cur.wind_speed_10m, 12.0)),
-    wind_direction_10m: ((num(cur.wind_direction_10m, 240) % 360) + 360) % 360,
-    wind_gusts_10m: Math.max(0, num(cur.wind_gusts_10m, 18.0)),
-    uv_index: Math.max(0, num(cur.uv_index, 3.0))
-  };
-}
-
-/**
- * Validates and normalizes hourly weather dataset
- * @param {any} hourly
- * @returns {Object|null}
- */
-export function validateHourlyWeather(hourly) {
-  if (!hourly || typeof hourly !== 'object' || !Array.isArray(hourly.time) || hourly.time.length === 0) {
-    return null;
-  }
-
-  const length = hourly.time.length;
-  const sanitizeArray = (arr, defaultValue = 0, zeroLeading = false) => {
-    if (!Array.isArray(arr)) return new Array(length).fill(defaultValue);
-    let lastValid = defaultValue;
-    if (!zeroLeading) {
-      for (let i = 0; i < arr.length; i++) {
-        if (typeof arr[i] === 'number' && Number.isFinite(arr[i])) {
-          lastValid = arr[i];
-          break;
-        }
-      }
-    }
-    const out = new Array(length);
-    for (let i = 0; i < length; i++) {
-      const v = arr[i];
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        lastValid = v;
-        out[i] = v;
-      } else {
-        out[i] = zeroLeading ? defaultValue : lastValid;
-      }
-    }
-    return out;
-  };
-
-  const sanitizeIsDay = (arr) => {
-    const deriveFromTime = (idx) => {
-      const d = new Date(hourly.time[idx]);
-      const h = !isNaN(d.getTime()) ? d.getHours() : 12;
-      return (h >= 6 && h <= 20) ? 1 : 0;
-    };
-    if (Array.isArray(arr) && arr.length === length) {
-      return arr.map((v, idx) => (v === 0 || v === 1) ? v : deriveFromTime(idx));
-    }
-    return hourly.time.map((_, idx) => deriveFromTime(idx));
-  };
-
-  const result = {
-    time: hourly.time,
-    is_day: sanitizeIsDay(hourly.is_day),
-    temperature_2m: sanitizeArray(hourly.temperature_2m, 10.0),
-    apparent_temperature: sanitizeArray(hourly.apparent_temperature, 10.0),
-    relative_humidity_2m: sanitizeArray(hourly.relative_humidity_2m, 60),
-    dew_point_2m: sanitizeArray(hourly.dew_point_2m, 3.0),
-    precipitation: sanitizeArray(hourly.precipitation, 0, true),
-    precipitation_probability: sanitizeArray(hourly.precipitation_probability, 0, true),
-    weather_code: sanitizeArray(hourly.weather_code, 0, true),
-    wind_speed_10m: sanitizeArray(hourly.wind_speed_10m, 10.0),
-    wind_direction_10m: sanitizeArray(hourly.wind_direction_10m, 180),
-    wind_gusts_10m: sanitizeArray(hourly.wind_gusts_10m, 15.0),
-    pressure_msl: sanitizeArray(hourly.pressure_msl, 1013.0),
-    surface_pressure: sanitizeArray(hourly.surface_pressure, 955.0),
-    cloud_cover: sanitizeArray(hourly.cloud_cover, 50),
-    uv_index: sanitizeArray(hourly.uv_index, 0),
-    freezing_level_height: sanitizeArray(hourly.freezing_level_height, 2200),
-    global_tilted_irradiance: sanitizeArray(hourly.global_tilted_irradiance, 0)
-  };
-
-  // Erhalte alle 3D-Druckflächen (*hPa) und Strahlungsgrößen für physikalische Alpin-Modellierung
-  for (const [key, value] of Object.entries(hourly)) {
-    if (!(key in result) && Array.isArray(value)) {
-      result[key] = value;
-    }
-  }
-
+  if (!cur || typeof cur !== 'object' || finiteOrNull(cur.temperature_2m) === null) return null;
+  /** @type {Record<string, any>} */
+  const result = { time: typeof cur.time === 'string' ? cur.time : null, is_day: cur.is_day === 0 || cur.is_day === 1 ? cur.is_day : null };
+  for (const key of CURRENT_FIELDS) result[key] = clean(key, cur[key]);
   return result;
 }
 
 /**
- * Validates multi-model ensemble comparisons (ECMWF vs GFS)
- * @param {any} mm
- * @returns {Object|null}
+ * Stundenwerte: jede Reihe so lang wie die Zeitreihe, Lücken als null.
+ * @param {any} hourly
+ * @returns {Record<string, any[]> | null}
  */
-export function validateMultiModel(mm) {
-  if (!mm || typeof mm !== 'object' || !mm.ecmwf || !mm.gfs) {
-    return null;
+export function validateHourlyWeather(hourly) {
+  if (!hourly || typeof hourly !== 'object' || !Array.isArray(hourly.time) || hourly.time.length === 0) return null;
+  /** @type {Record<string, any[]>} */
+  const result = { time: hourly.time };
+  for (const [key, values] of Object.entries(hourly)) {
+    if (key !== 'time' && Array.isArray(values)) result[key] = hourly.time.map((_, i) => clean(key, values[i]));
   }
-
-  return {
-    timestamp: mm.timestamp || new Date().toISOString(),
-    elevation: typeof mm.elevation === 'number' ? mm.elevation : null,
-    consensusScore: typeof mm.consensusScore === 'number' ? Math.max(50, Math.min(99, mm.consensusScore)) : 82,
-    consensusText: mm.consensusText || 'Gute Modell-Übereinstimmung',
-    hourlyTime: Array.isArray(mm.hourlyTime) ? mm.hourlyTime : [],
-    strategy: mm.strategy || null,
-    weights: mm.weights || null,
-    activeRegionalModel: mm.activeRegionalModel || null,
-    regional: mm.regional || null,
-    icon: mm.icon || null,
-    weightedConsensus: mm.weightedConsensus || null,
-    ensembleSpread: mm.ensembleSpread || null,
-    ecmwf: {
-      name: mm.ecmwf.name || 'ECMWF IFS 0.25°',
-      origin: mm.ecmwf.origin || 'Europäisches Zentrum für mittelfristige Wettervorhersage',
-      currentTemp: typeof mm.ecmwf.currentTemp === 'number' ? mm.ecmwf.currentTemp : null,
-      precip24h: typeof mm.ecmwf.precip24h === 'number' ? mm.ecmwf.precip24h : 0,
-      maxWind24h: typeof mm.ecmwf.maxWind24h === 'number' ? mm.ecmwf.maxWind24h : 0,
-      hourlyTemp: Array.isArray(mm.ecmwf.hourlyTemp) ? mm.ecmwf.hourlyTemp : [],
-      hourlyPrecip: Array.isArray(mm.ecmwf.hourlyPrecip) ? mm.ecmwf.hourlyPrecip : [],
-      hourlyWind: Array.isArray(mm.ecmwf.hourlyWind) ? mm.ecmwf.hourlyWind : []
-    },
-    gfs: {
-      name: mm.gfs.name || 'GFS Seamless',
-      origin: mm.gfs.origin || 'US NOAA',
-      currentTemp: typeof mm.gfs.currentTemp === 'number' ? mm.gfs.currentTemp : null,
-      precip24h: typeof mm.gfs.precip24h === 'number' ? mm.gfs.precip24h : 0,
-      maxWind24h: typeof mm.gfs.maxWind24h === 'number' ? mm.gfs.maxWind24h : 0,
-      hourlyTemp: Array.isArray(mm.gfs.hourlyTemp) ? mm.gfs.hourlyTemp : [],
-      hourlyPrecip: Array.isArray(mm.gfs.hourlyPrecip) ? mm.gfs.hourlyPrecip : [],
-      hourlyWind: Array.isArray(mm.gfs.hourlyWind) ? mm.gfs.hourlyWind : []
-    }
-  };
+  return result.temperature_2m?.some((v) => v !== null) ? result : null;
 }

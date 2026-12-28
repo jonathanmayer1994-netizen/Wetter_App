@@ -1,11 +1,8 @@
 /**
- * Autonomous iOS-PWA & Service-Worker Update-Engine Bootstrapper
- * Dead-code eliminated in `build:ios` via ENABLE_WEB_SW build-time flag.
+ * BEST WEATHER — Start der Aktualisierung (nur Web-App)
+ *
+ * Eigene Datei neben app.js: Startet eine fehlerhafte Version nicht, findet das Gerät trotzdem die nächste.
  */
 import { ENABLE_WEB_SW } from './platformFeatures.js';
 
-if (ENABLE_WEB_SW) {
-  import('./appUpdater.js').then(({ initAppUpdater }) => {
-    initAppUpdater();
-  });
-}
+if (ENABLE_WEB_SW) import('./appUpdater.js').then(({ initAppUpdater }) => initAppUpdater());

@@ -1,17 +1,20 @@
 /**
- * BEST WEATHER — Official weather warnings
+ * BEST WEATHER — Amtliche Wetterwarnungen
  *
- * Asks the service that is responsible for a point and converts the answer into one format.
- * A result is only 'ok' when the responsible service answered completely. "No warnings" and
- * "could not be checked" are therefore never mixed up.
+ * Fragt den Dienst, der für einen Punkt zuständig ist, und bringt die Antwort in ein Format. 'ok' heißt: Der
+ * zuständige Dienst hat vollständig geantwortet. „Keine Warnung“ und „nicht geprüft“ sind damit nie verwechselt.
  *
- * DWD (via Bright Sky), GeoSphere Austria, NWS (USA), Environment Canada, MET Norway and, in the
- * iOS app, MeteoAlarm for Switzerland/Liechtenstein, Italy, France and Slovenia. MeteoAlarm feeds
- * do not allow browser access, so the web version only links there.
+ * DWD (über Bright Sky), GeoSphere Austria, NWS (USA), Environment Canada und in der iOS-App MeteoAlarm für
+ * Schweiz/Liechtenstein, Italien, Frankreich und Slowenien. MeteoAlarm lässt keine Abfrage aus dem Browser zu,
+ * deshalb verlinkt die Web-App nur. MET Norway verlangt eine Kontaktadresse in der Kennung des Programms, die ein
+ * Browser nicht senden kann; auch Norwegen ist deshalb nur verlinkt.
  */
 
 import { locateWarningArea } from './geo/areaLookup.js';
 import { pointInGeoJsonGeom, pointInRing } from './geo/terrain.js';
+
+const CANADA_URL = 'https://weather.gc.ca/mainmenu/alert_menu_e.html';
+const NORWAY_URL = 'https://www.yr.no/en/map/warnings';
 
 export const WARNING_LEVELS = Object.freeze({
   1: { name: 'Gelb', color: '#facc15', textColor: '#000000' },
@@ -20,8 +23,8 @@ export const WARNING_LEVELS = Object.freeze({
   4: { name: 'Violett', color: '#7e22ce', textColor: '#ffffff' }
 });
 
-/** Text required by the MeteoAlarm terms of use. */
-export const METEOALARM_NOTICE = 'Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org.';
+/** Diesen Text verlangen die Nutzungsbedingungen von MeteoAlarm. */
+const METEOALARM_NOTICE = 'Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org.';
 
 const METEOALARM_COUNTRIES = Object.freeze({
   CH: { feed: 'switzerland', name: 'MeteoSchweiz / MeteoAlarm' },
@@ -30,12 +33,13 @@ const METEOALARM_COUNTRIES = Object.freeze({
   SI: { feed: 'slovenia', name: 'ARSO / MeteoAlarm' }
 });
 
-/** Names that differ between the feeds and the area file. */
+/** Namen, die in den Meldungen anders lauten als in der Gebietsdatei. */
 const AREA_ALIASES = Object.freeze({
   emiliaeromagna: ['emiliaromagna'],
   parisetpetitecouronne: ['paris', 'hautsdeseine', 'seinesaintdenis', 'valdemarne']
 });
 
+/** @type {Array<[RegExp, string]>} */
 const METEOALARM_TYPES = [
   [/avalanche/i, 'Lawinen'], [/thunderstorm/i, 'Gewitter'], [/rain[- ]?flood/i, 'Regen und Überflutung'],
   [/flood/i, 'Hochwasser'], [/snow|ice|icing/i, 'Schnee und Glätte'], [/wind|gale|storm/i, 'Wind'],
@@ -53,7 +57,17 @@ const parseMs = (value) => {
 const text = (value) => String(value ?? '').replace(/\r/g, '').trim();
 const letters = (value) => text(value).toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
 
-/** Current and announced warnings, most severe first, then by start. */
+const SMALL_WORDS = new Set(['mit', 'und', 'starker', 'starkes', 'starke', 'starkem', 'schwerer', 'schweres', 'schwere', 'schweren', 'strenger', 'leichter',
+  'heftiger', 'heftigem', 'ergiebiger', 'extrem', 'extremer', 'extremes', 'extreme', 'extremem', 'extremen', 'orkanartige', 'orkanartigen', 'sehr']);
+
+/** Der DWD schreibt Ereignisse in Großbuchstaben: Aus „STARKES GEWITTER“ wird „Starkes Gewitter“. */
+function readableEvent(name) {
+  if (name !== name.toUpperCase()) return name;
+  return name.toLowerCase().split(' ')
+    .map((word, i) => (i > 0 && SMALL_WORDS.has(word) ? word : word.replace(/(^|-)\p{L}/gu, (c) => c.toUpperCase()))).join(' ');
+}
+
+/** Laufende und angekündigte Warnungen, die schwerste zuerst, dann nach Beginn. */
 function tidy(warnings, nowMs) {
   const seen = new Set();
   return warnings
@@ -70,7 +84,7 @@ export function parseBrightSkyAlerts(json) {
   return json.alerts.filter((a) => a.status !== 'test').map((a) => ({
     agency: 'Deutscher Wetterdienst',
     level: CAP_LEVELS[a.severity] || 1,
-    event: text(a.event_de || a.event_en),
+    event: readableEvent(text(a.event_de || a.event_en)),
     headline: text(a.headline_de || a.headline_en),
     description: text(a.description_de),
     instruction: text(a.instruction_de),
@@ -135,30 +149,9 @@ export function parseCanadaAlerts(json, lat, lon) {
       onsetMs: parseMs(p.validity_datetime || p.publication_datetime),
       expiresMs: parseMs(p.event_end_datetime || p.expiration_datetime),
       sentMs: parseMs(p.publication_datetime),
-      url: 'https://weather.gc.ca/warnings/index_e.html',
+      url: CANADA_URL,
       lang: 'en'
     }));
-}
-
-export function parseMetNorwayAlerts(json) {
-  if (!Array.isArray(json?.features)) return null;
-  return json.features.filter((f) => f?.properties && f.properties.geographicDomain !== 'marine').map((f) => {
-    const p = f.properties;
-    const [from, to] = f.when?.interval || [];
-    return {
-      agency: 'MET Norway',
-      level: Math.min(3, Math.max(1, (parseInt(p.awareness_level, 10) || 2) - 1)),
-      event: text(p.eventAwarenessName || p.event),
-      headline: text(p.area),
-      description: [p.description, p.consequences].map(text).filter(Boolean).join('\n\n'),
-      instruction: text(p.instruction),
-      onsetMs: parseMs(from),
-      expiresMs: parseMs(p.eventEndingTime || to),
-      sentMs: parseMs(from),
-      url: /^https:\/\//.test(p.web || '') ? p.web : 'https://www.met.no/',
-      lang: 'en'
-    };
-  });
 }
 
 const xmlText = (value) => text(value).replace(/&(lt|gt|quot|apos|amp|#(\d+)|#x([\da-f]+));/gi, (_, name, dec, hex) => {
@@ -167,10 +160,10 @@ const xmlText = (value) => text(value).replace(/&(lt|gt|quot|apos|amp|#(\d+)|#x(
 });
 
 /**
- * MeteoAlarm atom feed of one country.
+ * Meldungen von MeteoAlarm für ein Land.
  * @param {string} xml
  * @param {{lat:number, lon:number, nearNames:string[], knownNames:Set<string>, agency:string}} place
- * @returns {{warnings:object[], complete:boolean}|null} complete=false if an entry could not be assigned to an area
+ * @returns {{warnings:object[], complete:boolean}|null} complete=false, wenn sich eine Meldung keinem Gebiet zuordnen ließ
  */
 export function parseMeteoAlarmFeed(xml, { lat, lon, nearNames, knownNames, agency }) {
   if (typeof xml !== 'string' || !/<feed[\s>]/.test(xml) || !/<\/feed>\s*$/.test(xml)) return null;
@@ -182,7 +175,10 @@ export function parseMeteoAlarmFeed(xml, { lat, lon, nearNames, knownNames, agen
     if (tag('cap:status') !== 'Actual' || tag('cap:message_type') === 'Cancel') continue;
     const area = tag('cap:areaDesc');
     const polygons = [...entry.matchAll(/<cap:polygon>([\s\S]*?)<\/cap:polygon>/g)]
-      .map((m) => m[1].trim().split(/\s+/).map((pair) => pair.split(',').map(Number).reverse()));
+      .map((m) => m[1].trim().split(/\s+/).map((pair) => {
+        const [ringLat, ringLon] = pair.split(',').map(Number);
+        return /** @type {[number, number]} */ ([ringLon, ringLat]);
+      }));
     let applies;
     if (polygons.length) {
       applies = polygons.some((ring) => pointInRing(lon, lat, ring));
@@ -217,7 +213,7 @@ const notCovered = (err) => err?.status === 404 || err?.status === 400;
  * @param {number} lat
  * @param {number} lon
  * @param {{fetchJson:(url:string)=>Promise<any>, fetchFeed?:((country:string)=>Promise<string>)|null, nowMs?:number}} io
- *   fetchJson must throw errors with `status` for HTTP errors; fetchFeed only exists in the iOS app.
+ *   fetchJson muss bei HTTP-Fehlern einen Fehler mit `status` werfen; fetchFeed gibt es nur in der iOS-App.
  * @returns {Promise<{status:'ok'|'unavailable'|'unsupported', warnings:object[], source:string, sourceUrl:string, notice?:string, checkedMs:number}>}
  */
 export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = null, nowMs = Date.now() }) {
@@ -227,7 +223,7 @@ export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = nu
     ({ status, source, sourceUrl, warnings: tidy(warnings, nowMs), notice, checkedMs: nowMs });
   const failures = [];
 
-  /** Returns a result if the service covers the point, otherwise null. */
+  /** Ergebnis, wenn der Dienst für den Punkt zuständig ist, sonst null */
   const ask = async (box, source, sourceUrl, url, parse) => {
     if (!inBox(lat, lon, box)) return null;
     try {
@@ -248,11 +244,7 @@ export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = nu
 
   if (inBox(lat, lon, [41, 72, -6, 32])) {
     const { country, nearNames, knownNames } = locateWarningArea(lat, lon);
-    if (country === 'NO') {
-      const no = await ask([57, 72, 4, 32], 'MET Norway', 'https://www.yr.no/en/warnings',
-        `https://api.met.no/weatherapi/metalerts/2.0/current.json?lat=${la}&lon=${lo}&lang=en`, parseMetNorwayAlerts);
-      return no || failures.pop() || result('unavailable', 'MET Norway', 'https://www.met.no/');
-    }
+    if (country === 'NO') return result('unsupported', 'MET Norway', NORWAY_URL);
     const service = METEOALARM_COUNTRIES[country];
     if (service) {
       const url = 'https://www.meteoalarm.org/';
@@ -269,9 +261,9 @@ export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = nu
   const america = await ask([-15, 72, -180, -60], 'National Weather Service', 'https://www.weather.gov/alerts',
     `https://api.weather.gov/alerts/active?point=${la},${lo}`, parseNwsAlerts);
   if (america) return america;
-  // Only ask Canada after the NWS has said the point is outside the USA.
+  // Kanada erst fragen, wenn der NWS den Punkt außerhalb der USA sieht
   if (!failures.length) {
-    const canada = await ask([41.6, 84, -141.1, -52], 'Environment and Climate Change Canada', 'https://weather.gc.ca/warnings/index_e.html',
+    const canada = await ask([41.6, 84, -141.1, -52], 'Environment and Climate Change Canada', CANADA_URL,
       `https://api.weather.gc.ca/collections/weather-alerts/items?f=json&bbox=${[lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01].map((v) => v.toFixed(3)).join(',')}&lang=en&limit=100`,
       (json) => parseCanadaAlerts(json, lat, lon));
     if (canada) return canada;
@@ -280,17 +272,17 @@ export async function loadOfficialWarnings(lat, lon, { fetchJson, fetchFeed = nu
 }
 
 /**
- * GeoSphere Austria only warns for permanently settled areas and explicitly not for the high mountains
- * (portale.geosphere.at, "Warninfo"). It names no altitude; 1500 m is a cautious limit below the highest villages.
+ * GeoSphere Austria warnt nur für dauerhaft besiedelte Gebiete und ausdrücklich nicht für das Hochgebirge
+ * (portale.geosphere.at, „Warninfo“). Eine Höhe nennt der Dienst nicht; 1500 m ist vorsichtig unter den höchsten Dörfern gewählt.
  */
-export const SETTLED_AREA_MAX_M = 1500;
+const SETTLED_AREA_MAX_M = 1500;
 
-/** True if "no warning" says nothing about this place because the service does not cover its altitude. */
+/** Ob „keine Warnung“ hier nichts aussagt, weil der Dienst diese Höhe nicht abdeckt. */
 export function isAboveWarningArea(result, elevation) {
   return result?.source === 'GeoSphere Austria' && !(Number(elevation ?? NaN) <= SETTLED_AREA_MAX_M);
 }
 
-/** Warnings that overlap a time span. */
+/** Warnungen, die sich mit einem Zeitraum überschneiden. */
 export function warningsForSpan(warnings, startMs, endMs) {
   return (warnings || []).filter((w) => (w.onsetMs ?? -Infinity) <= endMs && (w.expiresMs ?? Infinity) >= startMs);
 }

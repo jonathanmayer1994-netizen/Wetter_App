@@ -1,10 +1,9 @@
 /**
- * BEST WEATHER — Pure Geo & Terrain Domain Helpers
- * Extracted from microEngine.js (Strangler-Fig P3) for reuse & unit testing.
+ * BEST WEATHER — Rechnen mit Gelände und Flächen
  */
 
 /**
- * Classifies alpine landform from Topographic Position Index (TPI) and slope tilt.
+ * Geländeform aus der Lage zur Umgebung (TPI: Höhe minus mittlere Höhe ringsum) und der Hangneigung.
  * @param {number} tpi
  * @param {number} tilt
  * @returns {string}
@@ -19,23 +18,17 @@ export function classifyLandform(tpi, tilt) {
 }
 
 /**
- * Formats compass azimuth (0–360°) into alpine aspect label.
+ * Name der Hangrichtung zu einer Himmelsrichtung in Grad.
  * @param {number} compassDeg
  * @returns {string}
  */
 export function getAspectName(compassDeg) {
-  if (compassDeg >= 337.5 || compassDeg < 22.5) return 'Nordwand (75°)';
-  if (compassDeg >= 22.5 && compassDeg < 67.5) return 'Nordostflanke (50°)';
-  if (compassDeg >= 67.5 && compassDeg < 112.5) return 'Ostwand / Ostflanke (50°)';
-  if (compassDeg >= 112.5 && compassDeg < 157.5) return 'Südostflanke (45°)';
-  if (compassDeg >= 157.5 && compassDeg < 202.5) return 'Südwand / Südhang (45°)';
-  if (compassDeg >= 202.5 && compassDeg < 247.5) return 'Südwestflanke (45°)';
-  if (compassDeg >= 247.5 && compassDeg < 292.5) return 'Westwand / Westflanke (50°)';
-  return 'Nordwestflanke (60°)';
+  const names = ['Nordhang', 'Nordosthang', 'Osthang', 'Südosthang', 'Südhang', 'Südwesthang', 'Westhang', 'Nordwesthang'];
+  return names[Math.round((((compassDeg % 360) + 360) % 360) / 45) % 8];
 }
 
 /**
- * Computes geodetic bearing between two WGS84 coordinates in degrees (0–360).
+ * Himmelsrichtung vom ersten zum zweiten Punkt in Grad (0–360).
  * @param {number} lat1
  * @param {number} lon1
  * @param {number} lat2
@@ -54,7 +47,7 @@ export function calculateBearing(lat1, lon1, lat2, lon2) {
 }
 
 /**
- * Ray-casting point-in-polygon check for GeoJSON linear rings ([lon, lat][]).
+ * Liegt der Punkt in einem GeoJSON-Ring ([lon, lat][])? Strahlverfahren.
  * @param {number} lon
  * @param {number} lat
  * @param {Array<[number, number]>} ring
@@ -76,20 +69,18 @@ export function pointInRing(lon, lat, ring) {
   return inside;
 }
 
+/** Ein Polygon ist sein Außenring ohne die Löcher darin. */
+const inPolygon = (lon, lat, [outer, ...holes]) => pointInRing(lon, lat, outer) && !holes.some((hole) => pointInRing(lon, lat, hole));
+
 /**
- * Checks whether (lon, lat) lies inside a GeoJSON Polygon or MultiPolygon geometry.
+ * Liegt der Punkt in einer GeoJSON-Fläche (Polygon oder MultiPolygon)?
  * @param {number} lon
  * @param {number} lat
  * @param {{ type?: string, coordinates?: any } | null | undefined} geom
  * @returns {boolean}
  */
 export function pointInGeoJsonGeom(lon, lat, geom) {
-  if (!geom || !geom.coordinates) return false;
-  if (geom.type === 'Polygon') {
-    return pointInRing(lon, lat, geom.coordinates[0]);
-  }
-  if (geom.type === 'MultiPolygon') {
-    return geom.coordinates.some((poly) => pointInRing(lon, lat, poly[0]));
-  }
-  return false;
+  if (!geom?.coordinates) return false;
+  if (geom.type === 'Polygon') return inPolygon(lon, lat, geom.coordinates);
+  return geom.type === 'MultiPolygon' && geom.coordinates.some((polygon) => inPolygon(lon, lat, polygon));
 }

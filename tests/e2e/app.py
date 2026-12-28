@@ -1,0 +1,272 @@
+"""
+Gemeinsame Bausteine der Browser-Tests: Testserver, App mit festen Antworten öffnen, Prüfungen zählen
+
+Jede Suite ist ein eigenes Programm mit `main("Name", run)`. Nach den eigenen Prüfungen folgen immer dieselben: keine Fehler im
+Protokoll, keine gesperrten Adressen, keine unbekannten Abfragen und kein Standort, der genauer als nötig weitergegeben wurde.
+
+BW_ROOT=dist-web  prüft den fertigen Bau statt der Quelldateien
+BW_ENGINE=webkit  prüft mit der Technik von Safari, wenn sie für Playwright installiert ist
+"""
+
+import functools
+import http.server
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from services import KEMPTEN, NOW, Services  # noqa: E402
+
+PHONE = (402, 874)
+DESKTOP = (1440, 900)
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def parse_request(self):
+        # Chromium hält Verbindungen auf Vorrat, die es noch vor dem Ausfall geöffnet hat
+        if self.server.is_down:
+            self.close_connection = True
+            return False
+        return super().parse_request()
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def copyfile(self, source, outputfile):
+        try:
+            super().copyfile(source, outputfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # sonst brechen gleichzeitige Ladevorgänge ab
+    daemon_threads = True
+    is_down = False  # gibt den Port nicht frei, sonst bekäme ihn eine andere Suite
+
+    def verify_request(self, request, client_address):
+        return not self.is_down
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+def start_server(root=None):
+    """Startet einen Server auf einem freien Port und gibt ihn zurück."""
+    folder = Path(root or os.environ.get("BW_ROOT") or ROOT)
+    handler = functools.partial(QuietHandler, directory=str(folder if folder.is_absolute() else ROOT / folder))
+    server = Server(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+# Mit 404 antworten diese Dienste für Orte außerhalb ihres Landes oder ohne Station in der Nähe
+NORMAL_LOGS = [r"status of 404 .*(api\.brightsky\.dev/(alerts|current_weather)|warnungen\.zamg\.at/)"]
+
+# Sammelt Verstöße gegen die Sicherheitsregeln der Seite
+WATCH_CSP = "window.__blocked = []; document.addEventListener('securitypolicyviolation', (e) => window.__blocked.push(e.effectiveDirective + ' ' + e.blockedURI));"
+
+
+class App:
+    """Eine geöffnete App. Kurze Namen für das, was die Prüfungen ständig brauchen."""
+
+    def __init__(self, suite, context, page, services, url):
+        self.suite, self.context, self.page, self.services, self.url = suite, context, page, services, url
+        self.errors, self.logs = [], []
+        self.allowed_logs = []
+        page.on("pageerror", lambda e: self.errors.append(str(e)[:300]))
+        page.on("console", lambda m: self.logs.append(f"{m.text[:300]} {m.location.get('url', '')}") if m.type == "error" else None)
+
+    def start(self, query="", place=None):
+        self.page.goto(f"{self.url}/index.html{query}", wait_until="domcontentloaded")
+        self.wait("() => !!window.loadLocation && !!window.state?.weatherData")
+        if place:
+            self.load(place)
+        return self
+
+    def reload(self):
+        self.page.reload(wait_until="domcontentloaded")
+        self.wait("() => !!window.loadLocation && !!window.state?.weatherData")
+
+    def load(self, place):
+        self.js("(place) => window.loadLocation(place, { forceRefresh: true })", place)
+        self.wait(f"() => document.getElementById('hero-location-name').textContent.includes({place['name']!r})")
+        self.pause(150)
+
+    def js(self, code, arg=None):
+        return self.page.evaluate(code, arg)
+
+    def wait(self, code, timeout=15000):
+        return self.page.wait_for_function(code, timeout=timeout)
+
+    def until(self, code, timeout=6000):
+        """Wie wait, meldet aber False statt abzubrechen."""
+        try:
+            self.page.wait_for_function(code, timeout=timeout)
+            return True
+        except Exception:
+            return False
+
+    def pause(self, ms):
+        self.page.wait_for_timeout(ms)
+
+    def all(self, selector):
+        return self.page.locator(selector)
+
+    def text(self, selector):
+        """Sichtbarer Text, Leerraum zusammengefasst; leer, wenn es das Element nicht gibt."""
+        found = self.page.locator(selector).first
+        return re.sub(r"\s+", " ", found.inner_text().replace("\u00ad", "")).strip() if found.count() else ""
+
+    def visible(self, selector):
+        return self.page.locator(selector).first.is_visible()
+
+    def click(self, selector):
+        self.page.locator(selector).first.click()
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+
+    def tab(self, name):
+        """Reiter über die sichtbare Leiste wählen, wie es ein Mensch täte."""
+        for selector in (f"#mobile-bottom-nav [data-tab='{name}']", f".main-tab-bar [data-tab='{name}']"):
+            button = self.page.locator(selector).first
+            if button.count() and button.is_visible():
+                button.click()
+                break
+        else:
+            raise AssertionError(f"Kein sichtbarer Knopf für {name}")
+        self.wait(f"() => document.getElementById({name!r}).classList.contains('active')")
+        self.pause(120)
+
+    def shot(self, name):
+        folder = os.environ.get("BW_SHOTS")
+        if folder:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            self.page.screenshot(path=str(Path(folder) / f"{name}.png"))
+
+
+def is_map_lattice(query):
+    """Feste Rasterpunkte des Wettermodells (features/map/modelGrid.js): 0,125° Breite und 0,1875° Länge, gleich für alle."""
+    values = [[float(n) for v in query.get(key, []) for n in v.split(",")] for key in ("latitude", "longitude")]
+    return all(values) and all((n / step).is_integer() for numbers, step in zip(values, (0.125, 0.1875)) for n in numbers)
+
+
+def precise_positions(urls):
+    """Adressen, die einen Ort genauer als auf rund 100 m nennen, beim Pollen- und Luftdienst genauer als auf 1 km."""
+    found = []
+    for url in urls:
+        parts = urlsplit(url)
+        allowed = 2 if parts.netloc.startswith("air-quality") else 3
+        query = parse_qs(parts.query)
+        # Nah herangezoomt fragt die Karte oft nur einzelne Rasterpunkte nach
+        if is_map_lattice(query):
+            continue
+        for key, values in query.items():
+            if not re.fullmatch(r"lat|lon|latitude|longitude|point|bbox", key):
+                continue
+            numbers = [n for v in values for n in unquote(v).split(",")]
+            # Das Raster der Karte liegt auf festen Sechzehntelgrad und verrät keinen Ort
+            if len(numbers) > 5 and all((float(n) * 16).is_integer() for n in numbers):
+                continue
+            # Fünf Punkte um einen gerundeten Ort dienen der Hangneigung
+            limit = 4 if parts.path.endswith("/elevation") and len(numbers) == 5 else allowed
+            found += [f"{parts.netloc} {key}={n}" for n in numbers if "." in n and len(n.split(".")[1]) > limit]
+    return found
+
+
+class Suite:
+    def __init__(self, title, playwright, channel=None):
+        self.title, self.playwright = title, playwright
+        self.engine = os.environ.get("BW_ENGINE", "chromium")
+        self.passed, self.failed, self.apps, self.servers = 0, [], [], []
+        self.browser = getattr(playwright, self.engine).launch(channel=channel if self.engine == "chromium" else None)
+
+    def section(self, name):
+        print(f"\n{name}", flush=True)
+
+    def check(self, ok, label, detail=""):
+        if ok:
+            self.passed += 1
+            print(f"  ✓ {label}", flush=True)
+        else:
+            self.failed.append(label)
+            print(f"  ✗ {label}{f' → {detail}' if detail != '' else ''}", flush=True)
+        return bool(ok)
+
+    def equal(self, actual, expected, label):
+        return self.check(actual == expected, label, f"{actual!r} statt {expected!r}")
+
+    def open(self, viewport=PHONE, services=None, storage=None, init="", start=True, query="", place=None, root=None, **options):
+        """Öffnet die App in einem frischen Profil. `storage` sind Einträge, die schon vor dem Start gespeichert sind."""
+        server = start_server(root)
+        self.servers.append(server)
+        services = services or Services()
+        is_phone = min(viewport) < 700
+        context = self.browser.new_context(**{
+            "viewport": {"width": viewport[0], "height": viewport[1]}, "locale": "de-DE", "timezone_id": "Europe/Berlin", "service_workers": "block",
+            "has_touch": is_phone or viewport[0] < 1100, **options,
+        })
+        context.set_default_timeout(8000)
+        context.clock.install(time=NOW)
+        services.install(context)
+        context.add_init_script(WATCH_CSP)
+        if storage:
+            items = "".join(f"if (localStorage.getItem({k!r}) === null) localStorage.setItem({k!r}, {v!r});" for k, v in storage.items())
+            context.add_init_script(f"if (!sessionStorage.getItem('bw-test')) {{ sessionStorage.setItem('bw-test', '1'); {items} }}")
+        if init:
+            context.add_init_script(init)
+        app = App(self, context, context.new_page(), services, f"http://127.0.0.1:{server.server_port}")
+        self.apps.append(app)
+        return app.start(query, place) if start else app
+
+    def close(self, app):
+        """Schließt die App und prüft, was für jede gilt."""
+        if app not in self.apps:
+            return
+        self.apps.remove(app)
+        try:
+            blocked = app.js("() => window.__blocked || []")
+        except Exception:
+            blocked = []
+        app.context.close()
+        logs = [m for m in app.logs if not any(re.search(p, m) for p in NORMAL_LOGS + app.allowed_logs)]
+        self.check(not app.errors and not logs, "keine Fehler im Protokoll", app.errors + logs)
+        self.check(not blocked, "keine gesperrten Adressen", blocked[:5])
+        self.check(not app.services.unknown, "nur bekannte Abfragen", app.services.unknown[:5])
+        self.check(not precise_positions(app.services.requests), "Standorte höchstens auf 100 m genau", precise_positions(app.services.requests)[:5])
+
+    def finish(self):
+        for app in list(self.apps):
+            self.close(app)
+        self.browser.close()
+        for server in self.servers:
+            server.shutdown()
+        total = self.passed + len(self.failed)
+        print(f"\n{self.title}: {self.passed} von {total} Prüfungen bestanden" + (f"\nNicht bestanden: {'; '.join(self.failed)}" if self.failed else ""), flush=True)
+        return 1 if self.failed or not total else 0
+
+
+def main(title, run, channel=None):
+    """`channel="chromium"` startet den vollständigen Browser, weil der sparsame keine Mitteilungen anzeigt."""
+    with sync_playwright() as playwright:
+        suite = Suite(title, playwright, channel)
+        try:
+            run(suite)
+        except Exception as err:  # Ein Abbruch zählt als Fehler, die übrigen Prüfungen bleiben sichtbar
+            suite.check(False, "Ablauf ohne Abbruch", f"{type(err).__name__}: {str(err)[:600]}")
+        code = suite.finish()
+    sys.exit(code)
+
+
+__all__ = ["App", "Suite", "main", "start_server", "PHONE", "DESKTOP", "KEMPTEN", "NOW", "ROOT", "Services"]

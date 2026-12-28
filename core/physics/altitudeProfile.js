@@ -1,229 +1,92 @@
 /**
- * BEST WEATHER — Shared 4-Band Alpine Altitude Profile Physics (Single Source of Truth)
- * Used by both `microEngine.js` (main-thread fallback) and `physics.worker.js` (off-thread).
+ * BEST WEATHER — Höhenprofil: Wetter am Gipfel und in der freien Luft darunter
+ *
+ * Die Gipfelzeile sind die Vorhersagewerte des Ortes. Die Stufen darunter kommen aus den
+ * Druckflächen des Modells, ohne Zuschläge für Tal, Hang, Föhn oder Hangwind.
  */
 
-import {
-  calculatePressureLapseRate,
-  computeWetBulbTemp,
-  calculateWetBulbSnowLevel
-} from '../alpinePhysics.js';
-import { closestTimeIndex } from '../timeUtils.js';
+import { altitudeSteps, findInversion, heightDuring, interpolateLayer, pressureLayers } from '../alpinePhysics.js';
+import { currentValues, hourAt } from '../conditions.js';
+import { describeDirection, finite } from '../metrics.js';
+import { closestTimeIndex, runningTimeIndex } from '../timeUtils.js';
+import { phaseFromCode } from './precipAndComfort.js';
+import { phaseDuring, wetPhase } from './snowAtHeight.js';
 
-const COMPASS_DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-const PRESSURE_LEVELS = [1000, 925, 850, 700, 600, 500];
+const at = (h, key, i) => (finite(h[key]?.[i]) ? h[key][i] : null);
+const round = (v, factor = 1) => (finite(v) ? Math.round(v * factor) / factor : null);
 
-export function computeAltitudeProfileFull({ weatherData, peakElevation }) {
+/**
+ * Bis zu 25 Stunden ab jetzt; je Stunde die Stufen von oben nach unten. Die erste ist die laufende Stunde: am Ort mit den
+ * aktuellen Werten, in der Luft darunter mit denen der nächstliegenden vollen Stunde. Niederschlag und Schneefallgrenze
+ * gelten für die ganze Stunde, damit Gipfel, Stufen und Grenze zueinander passen.
+ */
+export function computeAltitudeProfile({ weatherData, peakElevation, nowMs = Date.now() }) {
   const h = weatherData?.hourly;
-  if (!h || !h.time) return null;
+  if (!Array.isArray(h?.time) || !finite(peakElevation)) return null;
 
-  const valleyZ = Math.max(500, Math.min(1800, Math.round(peakElevation * 0.38)));
-  const midZ = Math.round((peakElevation + valleyZ) / 2);
   const peakZ = Math.round(peakElevation);
-  const highZ = Math.round(peakElevation + 800);
+  const steps = altitudeSteps(peakZ);
+  const offset = weatherData.utc_offset_seconds;
+  const running = Math.max(0, runningTimeIndex(h.time, offset, nowMs));
+  const current = currentValues(weatherData, nowMs);
+  const profiles = [];
 
-  const steps = [
-    { name: 'Talboden', z: valleyZ, icon: '🏡', tpi: -25 },
-    { name: 'Mittelstation', z: midZ, icon: '🌲', tpi: 0 },
-    { name: 'Gipfel / Grat', z: peakZ, icon: '🏔️', tpi: 25 },
-    { name: 'Freie Atmosphäre', z: highZ, icon: '🦅', tpi: 15 }
-  ];
+  for (let hour = running; hour < Math.min(running + 25, h.time.length); hour++) {
+    const isNow = hour === running;
+    const i = isNow ? closestTimeIndex(h.time, offset, nowMs) : hour;
+    const own = (key) => (isNow && finite(current?.[key]) ? current[key] : at(h, key, i));
+    const freezingLevelMeters = at(h, 'freezing_level_height', i);
+    const snowLevelMeters = heightDuring(h, 'snowfall_height', hour + 1);
+    const layers = pressureLayers(h, i);
+    const { rate: precip, code, gusts, snowCm } = hourAt(h, hour);
+    const isWet = precip !== null && precip >= 0.1;
+    const peakAir = interpolateLayer(layers, peakZ);
 
-  // Finde den Index der aktuellen Stunde
-  const nowMs = Date.now();
-  const startIdx = closestTimeIndex(h.time, weatherData.utc_offset_seconds, nowMs, 48);
+    const describe = (level) => ({
+      ...level,
+      temp: round(level.temp, 10),
+      wind: round(level.wind),
+      windDir: round(level.windDir),
+      windDirText: describeDirection(level.windDir)?.code ?? null,
+      freezingDiff: freezingLevelMeters === null ? null : Math.round(level.z - freezingLevelMeters)
+    });
 
-  const maxSteps = Math.min(25, h.time.length - startIdx);
-  const hourlyProfiles = [];
-  for (let stepIdx = 0; stepIdx < maxSteps; stepIdx++) {
-    const i = startIdx + stepIdx;
-    const timeStr = h.time[i];
-    const { lapseRatePer100m, isInversion } = calculatePressureLapseRate(h, i, peakElevation);
-    const { snowLevelMeters, freezingLevelMeters } = calculateWetBulbSnowLevel(h, i, peakElevation);
+    const levels = [describe({
+      z: peakZ,
+      isPlace: true,
+      temp: own('temperature_2m'),
+      feltTemp: own('apparent_temperature'),
+      wind: own('wind_speed_10m'),
+      gusts: round(isNow && finite(current?.wind_gusts_10m) ? current.wind_gusts_10m : gusts),
+      windDir: own('wind_direction_10m'),
+      freeAirWind: round(peakAir?.wind),
+      pressureHpa: round(own('surface_pressure')) ?? peakAir?.pressure ?? null,
+      phase: isWet ? (phaseFromCode(code, { precipMm: precip, snowCm }) ?? phaseDuring(weatherData, hour + 1)) : 'dry'
+    })];
 
-    const hourNum = new Date(timeStr).getHours();
-    const hourObj = {
-      offset: stepIdx,
-      rawIndex: i,
-      time: timeStr,
-      hour: hourNum,
-      weatherCode: (h.weather_code && h.weather_code[i] !== undefined) ? h.weather_code[i] : null,
-      isDay: (h.is_day && h.is_day[i] !== undefined) ? h.is_day[i] === 1 : (hourNum >= 6 && hourNum <= 20),
-      freezingLevel: freezingLevelMeters,
-      snowLevel: snowLevelMeters,
-      precip: h.precipitation ? h.precipitation[i] : 0,
-      lapseRatePer100m,
-      inversionActive: isInversion,
-      levels: []
-    };
-
-    const stack = PRESSURE_LEVELS.map(hpa => ({
-      hpa,
-      z: h[`geopotential_height_${hpa}hPa`]?.[i],
-      temp: h[`temperature_${hpa}hPa`]?.[i],
-      wind: h[`wind_speed_${hpa}hPa`]?.[i],
-      dir: h[`wind_direction_${hpa}hPa`]?.[i],
-      rh: h[`relative_humidity_${hpa}hPa`]?.[i]
-    })).filter(l => typeof l.z === 'number' && Number.isFinite(l.z) && typeof l.temp === 'number' && Number.isFinite(l.temp))
-      .sort((a, b) => a.z - b.z);
-
-    for (const step of steps) {
-      let t;
-      let w;
-      let d;
-      const defaultWind = (h.wind_speed_10m && typeof h.wind_speed_10m[i] === 'number' && Number.isFinite(h.wind_speed_10m[i])) ? h.wind_speed_10m[i] : 10;
-      const defaultTemp = (h.temperature_2m && typeof h.temperature_2m[i] === 'number' && Number.isFinite(h.temperature_2m[i])) ? h.temperature_2m[i] : 10;
-      const defaultDir = (h.wind_direction_10m && typeof h.wind_direction_10m[i] === 'number' && Number.isFinite(h.wind_direction_10m[i])) ? h.wind_direction_10m[i] : 210;
-      let stepRh = (h.relative_humidity_2m && typeof h.relative_humidity_2m[i] === 'number' && Number.isFinite(h.relative_humidity_2m[i])) ? h.relative_humidity_2m[i] : 70;
-
-      if (stack.length >= 2) {
-        if (step.z < stack[0].z) {
-          const low = stack[0];
-          const dz = step.z - low.z;
-          t = low.temp + (dz / 100) * lapseRatePer100m;
-          w = (typeof low.wind === 'number') ? low.wind : (defaultWind * (1 + (step.z / 2000)));
-          d = (typeof low.dir === 'number') ? low.dir : defaultDir;
-          stepRh = (typeof low.rh === 'number') ? low.rh : stepRh;
-        } else if (step.z > stack[stack.length - 1].z) {
-          const up = stack[stack.length - 1];
-          const dz = step.z - up.z;
-          t = up.temp + (dz / 100) * lapseRatePer100m;
-          w = (typeof up.wind === 'number') ? up.wind : (defaultWind * (1 + (step.z / 2000)));
-          d = (typeof up.dir === 'number') ? up.dir : defaultDir;
-          stepRh = (typeof up.rh === 'number') ? up.rh : stepRh;
-        } else {
-          let low = stack[0];
-          let up = stack[stack.length - 1];
-          for (let k = 0; k < stack.length - 1; k++) {
-            if (step.z >= stack[k].z && step.z <= stack[k + 1].z) {
-              low = stack[k];
-              up = stack[k + 1];
-              break;
-            }
-          }
-          const weight = Math.max(0, Math.min(1, (step.z - low.z) / Math.max(1, up.z - low.z)));
-          t = low.temp + weight * (up.temp - low.temp);
-          const lowW = (typeof low.wind === 'number') ? low.wind : defaultWind;
-          const upW = (typeof up.wind === 'number') ? up.wind : lowW;
-          w = lowW + weight * (upW - lowW);
-          const lowD = (typeof low.dir === 'number') ? low.dir : defaultDir;
-          const upD = (typeof up.dir === 'number') ? up.dir : lowD;
-          const diff = ((((upD - lowD) % 360) + 540) % 360) - 180;
-          d = ((lowD + weight * diff) % 360 + 360) % 360;
-          const lowRh = (typeof low.rh === 'number') ? low.rh : stepRh;
-          const upRh = (typeof up.rh === 'number') ? up.rh : lowRh;
-          stepRh = lowRh + weight * (upRh - lowRh);
-        }
-      } else {
-        t = defaultTemp + ((step.z - valleyZ) / 100) * lapseRatePer100m;
-        w = defaultWind * (1 + (step.z / 2000));
-        d = (defaultDir + Math.min(65, (step.z / 4000) * 65)) % 360;
-      }
-
-      // Orographische Korrektur für Talboden / Hang / Gipfel (insbesondere bei Inversion)
-      const windDampener = 1 / (1 + Math.max(0, w) / 16);
-      const invStrength = Math.max(0, lapseRatePer100m);
-      if (isInversion) {
-        if (step.tpi < -8) {
-          const poolDepth = 1.5 + (invStrength * 1.8) + (Math.abs(step.tpi) / 20);
-          t -= Math.min(5.5, poolDepth) * windDampener;
-        } else if (step.tpi > 8 && step.name.includes('Gipfel')) {
-          const ridgeWarmth = (invStrength * 1.5) + (step.tpi / 35);
-          t += Math.min(4.0, Math.max(0.2, ridgeWarmth));
-        } else if (step.tpi === 0) {
-          t += Math.min(2.5, Math.max(0.1, invStrength * 1.1));
-        }
-      }
-
-      // Föhn- & Talwind-Heuristik im Höhenprofil (nur bei peakElevation > 800 m)
-      let stepFoehn = false;
-      let stepFoehnNote = null;
-      let stepWindNote = null;
-
-      if (peakElevation > 800) {
-        const isSouthWind = (d >= 140 && d <= 230);
-        const isNorthWind = (d >= 320 || d <= 40);
-        const isDry = stepRh <= 60;
-        const isWindy = w >= 16;
-
-        if ((isSouthWind || isNorthWind) && isDry && isWindy && step.z < peakElevation) {
-          const foehnBoostT = Math.min(4.0, Math.max(1.8, 1.8 + (w / 35) * 1.5));
-          const foehnBoostW = Math.min(25, Math.max(8, Math.round(w * 0.35 + 8)));
-          t += foehnBoostT;
-          w += foehnBoostW;
-          stepRh = Math.max(15, stepRh - 20);
-          stepFoehn = true;
-          stepFoehnNote = `${isSouthWind ? 'Südföhn' : 'Nordföhn'} (+${Math.round(foehnBoostT * 10) / 10}°C)`;
-          hourObj.foehnActive = true;
-        }
-
-        const cloudVal = (h.cloud_cover && h.cloud_cover[i] !== undefined) ? h.cloud_cover[i] : 50;
-        if (!stepFoehn && cloudVal <= 45) {
-          const hHour = hourObj.hour;
-          if (hHour >= 8 && hHour <= 18 && (step.name.includes('Mittelstation') || step.name.includes('Talboden'))) {
-            w += 8;
-            t += 0.8;
-            stepWindNote = 'Hangaufwind';
-          } else if ((hHour < 6 || hHour > 20) && step.name.includes('Talboden')) {
-            w += 6;
-            t -= 1.2;
-            stepWindNote = 'Hangabwind';
-          }
-        }
-      }
-
-      const stepPressure = Math.round(1013.25 * Math.pow(1 - Math.min(8000, Math.max(0, step.z)) / 44330, 5.255));
-      const tw = computeWetBulbTemp(t, stepRh, stepPressure);
-      let precipType = 'Regen';
-      let precipIcon = '💧';
-      let isSnow = false;
-      if (tw <= 0.5 || t <= 0.0 || step.z >= hourObj.snowLevel) {
-        precipType = 'Schnee';
-        precipIcon = '❄️';
-        isSnow = true;
-      } else if (tw <= 1.8) {
-        precipType = 'Schneeregen';
-        precipIcon = '🌨️';
-      }
-
-      let felt = t;
-      if (t <= 10 && w >= 5) {
-        felt = 13.12 + (0.6215 * t) - (11.37 * Math.pow(w, 0.16)) + (0.3965 * t * Math.pow(w, 0.16));
-      } else if (t > 10) {
-        felt = t - (w * 0.04);
-      }
-
-      const pressHpa = Math.round(1013.25 * Math.pow(1 - (0.0065 * step.z) / 288.15, 5.255));
-      const gusts = Math.round(w * 1.35);
-      const freezingDiff = Math.round(step.z - hourObj.snowLevel);
-      const dirIndex = Math.floor((Math.round(d) / 22.5) + 0.5) % 16;
-      const dirLabel = COMPASS_DIRS[dirIndex];
-
-      hourObj.levels.push({
-        name: step.name,
-        icon: step.icon,
-        z: step.z,
-        temp: Math.round(t * 10) / 10,
-        feltTemp: Math.round(felt),
-        wetBulbTemp: Math.round(tw * 10) / 10,
-        wind: Math.round(w),
-        gusts,
-        windDir: Math.round(d),
-        windDirText: dirLabel,
-        pressureHpa: pressHpa,
-        freezingDiff,
-        precipType,
-        precipIcon,
-        isAboveFreezing: t > 0,
-        isSnow,
-        foehnActive: stepFoehn,
-        foehnNote: stepFoehnNote,
-        windNote: stepWindNote
-      });
+    for (const z of steps) {
+      const air = interpolateLayer(layers, z);
+      if (!air) continue;
+      levels.push(describe({
+        z, isPlace: false, temp: air.temp, feltTemp: null, wind: air.wind, gusts: null,
+        windDir: air.dir, freeAirWind: null, pressureHpa: air.pressure,
+        phase: isWet ? wetPhase({ elevation: z, snowLine: snowLevelMeters, freezingLevel: freezingLevelMeters, tempC: air.temp }) : 'dry'
+      }));
     }
 
-    hourlyProfiles.push(hourObj);
+    const inversion = findInversion(h, i);
+    profiles.push({
+      offset: hour - running,
+      rawIndex: hour,
+      time: h.time[hour],
+      weatherCode: code,
+      isDay: h.is_day?.[i] === 0 ? false : (h.is_day?.[i] === 1 ? true : null),
+      precip,
+      freezingLevel: freezingLevelMeters,
+      snowLevel: isWet ? snowLevelMeters : null,
+      inversionActive: Boolean(inversion),
+      levels
+    });
   }
-
-  return hourlyProfiles;
+  return profiles;
 }

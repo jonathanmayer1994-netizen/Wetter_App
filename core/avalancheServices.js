@@ -1,9 +1,9 @@
 /**
- * BEST WEATHER — Avalanche services outside the Alps
+ * BEST WEATHER — Lawinendienste außerhalb der Alpen
  *
- * Norway: NVE / Varsom (free to use, credit required), converted into the bulletin format of microEngine.js.
- * USA: only linked (avalancheRegions.js), because avalanche.org publishes no licence for its data.
- * No forecast or an expired one always means null, never a level.
+ * Norwegen: NVE / Varsom (frei nutzbar, mit Quellenangabe), umgesetzt in das Format von engines/avalanche.js.
+ * USA: nur verlinkt (avalancheRegions.js), weil avalanche.org für seine Daten keine Lizenz nennt.
+ * Kein oder ein abgelaufener Bericht heißt immer null, nie eine Stufe.
  */
 
 const NVE_BASE = 'https://api01.nve.no/hydrology/forecast/avalanche/v6.3.0/api/AvalancheWarningByCoordinates/Detail';
@@ -17,8 +17,16 @@ const NVE_PROBLEMS = [
   { ids: [50], id: 'gliding_snow', name: 'Gleitschnee', icon: '💧' }
 ];
 
-/** Milliseconds of a local clock time in a time zone, independent of the device zone. */
-export function zonedTimeToMs(localIso, timeZone) {
+const SIZES = { 1: 'klein', 2: 'mittel', 3: 'groß', 4: 'sehr groß', 5: 'extrem groß' };
+
+/** Deutscher Name der europäischen Lawinengröße 1 bis 5, sonst leer. */
+export const avalancheSizeText = (value) => {
+  const size = parseInt(value, 10);
+  return SIZES[size] ? `Lawinengröße ${size} (${SIZES[size]})` : '';
+};
+
+/** Zeitpunkt einer Uhrzeit in einer Zeitzone, unabhängig von der des Geräts. */
+function zonedTimeToMs(localIso, timeZone) {
   const naive = Date.parse(`${String(localIso).slice(0, 19)}Z`);
   if (!Number.isFinite(naive)) return NaN;
   const offsetAt = (ms) => {
@@ -36,7 +44,7 @@ export const isInNorwayBox = (lat, lon) => lat >= 57.9 && lat <= 81 && lon >= 4 
 
 export function nveUrl(lat, lon, nowMs = Date.now()) {
   const day = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo' }).format(new Date(ms));
-  return `${NVE_BASE}/${lat.toFixed(4)}/${lon.toFixed(4)}/2/${day(nowMs)}/${day(nowMs + 2 * 86400000)}`;
+  return `${NVE_BASE}/${lat.toFixed(3)}/${lon.toFixed(3)}/2/${day(nowMs)}/${day(nowMs + 2 * 86400000)}`;
 }
 
 function nveBulletin(w) {
@@ -45,40 +53,45 @@ function nveBulletin(w) {
   const problems = (Array.isArray(w.AvalancheProblems) ? w.AvalancheProblems : []).map((p) => {
     const known = NVE_PROBLEMS.find((k) => k.ids.includes(p.AvalancheProblemTypeId));
     const aspects = ASPECTS.filter((_, i) => String(p.ValidExpositions || '')[i] === '1');
-    const from = [1, 3].includes(p.ExposedHeightFill) ? Number(p.ExposedHeight1) || null : null;
+    const lower = [1, 3].includes(p.ExposedHeightFill) ? Number(p.ExposedHeight1) || null : null;
+    const upper = p.ExposedHeightFill === 2 ? Number(p.ExposedHeight1) || null : null;
     return {
       id: known?.id || 'problem',
       name: known?.name || String(p.AvalancheProblemTypeName || 'Lawinenproblem'),
       icon: known?.icon || '⚠️',
+      level: null,
       aspects,
-      elevationLower: from,
-      elevationUpper: p.ExposedHeightFill === 2 ? Number(p.ExposedHeight1) || null : null,
-      avalancheSize: Number(p.DestructiveSizeExtId) || null,
-      frequencyLabel: '',
-      stabilityLabel: '',
-      desc: String(p.TriggerSenitivityPropagationDestuctiveSizeText || p.AvalancheProblemTypeName || '').trim(),
-      trigger: String(p.AvalTriggerSensitivityName || '').trim(),
-      size: String(p.DestructiveSizeExtName || '').trim()
+      elevationLower: lower,
+      elevationUpper: upper,
+      elevationText: (lower && `über ${lower.toLocaleString('de-DE')} m`) || (upper && `unter ${upper.toLocaleString('de-DE')} m`) || '',
+      size: avalancheSizeText(p.DestructiveSizeExtId),
+      frequency: '',
+      stability: '',
+      text: String(p.TriggerSenitivityPropagationDestuctiveSizeText || p.AvalTriggerSensitivityName || '').trim()
     };
   });
-  const lows = problems.map((p) => p.elevationLower).filter(Boolean);
   return {
     agency: 'Snøskredvarslingen i Norge, www.varsom.no',
     link: 'https://www.varsom.no/en/avalanches/avalanche-warnings/',
+    // Nur MainText und die Texte zu den Problemen sind englisch, die längeren norwegisch
+    lang: 'en',
     bulletinID: String(w.RegId || ''),
+    publishedMs: zonedTimeToMs(w.PublishTime, 'Europe/Oslo') || null,
     validStartMs: zonedTimeToMs(w.ValidFrom, 'Europe/Oslo'),
     validEndMs: zonedTimeToMs(w.ValidTo, 'Europe/Oslo'),
     dangerLevel: level,
     morningDangerLevel: level,
     afternoonDangerLevel: level,
-    ratings: [{ level, period: 'all_day', lower: null, upper: null }],
-    tendency: null,
-    criticalElevation: lows.length ? Math.min(...lows) : null,
+    ratings: [{ level, period: 'all_day', lower: null, upper: null, text: '' }],
+    criticalElevation: null,
+    criticalText: '',
     criticalAspects: ASPECTS.filter((a) => problems.some((p) => p.aspects.includes(a))),
     problems,
-    snowpackText: String(w.MainText || '').trim(),
-    weatherText: '',
-    highlights: ''
+    tendency: null,
+    tendencyText: '',
+    headline: String(w.MainText || '').trim(),
+    activityText: '',
+    snowpackText: ''
   };
 }
 

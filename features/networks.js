@@ -1,58 +1,72 @@
 /**
- * BEST WEATHER — Networks & Data Transparency Feature Module (Task 1a)
- * Station badge and category quick navigation of the data source page.
+ * BEST WEATHER — Seite „Datenquellen“
+ *
+ * Oben steht, woher die gerade angezeigten Werte kommen, darunter alle Quellen aus data/sources.js.
  */
 
+import { escapeHtml } from '../core/domUtils.js';
+import { isMeasurementFresh } from '../core/measurements.js';
 import { state } from '../core/state.js';
-import { getForecastProvider } from './overview.js';
+import { SOURCE_GROUPS } from '../data/sources.js';
+import { getForecastProvider } from './hero.js';
 
-/**
- * Zeigt, ob für den aktuellen Ort eine echte Messstation in die Anzeige einfließt.
- */
+const byId = (id) => document.getElementById(id);
+const link = (url, label) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+
+/** Aktuelle Vorhersage und nächste Messstation für den gewählten Ort. */
 export function updateGeoRoutingNetworks() {
-  renderCurrentForecastSource();
-  const badge = document.getElementById('active-routing-badge');
-  if (!badge || !state.currentLocation) return;
-  const bias = state.microData?.biasCorrection;
-  badge.innerText = (bias?.stationApplied && bias.stationName)
-    ? `Messstation: ${bias.stationName} (${bias.stationNetwork})`
-    : 'Ohne Messstation: nur Modelle';
+  const { measurement, weatherData } = state;
+  const station = byId('active-routing-badge');
+  if (station) {
+    station.textContent = isMeasurementFresh(measurement)
+      ? `Nächste Messstation: ${measurement.stationName} (${measurement.network})`
+      : 'Keine aktuelle Messstation in der Nähe';
+  }
+  const forecast = byId('sources-current-forecast');
+  if (!forecast || !weatherData) return;
+  const { name, url, detail, calculated, isFallback } = getForecastProvider(weatherData);
+  const text = [detail, isFallback && '(Ersatz, weil Open-Meteo gerade nicht erreichbar ist)'].filter(Boolean).join(' ');
+  forecast.innerHTML = `Aktuelle Vorhersage: ${link(url, `${name}\u00a0↗`)}${escapeHtml(text ? ` ${text}` : '')}${escapeHtml(calculated.length ? `. Von der App berechnet: ${calculated.join(', ')}` : '')}`;
 }
 
-/** Welcher Dienst die gerade angezeigte Vorhersage liefert und was die App dabei selbst berechnet hat. */
-function renderCurrentForecastSource() {
-  const el = document.getElementById('sources-current-forecast');
-  if (!el || !state.weatherData) return;
-  const { name, url, isFallback } = getForecastProvider(state.weatherData);
-  const link = document.createElement('a');
-  link.className = 'net-source-link';
-  link.href = url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = `${name} ↗`;
-  const estimated = state.weatherData._estimatedFields || [];
-  el.replaceChildren('Aktuelle Vorhersage: ', link);
-  if (isFallback) el.append(' (Ersatz, weil Open-Meteo gerade nicht erreichbar ist)');
-  if (isFallback && estimated.length) el.append(`. Von der App berechnet: ${estimated.join(', ')}`);
+function sourceHtml({ name, text, credit, license, url, more }) {
+  const lang = more?.lang ? ` lang="${more.lang}"` : '';
+  return `<li>
+    <h4>${url ? link(url, `${name}\u00a0↗`) : escapeHtml(name)}</h4>
+    <p>${escapeHtml(text)}</p>
+    ${credit ? `<p class="source-credit">${escapeHtml(credit)}${license ? `, ${link(license.url, license.name)}` : ''}</p>` : ''}
+    ${more ? `<details${more.file ? ` data-file="${more.file}"` : ''}><summary>${escapeHtml(more.title)}</summary>${more.lines ? `<ul${lang}>${more.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : `<pre class="license-text"${lang}></pre>`}</details>` : ''}
+  </li>`;
 }
 
-/**
- * Smooth scrolling and active-highlighting for Tab 5 sources quick navigation
- */
-export function setupSourcesQuickNav() {
-  document.querySelectorAll('.sources-nav-btn').forEach(btn => {
-    if (btn.dataset.bound === '1') return;
-    btn.dataset.bound = '1';
-    btn.addEventListener('click', (e) => {
+async function loadLicenseText(details) {
+  const target = details.querySelector('pre');
+  if (!details.open || target.textContent) return;
+  try {
+    const response = await fetch(details.dataset.file);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    target.textContent = await response.text();
+  } catch (err) {
+    console.warn('Lizenztexte nicht geladen:', err?.message || err);
+    target.textContent = 'Die Lizenztexte sind gerade nicht zu laden. Sie stehen auch bei den verlinkten Projekten.';
+  }
+}
+
+/** Die Liste ist lang und entsteht erst beim ersten Öffnen. */
+export function openSourcesTab() {
+  const groups = byId('source-groups');
+  if (groups && !groups.childElementCount) {
+    byId('sources-nav').innerHTML = SOURCE_GROUPS.map((g) => `<a class="tour-chip sources-nav-btn" href="#sources-${g.id}">${g.icon} ${escapeHtml(g.short)}</a>`).join('');
+    groups.innerHTML = SOURCE_GROUPS.map((g) => `
+      <section class="source-group" id="sources-${g.id}"><h3>${g.icon} ${escapeHtml(g.title)}</h3><ul>${g.items.map(sourceHtml).join('')}</ul></section>`).join('');
+    byId('sources-nav').addEventListener('click', (e) => {
+      const target = /** @type {Element} */ (e.target).closest('a');
+      if (!target) return;
       e.preventDefault();
-      const targetId = btn.getAttribute('href')?.replace('#', '');
-      if (!targetId) return;
-      const targetElem = document.getElementById(targetId);
-      if (targetElem) {
-        document.querySelectorAll('.sources-nav-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        targetElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      byId(target.getAttribute('href').slice(1))?.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
-  });
+    groups.querySelectorAll('[data-file]').forEach((details) => details.addEventListener('toggle', () => loadLicenseText(details)));
+    byId('networks-back-btn')?.addEventListener('click', () => window.switchTab(state.previousTab || 'tab-overview'));
+  }
+  updateGeoRoutingNetworks();
 }

@@ -1,16 +1,15 @@
 /**
- * BEST WEATHER — Multi-Device & iPhone Duo Profile Classifier
- * Pure module (zero DOM dependencies) for deterministic layout & unit testing.
- * Profiles:
- *   - 'phone-compact'   : Standard iPhone Portrait (< 768px: SE, mini, Pro, Pro Max)
- *   - 'phone-landscape' : Standard iPhone Landscape (h <= 520, w > h: SE–Pro Max)
- *   - 'duo-outer'       : iPhone Duo Cover Display (~466×678 pt, wider & shorter)
- *   - 'duo-inner'       : iPhone Duo Unfolded (~890×626 pt L or ~626×890 pt P)
- *   - 'duo-book'        : iPhone Duo Slightly Bent / Book Posture (~135°–170° hinge)
- *   - 'duo-tabletop'    : iPhone Duo Half-Folded Tabletop Posture (~70°–135° hinge, L)
- *   - 'duo-tent'        : iPhone Duo Tent / Stand Posture (~45°–70° hinge)
- *   - 'ipad-regular'    : iPad / Stage Manager (768px–1279px)
- *   - 'mac-desktop'     : Mac / Desktop Widescreen (>= 1280px)
+ * BEST WEATHER — Geräteprofil aus Fenstergröße und Gelenk, ohne Zugriff auf die Seite
+ *
+ * phone-compact    iPhone hochkant (unter 768 px breit)
+ * phone-landscape  iPhone quer (höchstens 520 px hoch)
+ * duo-outer        iPhone Duo, äußerer Bildschirm (466×678)
+ * duo-inner        iPhone Duo aufgeklappt (890×626 oder 626×890)
+ * duo-book         iPhone Duo leicht gebeugt (135° bis 170°)
+ * duo-tabletop     iPhone Duo halb geklappt auf dem Tisch (70° bis 135°, quer)
+ * duo-tent         iPhone Duo als Zelt aufgestellt (45° bis 70°)
+ * ipad-regular     iPad und geteilte Fenster (768 bis 1279 px)
+ * mac-desktop      Mac und breite Fenster (ab 1280 px)
  */
 
 /**
@@ -45,7 +44,7 @@ const VALID_PROFILES = new Set([
 ]);
 
 /**
- * Classifies physical hinge angle (in degrees, 0° = shut, 180° = flat) into canonical posture.
+ * Haltung aus dem Winkel des Gelenks (0° geschlossen, 180° flach).
  * @param {{ hingeAngle?: number | null, isLandscape?: boolean }} params
  * @returns {'closed'|'tent'|'tabletop'|'book'|'flat'}
  */
@@ -96,19 +95,19 @@ export function classifyDeviceProfile(input) {
   if (hasDivision && w >= 580) {
     return 'duo-inner';
   }
-  // Regular iPhone Landscape (SE 667×375 up to Pro Max 956×440 — NEVER a Duo foldable!)
+  // iPhone quer (SE 667×375 bis Pro Max 956×440), nie ein iPhone Duo
   if (isLandscape && h > 0 && h <= 520 && w <= 1024) {
     return 'phone-landscape';
   }
-  // iPhone Duo Inner Landscape geometry (~890×626 pt, 14:10 ratio, taller than regular phones)
+  // iPhone Duo innen quer (890×626), höher als jedes andere iPhone quer
   if (w >= 760 && w <= 960 && h >= 540 && h <= 700) {
     return 'duo-inner';
   }
-  // iPhone Duo Inner Portrait geometry (~626×890 pt, 10:14 ratio)
+  // iPhone Duo innen hochkant (626×890)
   if (w >= 580 && w <= 700 && h >= 760 && h <= 980) {
     return 'duo-inner';
   }
-  // iPhone Duo Outer Cover geometry (~466×678 pt, 14.5:10 ratio, shorter than classic Pro)
+  // iPhone Duo außen (466×678), kürzer als andere iPhones
   if (w >= 420 && w <= 520 && h > 0 && h <= 730) {
     return 'duo-outer';
   }
@@ -122,7 +121,7 @@ export function classifyDeviceProfile(input) {
 }
 
 /**
- * Computes hinge-safe left/right pane widths so text, modals & HUDs never straddle the fold.
+ * Breite der Hälften links und rechts vom Gelenk, damit nichts über dem Falz liegt.
  * @param {{ width: number, divisionRect?: DivisionRect | null, defaultGap?: number }} params
  * @returns {{ hingeX: number, hingeW: number, leftPaneW: number, rightPaneW: number }}
  */

@@ -1,6 +1,6 @@
--- BEST WEATHER — Zero-Knowledge Push-Relay D1 SQLite Schema
--- Stores NO personal identifiers, NO accounts, NO raw secrets (SHA-256 hash only).
--- Coordinates are enforced to 0.01° (~1.1 km) rounding in worker validation.
+-- BEST WEATHER — Tabellen des Push-Relays (Cloudflare D1)
+-- Keine Konten und keine Namen. Vom Geheimnis des Geräts wird nur der SHA-256-Wert gespeichert.
+-- Der Worker nimmt Koordinaten nur auf 0,01° (rund 1 km) gerundet an.
 
 CREATE TABLE IF NOT EXISTS devices (
   device_hash         TEXT PRIMARY KEY,

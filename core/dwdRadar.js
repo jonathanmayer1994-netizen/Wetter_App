@@ -1,7 +1,7 @@
 /**
- * BEST WEATHER — DWD radar composite "RV" (1 km, 5 min, analysis + 2 h nowcast)
- * Source: Deutscher Wetterdienst (CC BY 4.0), delivered by the Bright Sky API.
- * Grid definition: https://brightsky.dev/docs/#/operations/getRadar
+ * BEST WEATHER — Radarbild „RV“ des DWD (1 km, 5 Minuten, Messung und 2 Stunden Kurzvorhersage)
+ * Quelle: Deutscher Wetterdienst (CC BY 4.0), ausgeliefert über Bright Sky.
+ * Raster: https://brightsky.dev/docs/#/operations/getRadar
  */
 
 import { inflateZlib } from './inflate.js';
@@ -9,7 +9,7 @@ import { inflateZlib } from './inflate.js';
 export const RADAR_COLS = 1100;
 export const RADAR_ROWS = 1200;
 export const RADAR_STEP_MS = 5 * 60 * 1000;
-export const RADAR_NOWCAST_MIN = 120;
+const RADAR_NOWCAST_MIN = 120;
 export const RADAR_ATTRIBUTION = 'Radar: © DWD (via Bright Sky)';
 
 const DEG = Math.PI / 180;
@@ -28,12 +28,12 @@ function conformalT(latDeg) {
 const SIN_60 = Math.sin(60 * DEG);
 const RHO_SCALE = (A / 1000) * (Math.cos(60 * DEG) / Math.sqrt(1 - E * E * SIN_60 * SIN_60)) / conformalT(60);
 
-/** Distance from the pole in grid km; depends on latitude only. */
+/** Abstand vom Pol in Gitter-km; hängt nur von der Breite ab. */
 export function radarRho(lat) {
   return RHO_SCALE * conformalT(lat);
 }
 
-/** Fractional grid position; integer values are pixel centres. */
+/** Lage im Gitter mit Nachkommastellen; ganze Zahlen sind Bildpunktmitten. */
 export function latLonToRadarGrid(lat, lon) {
   const rho = radarRho(lat);
   const theta = (lon - LON_0) * DEG;
@@ -42,7 +42,7 @@ export function latLonToRadarGrid(lat, lon) {
 
 export const RADAR_GRID = Object.freeze({ LON_0, X_0, Y_0 });
 
-/** The 17 sites of the composite; each covers a radius of 150 km. */
+/** Die 17 Standorte des Verbunds; jeder deckt 150 km im Umkreis ab. */
 const RADAR_SITES = [
   [54.0044, 10.0469], [54.1757, 12.0580], [53.5640, 6.7483], [52.4601, 9.6945], [52.1601, 11.1761],
   [52.6487, 13.8582], [51.4056, 6.9669], [51.3112, 8.8020], [51.1246, 13.7686], [50.5001, 11.1350],
@@ -52,7 +52,7 @@ const RADAR_SITES = [
 const SITE_RANGE_KM = 150;
 
 let coverageMask = null;
-/** 1 where at least one radar can see. Bright Sky reports 0 mm outside, which must not be read as "dry". */
+/** 1, wo mindestens ein Radar misst. Außerhalb meldet Bright Sky 0 mm, das heißt nicht „trocken“. */
 export function getRadarCoverageMask() {
   if (coverageMask) return coverageMask;
   const mask = new Uint8Array(RADAR_COLS * RADAR_ROWS);
@@ -80,14 +80,14 @@ export function isInRadarCoverage(lat, lon) {
   return getRadarCoverageMask()[r * RADAR_COLS + c] === 1;
 }
 
-/** One byte per pixel instead of two: exact up to 1 mm/5 min, then steps of 0.08 mm. */
+/** Ein Byte je Bildpunkt statt zwei: genau bis 1 mm in 5 Minuten, darüber in Schritten von 0,08 mm. */
 function quantize(raw) {
   return raw <= 100 ? raw : Math.min(255, 100 + Math.round((raw - 100) / 8));
 }
-/** Quantized byte → mm/h (raw unit is 0.01 mm per 5 min). */
+/** Byte → mm/h (Rohwert: 0,01 mm in 5 Minuten). */
 export const RADAR_RATE_LUT = Float32Array.from({ length: 256 }, (_, q) => (q <= 100 ? q : 100 + (q - 100) * 8) * 0.12);
 
-/** @returns {Uint8Array} quantized grid, see RADAR_RATE_LUT */
+/** @returns {Uint8Array} verdichtetes Gitter, siehe RADAR_RATE_LUT */
 export function decodeRadarFrame(base64) {
   const bin = atob(base64);
   const packed = new Uint8Array(bin.length);
@@ -103,7 +103,7 @@ export function decodeRadarFrame(base64) {
   return out;
 }
 
-/** URL for 1 h of measurements plus 2 h of nowcast; rounded so repeated calls share the cache. */
+/** Adresse für 1 Stunde Messung und 2 Stunden Kurzvorhersage; gerundet, damit gleiche Abfragen sich einen Speicher teilen. */
 export function buildRadarUrl(nowMs = Date.now()) {
   const base = Math.floor(nowMs / RADAR_STEP_MS) * RADAR_STEP_MS;
   const iso = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
@@ -126,7 +126,7 @@ export function parseRadarResponse(json) {
     .sort((a, b) => a.timeMs - b.timeMs);
 }
 
-/** Closest frame within half a radar step; null instead of a stale or guessed frame. */
+/** Nächstes Bild innerhalb eines halben Schritts, sonst null statt eines alten oder geratenen. */
 export function closestRadarFrame(frames, targetMs, toleranceMs = RADAR_STEP_MS) {
   let best = null;
   for (const f of frames) {

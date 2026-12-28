@@ -1,550 +1,299 @@
 /**
- * BEST WEATHER — Bento Quick-Metrics Detail Sheets & Modals
- * Transforms compact Bento tiles into rich, interactive deep-dive layers on tap.
+ * BEST WEATHER — Detailfenster der Kacheln
+ * Jedes Fenster zeigt die Werte für jetzt, den Verlauf der nächsten 24 Stunden und was sie bedeuten.
  */
 
 import { state } from '../core/state.js';
-import { escapeHtml } from '../httpClient.js';
-import { formatTemp, formatTempDelta } from '../core/domUtils.js';
+import { snowLineWhenWet } from '../core/alpinePhysics.js';
+import { formatRate } from '../core/conditions.js';
+import { escapeHtml, formatTemp, formatTempDelta, getTempUnitSymbol } from '../core/domUtils.js';
+import { convertTemp, forecastClock, getClosestHourlyIndex, getTodayDailyIndex, placeOffsetSec } from '../core/forecastIndex.js';
+import { sumPast24h } from '../core/forecast.js';
 import {
-  getTodayDailyIndex,
-  getClosestHourlyIndex,
-  getUvRiskMeta,
-  getHumidityAndDewPoint,
-  getBarometricTrend,
-  getRolling24hPrecipSummary,
-  computeAstronomicalSunData
-} from './overview.js';
+  describeBeaufort, describeDirection, describeHumidity, describeMoon, describePressureTrend, describeSun, describeUv, finite, formatDuration,
+  formatHeight, formatNumber, formatPressure, getCivilTwilight, placeWithHeight, sumNextHours
+} from '../core/metrics.js';
+import { ModalManager } from '../core/modalManager.js';
+import { peakOfToday } from './bentoTiles.js';
+import { CHART_COLORS, renderChart } from './charts.js';
+
+const HOURS = 24;
+const byId = (id) => document.getElementById(id);
+
+// --- Bausteine ------------------------------------------------------------------------------------
+
+const card = (title, content) => `<section class="modal-section"><h3 class="modal-section-title">${escapeHtml(title)}</h3>${content}</section>`;
+const text = (value) => (value ? `<p>${escapeHtml(value)}</p>` : '');
+/** Kleine Karten mit Namen und Wert; leere Werte fallen weg. */
+const facts = (list) => `<dl class="fact-grid">${list.filter(([, value]) => value).map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`;
+/** Die wichtigsten Werte des Fensters: große Zahl, kleine Einheit. */
+const headline = (list) => `<dl class="fact-grid is-large">${list.map(([label, value, unit]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}${unit && value !== '–' ? ` <small>${escapeHtml(unit)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+const chartSlot = (id) => `<div data-chart="${id}"></div>`;
+
+/** Achse der nächsten 24 Stunden; `isSum` für Mengen, die eine ganze Stunde beschreiben. */
+function nextHours(hourly, from, { isSum = false, count = HOURS } = {}) {
+  const first = isSum ? from + 1 : from;
+  const indices = Array.from({ length: count }, (_, i) => first + i).filter((i) => i < hourly.time.length);
+  const points = indices.map((i) => {
+    const end = Number(forecastClock(hourly.time[i]).slice(0, 2));
+    const begin = isSum ? (end + 23) % 24 : end;
+    return { name: isSum ? `${begin} bis ${end || 24} Uhr` : `${end} Uhr`, tick: begin % 6 === 0 ? `${begin}` : '' };
+  });
+  // Böen stempelt der Dienst mit dem Ende der Stunde: `shift` 1 holt den Wert der Stunde, die gerade beginnt
+  return { points, pick: (key, shift = 0) => indices.map((i) => (finite(hourly[key]?.[i + shift]) ? hourly[key][i + shift] : null)) };
+}
+
+// --- Wind -------------------------------------------------------------------------------------------
+
+function windSheet({ cur, hourly, now, place }) {
+  const direction = describeDirection(cur.wind_direction_10m);
+  const force = describeBeaufort(cur.wind_speed_10m);
+  const axis = nextHours(hourly, now);
+  const gusts = axis.pick('wind_gusts_10m', 1);
+  const peak = gusts.reduce((best, v, i) => (finite(v) && (best < 0 || v > gusts[best]) ? i : best), -1);
+  const freeAir = place.isMountain ? state.microData?.conditions?.freeAirWindKmH : null;
+  return {
+    title: '💨 Wind und Böen',
+    subtitle: 'Mittlerer Wind und Böen in 10 m Höhe über dem Boden',
+    html: `
+      <div class="sheet-hero">
+        <div class="compass-dial is-large" aria-hidden="true">
+          <span class="compass-n">N</span><span class="compass-e">O</span><span class="compass-s">S</span><span class="compass-w">W</span>
+          ${direction ? `<div class="compass-arrow" style="transform:rotate(${direction.deg}deg)"></div>` : ''}
+        </div>
+        <div>
+          <div class="sheet-value">${formatNumber(cur.wind_speed_10m)} <small>km/h</small></div>
+          <p>${direction ? `aus ${escapeHtml(direction.name)}` : 'Richtung unbekannt'}, Böen ${formatNumber(cur.wind_gusts_10m)} km/h</p>
+        </div>
+      </div>
+      ${force ? card(`Windstärke ${force.force}: ${force.label}`, text(force.effect)) : ''}
+      ${card('Nächste 24 Stunden', `${peak >= 0 ? text(`Stärkste Böen: ${Math.round(gusts[peak])} km/h ab ${axis.points[peak].name}.`) : ''}${chartSlot('wind')}`)}
+      ${place.isMountain ? card('Am Berg', `${finite(freeAir) ? text(`In freier Luft auf Gipfelhöhe rechnet das Modell mit ${Math.round(freeAir)} km/h.`) : ''}${text('Auf Graten und in Sätteln ist es oft deutlich windiger als hier angegeben, im Lee ruhiger, aber böig.')}`) : ''}`,
+    charts: {
+      wind: {
+        kind: 'lines', label: 'Wind und Böen der nächsten 24 Stunden', unit: 'km/h', points: axis.points, minSpan: 20,
+        series: [{ name: 'Wind', color: CHART_COLORS.blue, values: axis.pick('wind_speed_10m') }, { name: 'Böen', color: CHART_COLORS.orange, values: gusts }]
+      }
+    }
+  };
+}
+
+// --- Sonne ------------------------------------------------------------------------------------------
+
+function sunSheet({ daily, place }) {
+  const offset = placeOffsetSec();
+  const today = getTodayDailyIndex(daily).idx;
+  const sun = describeSun(daily, today, offset);
+  const tomorrow = describeSun(daily, today + 1, offset);
+  const dateKey = String(daily.time[today]).slice(0, 10);
+  const twilight = getCivilTwilight(dateKey, place.lat, place.lon, offset);
+  const moon = describeMoon(Date.now());
+  const sunshine = daily.sunshine_duration?.[today];
+  const change = sun && tomorrow ? Math.round((tomorrow.daylightHours - sun.daylightHours) * 60) : null;
+  const progress = sun?.isUp ? sun.progress : 0;
+  return {
+    title: '🌅 Sonne und Mond',
+    subtitle: 'Zeiten für einen freien Horizont; Berge verkürzen den Sonnenschein',
+    html: `
+      <div class="sheet-sun">
+        <svg viewBox="0 8 300 96" fill="none" aria-hidden="true">
+          <path class="sun-arc-track" d="M10 100H290M20 100Q150 -60 280 100" stroke-width="3"/>
+          <path class="sun-arc-done" d="M20 100Q150 -60 280 100" stroke-width="3.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 * (1 - progress)}"/>
+          ${sun?.isUp ? `<circle class="sun-arc-point" cx="${20 + 260 * progress}" cy="${100 - 320 * progress * (1 - progress)}" r="9"/>` : ''}
+        </svg>
+        <dl>
+          <div><dt>Aufgang</dt><dd>${sun?.sunrise ? `${sun.sunrise} Uhr` : '–'}</dd></div>
+          <div><dt>Tageslicht</dt><dd>${formatDuration(sun?.daylightHours)}</dd></div>
+          <div><dt>Untergang</dt><dd>${sun?.sunset ? `${sun.sunset} Uhr` : '–'}</dd></div>
+        </dl>
+      </div>
+      ${card('Heute', facts([
+        ['Hell genug ohne Licht', twilight.dawn === '–' ? '' : `${twilight.dawn} bis ${twilight.dusk} Uhr`],
+        ['Sonnenschein laut Vorhersage', finite(sunshine) ? (sunshine < 180 ? 'keiner' : `${formatNumber(sunshine / 3600, 1)} Stunden`) : ''],
+        ['Morgen', change === null ? '' : (change === 0 ? 'gleich lang hell' : `${Math.abs(change)} min ${change > 0 ? 'länger' : 'kürzer'} hell`)]
+      ]) + text('Hell genug heißt: bürgerliche Dämmerung, die Sonne steht höchstens 6° unter dem Horizont. Danach gehört auf Tour eine Stirnlampe dazu.'))}
+      ${card(`${moon.icon} ${moon.name}`, text(`${moon.illumination} % des Mondes sind beleuchtet.`))}`
+  };
+}
+
+// --- UV -----------------------------------------------------------------------------------------------
+
+function uvSheet({ cur, daily, hourly, now, place }) {
+  const uv = describeUv(cur.uv_index);
+  const today = getTodayDailyIndex(daily).idx;
+  const highest = describeUv(daily.uv_index_max?.[today]);
+  const peak = peakOfToday(hourly, 'uv_index', now);
+  const isDaylight = nextHours(hourly, now);
+  const strongest = describeUv(Math.max(uv?.uv ?? 0, peak ? peak.value : 0));
+  return {
+    title: '☀️ UV-Index',
+    subtitle: 'Stärke der sonnenbrandwirksamen Strahlung bei der vorhergesagten Bewölkung',
+    html: `
+      <div class="sheet-hero">
+        <div class="uv-circle" style="--c:${uv?.color || 'var(--line-strong)'}"><strong>${uv ? uv.uv : '–'}</strong><span>jetzt</span></div>
+        <div>
+          <h3 class="modal-section-title">${escapeHtml(uv?.label || 'Keine Angabe')}</h3>
+          <p>${escapeHtml(highest ? `Tageshöchstwert ${highest.uv} (${highest.label.toLowerCase()})${peak && Math.round(peak.value) > 0 ? `, von jetzt an höchstens ${Math.round(peak.value)} um ${Number(peak.clock.slice(0, 2))} Uhr` : ''}.` : '')}</p>
+        </div>
+      </div>
+      ${card('Schutz für den Rest des Tages', text(strongest?.advice.long) + (place.isMountain ? text('Über Schnee und in der Höhe ist die Strahlung stärker als im Tal. Auch dünne Wolken halten sie kaum auf.') : text('Wasser, Sand und Schnee verstärken die Strahlung. Dünne Wolken halten sie kaum auf.')))}
+      ${card('Nächste 24 Stunden', chartSlot('uv'))}
+      <p class="sheet-source">Stufen nach der Weltgesundheitsorganisation, Hinweise nach dem Bundesamt für Strahlenschutz.</p>`,
+    charts: {
+      uv: { kind: 'bars', label: 'UV-Index der nächsten 24 Stunden', unit: '', digits: 0, points: isDaylight.points, minSpan: 6, series: [{ name: 'UV-Index', color: CHART_COLORS.orange, values: isDaylight.pick('uv_index') }] }
+    }
+  };
+}
+
+// --- Niederschlag --------------------------------------------------------------------------------------
+
+function precipSheet({ weather, cur, hourly, now, place }) {
+  const axis = nextHours(hourly, now, { isSum: true });
+  const next = sumNextHours(hourly.precipitation, now);
+  const snow = sumNextHours(hourly.snowfall, now);
+  const past = sumPast24h(weather, 'precipitation');
+  const pastSnow = sumPast24h(weather, 'snowfall');
+  const chances = axis.pick('precipitation_probability').filter(finite);
+  const { freezingLevelMeters } = state.microData?.atmosphere || {};
+  const snowLine = snowLineWhenWet(hourly, now, now + HOURS);
+  const freezing = nextHours(hourly, now);
+  const rounded = (v) => Math.round(v / 50) * 50;
+  const meters = (v) => (finite(v) ? formatHeight(rounded(v)) : '');
+  const heightRange = ({ min, max }) => (rounded(min) === rounded(max) ? meters(max) : `${formatNumber(rounded(min))} bis ${meters(max)}`);
+  const heights = freezing.pick('freezing_level_height');
+  return {
+    title: '🌧️ Niederschlag',
+    subtitle: 'Regen und geschmolzener Schnee, in Millimetern (1 mm = 1 Liter pro m²)',
+    html: `
+      ${headline([['nächste 24 Stunden', formatNumber(next, next >= 10 ? 0 : 1), 'mm'], ['letzte 24 Stunden', formatNumber(past, past >= 10 ? 0 : 1), 'mm']])}
+      ${card('Nächste 24 Stunden', chartSlot('rain') + facts([
+        ['Höchste Regenwahrscheinlichkeit', chances.length ? `${Math.round(Math.max(...chances))} %` : ''],
+        ['Jetzt', finite(cur.precip_rate) ? (cur.precip_rate > 0 ? formatRate(cur.precip_rate) : 'trocken') : ''],
+        ['Neuschnee', snow >= 0.5 ? `${formatNumber(snow)} cm` : ''],
+        ['Neuschnee der letzten 24 h', pastSnow >= 0.5 ? `${formatNumber(pastSnow)} cm laut Modell` : ''],
+        ['Schnee ab', snowLine ? heightRange(snowLine) : ''],
+        ['Nullgradgrenze', meters(freezingLevelMeters)]
+      ]))}
+      ${heights.some(finite) && (place.isMountain || Math.min(...heights.filter(finite)) < 2500) ? card('Nullgradgrenze', text('Höhe, ab der die Luft unter 0 °C kalt ist. Schnee fällt meist noch 200 bis 400 m darunter.') + chartSlot('freezing')) : ''}`,
+    charts: {
+      rain: { kind: 'bars', label: 'Niederschlag je Stunde in den nächsten 24 Stunden', unit: 'mm', digits: 1, points: axis.points, minSpan: 2, series: [{ name: 'Niederschlag', color: CHART_COLORS.blue, values: axis.pick('precipitation') }] },
+      freezing: {
+        kind: 'lines', label: 'Nullgradgrenze der nächsten 24 Stunden', unit: 'm', points: freezing.points, minSpan: 500,
+        series: [{ name: 'Nullgradgrenze', color: CHART_COLORS.aqua, values: heights }],
+        reference: place.isMountain ? { value: place.elevation, label: place.name } : null
+      }
+    }
+  };
+}
+
+// --- Feuchte --------------------------------------------------------------------------------------------
+
+function humiditySheet({ cur, hourly, now }) {
+  const dewPoint = hourly.dew_point_2m?.[now] ?? null;
+  const h = describeHumidity({ temperature: cur.temperature_2m, humidity: cur.relative_humidity_2m, dewPoint });
+  const axis = nextHours(hourly, now);
+  const inUnit = (values) => values.map((v) => (v === null ? null : Math.round(convertTemp(v) * 10) / 10));
+  const [temps, dews] = [axis.pick('temperature_2m'), axis.pick('dew_point_2m')];
+  const foggy = temps.findIndex((t, i) => finite(t) && finite(dews[i]) && t - dews[i] <= 1);
+  return {
+    title: '💧 Feuchte und Taupunkt',
+    subtitle: 'Am Taupunkt ist die Luft gesättigt, dann bilden sich Tau, Reif oder Nebel',
+    html: `
+      ${headline([['relative Feuchte', h.rh === null ? '–' : `${h.rh} %`], ['Taupunkt', h.dewPoint === null ? '–' : formatTemp(h.dewPoint, { unit: state.unit, withUnit: true })]])}
+      ${h.text ? card(h.text, text(h.spread > 1 ? `Kühlt die Luft um ${formatTempDelta(h.spread, { unit: state.unit, decimals: 1 })} ab, ist sie gesättigt.` : '')) : ''}
+      ${card('Nächste 24 Stunden', text(foggy > 0 ? `Um ${axis.points[foggy].name} kommen sich beide Linien nahe: Dann sind Nebel, Tau oder Reif möglich.` : 'Je näher sich die Linien kommen, desto eher gibt es Nebel, Tau oder Reif.') + chartSlot('dew'))}`,
+    charts: {
+      dew: {
+        kind: 'lines', label: 'Temperatur und Taupunkt der nächsten 24 Stunden', unit: getTempUnitSymbol(state.unit), digits: 1, points: axis.points, minSpan: 6,
+        series: [{ name: 'Temperatur', color: CHART_COLORS.orange, values: inUnit(temps) }, { name: 'Taupunkt', color: CHART_COLORS.blue, values: inUnit(dews) }]
+      }
+    }
+  };
+}
+
+// --- Luftdruck --------------------------------------------------------------------------------------------
+
+function pressureSheet({ weather, cur, hourly, now, place }) {
+  const trend = describePressureTrend(weather);
+  const past = weather._past;
+  const from = String(hourly.time[now]);
+  const before = (past?.time || []).map((t, i) => ({ t: String(t), v: past.pressure_msl?.[i] })).filter(({ t }) => t < from).slice(-HOURS);
+  const ahead = nextHours(hourly, now);
+  const height = formatHeight(place.elevation);
+  const points = [
+    ...before.map(({ t }) => ({ name: `${t.slice(0, 10) < from.slice(0, 10) ? 'gestern ' : ''}${Number(t.slice(11, 13))} Uhr`, tick: Number(t.slice(11, 13)) % 12 === 0 ? `${Number(t.slice(11, 13))}` : '' })),
+    ...ahead.points.map((p) => ({ ...p, tick: Number(p.tick) % 12 === 0 && p.tick ? p.tick : '' }))
+  ];
+  return {
+    title: '⏲️ Luftdruck',
+    subtitle: 'Auf Meereshöhe umgerechnet, damit Orte vergleichbar sind',
+    html: `
+      ${headline([['auf Meereshöhe', formatPressure(cur.pressure_msl), 'hPa'], [height ? `am Ort (${height})` : 'am Ort', formatPressure(cur.surface_pressure), 'hPa']])}
+      ${trend ? card(`${trend.arrow} Luftdruck ${trend.label}`, text(`${trend.delta > 0 ? '+' : ''}${formatNumber(trend.delta, 1)} hPa in den letzten 3 Stunden. ${trend.text}`)) : ''}
+      ${card('Gestern bis morgen', chartSlot('pressure'))}
+      <p class="sheet-source">Für den Höhenmesser: Luftdruck auf Meereshöhe einstellen, dann zeigt er die Höhe über dem Meer.</p>`,
+    charts: {
+      pressure: {
+        kind: 'lines', label: 'Luftdruck auf Meereshöhe, letzte und nächste 24 Stunden', unit: 'hPa', digits: 1, points, minSpan: 8, start: before.length,
+        series: [{ name: 'Luftdruck', color: CHART_COLORS.blue, values: [...before.map(({ v }) => (finite(v) ? v : null)), ...ahead.pick('pressure_msl')] }]
+      }
+    }
+  };
+}
+
+// --- Fenster ------------------------------------------------------------------------------------------------
+
+const SHEETS = { wind: windSheet, sun: sunSheet, uv: uvSheet, precip: precipSheet, humidity: humiditySheet, pressure: pressureSheet };
+
+function openBentoSheet(type) {
+  const modal = byId('bento-detail-modal');
+  const body = byId('bdm-body');
+  const weather = state.weatherData;
+  if (!modal || !body || !SHEETS[type] || !weather?.current) return;
+  const place = state.currentLocation;
+  const sheet = SHEETS[type]({
+    weather, place, cur: weather.current, daily: weather.daily, hourly: weather.hourly, now: getClosestHourlyIndex(weather.hourly)
+  });
+  byId('bdm-location-badge').textContent = `📍 ${placeWithHeight(place)}`;
+  byId('bdm-title').textContent = sheet.title;
+  byId('bdm-subtitle').textContent = sheet.subtitle;
+  body.innerHTML = sheet.html;
+  for (const [id, options] of Object.entries(sheet.charts || {})) renderChart(body.querySelector(`[data-chart="${id}"]`), options);
+  modal.style.display = 'flex';
+  ModalManager.open(modal, { onClose: closeBentoSheet, initialFocus: byId('bento-modal-close') });
+}
+
+function closeBentoSheet() {
+  const modal = byId('bento-detail-modal');
+  if (!modal) return;
+  modal.style.display = 'none';
+  ModalManager.close(modal);
+}
 
 let isInitialized = false;
 
 export function initBentoSheets() {
-  if (isInitialized) return;
+  const grid = document.querySelector('.bento-grid');
+  const modal = byId('bento-detail-modal');
+  if (isInitialized || !grid || !modal) return;
   isInitialized = true;
 
-  // 1. Delegated Click on Bento Tiles
-  const bentoGrid = document.querySelector('.bento-grid');
-  if (bentoGrid) {
-    bentoGrid.addEventListener('click', (e) => {
-      const tile = e.target.closest('.bento-item[data-bento]');
-      if (!tile) return;
-      const bentoType = tile.getAttribute('data-bento');
-      if (bentoType) {
-        openBentoSheet(bentoType);
-      }
-    });
+  const openFrom = (e) => {
+    const tile = /** @type {HTMLElement | null} */ (e.target.closest('.bento-item[data-bento]'));
+    if (tile) openBentoSheet(tile.dataset.bento);
+    return Boolean(tile);
+  };
+  grid.addEventListener('click', openFrom);
+  grid.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && openFrom(e)) e.preventDefault();
+  });
+  byId('bento-modal-close')?.addEventListener('click', closeBentoSheet);
+  byId('bento-modal-close-btn')?.addEventListener('click', closeBentoSheet);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeBentoSheet(); });
 
-    // Keyboard Accessibility (Enter / Space)
-    bentoGrid.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        const tile = e.target.closest('.bento-item[data-bento]');
-        if (!tile) return;
-        e.preventDefault();
-        const bentoType = tile.getAttribute('data-bento');
-        if (bentoType) {
-          openBentoSheet(bentoType);
-        }
-      }
-    });
-  }
-
-  // 2. Close Modal Handlers
-  const modal = document.getElementById('bento-detail-modal');
-  if (modal) {
-    const closeBtn1 = document.getElementById('bento-modal-close');
-    const closeBtn2 = document.getElementById('bento-modal-close-btn');
-
-    const closeModal = () => closeBentoSheet();
-
-    if (closeBtn1) closeBtn1.addEventListener('click', closeModal);
-    if (closeBtn2) closeBtn2.addEventListener('click', closeModal);
-
-    // Backdrop click
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) closeModal();
-    });
-
-    // Escape key
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && getComputedStyle(modal).display !== 'none') {
-        closeModal();
-      }
-    });
-
-    // Touch Swipe Down Handler on Mobile
-    let touchStartY = 0;
-    const card = modal.querySelector('.bento-sheet-card');
-    if (card) {
-      card.addEventListener('touchstart', (e) => {
-        touchStartY = e.touches[0].clientY;
-      }, { passive: true });
-
-      card.addEventListener('touchend', (e) => {
-        const touchEndY = e.changedTouches[0].clientY;
-        if (touchEndY - touchStartY > 75) {
-          // Swipe down detected
-          closeModal();
-        }
-      }, { passive: true });
-    }
-  }
+  // Nach unten wischen schließt nur, wenn das Fenster ganz oben steht; sonst wird gescrollt
+  const sheet = /** @type {HTMLElement} */ (modal.querySelector('.modal-card'));
+  let startY = null;
+  sheet.addEventListener('touchstart', (e) => { startY = sheet.scrollTop <= 0 && !(/** @type {Element} */ (e.target).closest('.chart')) ? e.touches[0].clientY : null; }, { passive: true });
+  sheet.addEventListener('touchend', (e) => { if (startY !== null && e.changedTouches[0].clientY - startY > 90) closeBentoSheet(); }, { passive: true });
 }
-
-export function openBentoSheet(type) {
-  const modal = document.getElementById('bento-detail-modal');
-  const body = document.getElementById('bdm-body');
-  const title = document.getElementById('bdm-title');
-  const subtitle = document.getElementById('bdm-subtitle');
-  const locBadge = document.getElementById('bdm-location-badge');
-
-  if (!modal || !body) return;
-
-  const w = state.weatherData;
-  const m = state.microData;
-  const daily = w ? w.daily : null;
-  const loc = state.currentLocation || { name: 'Kempten (Allgäu)', elevation: 674 };
-  const hIdx = getClosestHourlyIndex(w?.hourly, Date.now(), w?.utc_offset_seconds);
-  const cur = w ? (w.current || (w.hourly ? {
-    temperature_2m: (loc?.isMountain && m?.microWeather?.temperature10m !== undefined) ? m.microWeather.temperature10m : w.hourly.temperature_2m[hIdx],
-    relative_humidity_2m: w.hourly.relative_humidity_2m ? w.hourly.relative_humidity_2m[hIdx] : 70,
-    wind_speed_10m: w.hourly.wind_speed_10m ? w.hourly.wind_speed_10m[hIdx] : 10,
-    wind_direction_10m: w.hourly.wind_direction_10m ? w.hourly.wind_direction_10m[hIdx] : 0,
-    wind_gusts_10m: w.hourly.wind_gusts_10m ? w.hourly.wind_gusts_10m[hIdx] : 15,
-    uv_index: w.hourly.uv_index ? w.hourly.uv_index[hIdx] : 0,
-    pressure_msl: w.hourly.pressure_msl ? w.hourly.pressure_msl[hIdx] : 1013,
-    surface_pressure: w.hourly.surface_pressure ? w.hourly.surface_pressure[hIdx] : 1013
-  } : {})) : {};
-
-  if (locBadge) {
-    const elevVal = Number.isFinite(Number(loc.elevation)) ? Math.round(Number(loc.elevation)) : 674;
-    locBadge.innerText = `📍 ${loc.name} (${elevVal} m)`;
-  }
-
-  // Render metric-specific detail layout
-  switch (type) {
-    case 'wind':
-      renderWindSheet(cur, loc, title, subtitle, body);
-      break;
-    case 'sun':
-      renderSunSheet(daily, loc, m, title, subtitle, body);
-      break;
-    case 'uv':
-      renderUvSheet(cur, daily, loc, title, subtitle, body);
-      break;
-    case 'precip':
-      renderPrecipSheet(cur, daily, w?.hourly, loc, m, title, subtitle, body);
-      break;
-    case 'humidity':
-      renderHumiditySheet(cur, w?.hourly, loc, title, subtitle, body);
-      break;
-    case 'pressure':
-      renderPressureSheet(cur, w?.hourly, loc, title, subtitle, body);
-      break;
-    default:
-      body.innerHTML = '<p>Details werden geladen...</p>';
-  }
-
-  modal.style.display = 'flex';
-  document.body.classList.add('modal-open');
-}
-
-export function closeBentoSheet() {
-  const modal = document.getElementById('bento-detail-modal');
-  if (modal) {
-    modal.style.display = 'none';
-  }
-  document.body.classList.remove('modal-open');
-}
-
-/* =============================================================================
-   1. WIND & BÖEN DETAIL SHEET
-   ============================================================================= */
-function renderWindSheet(cur, loc, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '💨 Wind & Böen — Detailanalyse';
-  if (subtitleEl) subtitleEl.innerText = 'Windrose, orografische Grat-Verstärkung & Beaufort-Skala';
-
-  const spd = Math.round(cur.wind_speed_10m ?? 0);
-  const dir = Math.round(cur.wind_direction_10m ?? 0);
-  const gusts = Math.round(cur.wind_gusts_10m ?? spd * 1.4);
-
-  // Windrichtungs-Name
-  const directions = ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-  const dirName = directions[Math.round(dir / 22.5) % 16];
-
-  // Beaufort
-  let bft = 0;
-  let bftLabel = 'Windstille';
-  let bftDesc = 'Rauch steigt senkrecht empor.';
-  if (spd >= 1) { bft = 1; bftLabel = 'Leiser Zug'; bftDesc = 'Windrichtung nur durch Rauchabtrift erkennbar.'; }
-  if (spd >= 6) { bft = 2; bftLabel = 'Leichte Brise'; bftDesc = 'Wind im Gesicht spürbar, Blätter säuseln.'; }
-  if (spd >= 12) { bft = 3; bftLabel = 'Schwache Brise'; bftDesc = 'Blätter und dünne Zweige bewegen sich.'; }
-  if (spd >= 20) { bft = 4; bftLabel = 'Mäßige Brise'; bftDesc = 'Zweige bewegen sich, loses Papier wird aufgeweht.'; }
-  if (spd >= 29) { bft = 5; bftLabel = 'Frische Brise'; bftDesc = 'Kleine Laubbäume schwanken, auf Seen Schaumkronen.'; }
-  if (spd >= 39) { bft = 6; bftLabel = 'Starker Wind'; bftDesc = 'Dicke Äste bewegen sich, Pfeifen im Drahtzaun.'; }
-  if (spd >= 50) { bft = 7; bftLabel = 'Steifer Wind'; bftDesc = 'Ganze Bäume schwanken, spürbarer Widerstand beim Gehen.'; }
-  if (spd >= 62) { bft = 8; bftLabel = 'Stürmischer Wind'; bftDesc = 'Zweige brechen, Gehen im Freien erheblich erschwert.'; }
-  if (spd >= 75) { bft = 9; bftLabel = 'Sturm'; bftDesc = 'Kleinere Schäden an Häusern, Dachziegel lösen sich.'; }
-  if (spd >= 89) { bft = 10; bftLabel = 'Schwerer Sturm'; bftDesc = 'Bäume werden entwurzelt, bedeutende Schäden.'; }
-  if (spd >= 103) { bft = 11; bftLabel = 'Orkanartiger Sturm'; bftDesc = 'Verbreitet schwere Sturmschäden und entwurzelte Bäume.'; }
-  if (spd >= 118) { bft = 12; bftLabel = 'Orkan'; bftDesc = 'Schwerste Verwüstungen — Aufenthalt im Freien lebensgefährlich.'; }
-
-  const isMountain = !!loc.isMountain;
-  const alpineHint = isMountain
-    ? '🏔️ <b>Alpiner Grateffekt:</b> Auf Bergrücken und Pässen können lokale Düseneffekte (Kanalisierung im Tal) die Böen um +30% bis +50% verstärken.'
-    : '🏙️ <b>Städtischer Strömungseffekt:</b> In Straßenschluchten treten lokale Windspitzen durch den Bernoulli-Effekt auf.';
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. Live Kompass Scheibe -->
-      <div class="bdm-hero-box compass-hero-box">
-        <div class="bdm-compass-dial">
-          <span class="cp-label n">N</span>
-          <span class="cp-label e">O</span>
-          <span class="cp-label s">S</span>
-          <span class="cp-label w">W</span>
-          <div class="cp-needle" style="transform: rotate(${dir}deg);">
-            <div class="cp-needle-head"></div>
-            <div class="cp-needle-tail"></div>
-          </div>
-          <div class="cp-center-dot"></div>
-        </div>
-        <div class="bdm-hero-meta">
-          <div class="bdm-big-num">${spd} <small>km/h</small></div>
-          <div class="bdm-sub-label">Aus Richtung <b>${dirName} (${dir}°)</b></div>
-          <div class="bdm-pill-row">
-            <span class="bdm-pill bdm-pill-warning">⚡ Böen bis ${gusts} km/h</span>
-            <span class="bdm-pill">Beaufort ${bft} • ${bftLabel}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Beaufort Erklärung -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">📊 BEAUFORT-WINDSTÄRKE &amp; WIRKUNG</div>
-        <div class="bsc-content">
-          <div class="bft-meter-bar">
-            <div class="bft-meter-fill" style="width: ${Math.min(100, (spd / 75) * 100)}%;"></div>
-          </div>
-          <p class="bsc-text"><strong>Stufe ${bft} (${bftLabel}):</strong> ${bftDesc}</p>
-        </div>
-      </div>
-
-      <!-- 3. Alpin & Outdoor Hinweis -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">🧭 GELÄNDE- &amp; TOURENHINWEIS</div>
-        <div class="bsc-content">
-          <p class="bsc-text">${alpineHint}</p>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/* =============================================================================
-   2. SONNENSTAND & DÄMMERUNG DETAIL SHEET
-   ============================================================================= */
-function renderSunSheet(daily, loc, micro, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '🌅 Sonnenstand & Dämmerungsphasen';
-  if (subtitleEl) subtitleEl.innerText = 'Solarer Verlauf, Tageslichtdauer und Einstrahlungswinkel';
-
-  const todayIdx = getTodayDailyIndex(daily).idx;
-  const sunData = computeAstronomicalSunData(daily, todayIdx, loc?.lat ?? 48);
-  const { sunriseStr, sunsetStr, daylightStr, progressPct: sunProgressPct, isSunUp, twilightMin } = sunData;
-
-  const terrain = micro?.terrain10m || micro?.terrain;
-  const aspectText = (loc?.isMountain && terrain && terrain.tilt > 0)
-    ? `${escapeHtml(terrain.aspectName || 'Exposition')} (${Math.round(terrain.tilt)}° Neigung)`
-    : escapeHtml(terrain?.aspectName || 'Freier Horizont');
-
-  // Calculate sun position on SVG parabola (viewBox 0 0 300 120)
-  // Parabola from (20, 100) to (280, 100) with peak at (150, 20)
-  const x = 20 + (sunProgressPct / 100) * 260;
-  const normX = ((sunProgressPct / 100) * 2) - 1;
-  const y = 20 + 80 * (normX * normX);
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. Goldener Sonnenbogen SVG -->
-      <div class="bdm-hero-box sun-hero-box">
-        <svg class="sun-arc-full-svg" viewBox="0 0 300 120">
-          <defs>
-            <linearGradient id="sunGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#ff9f0a" />
-              <stop offset="50%" stop-color="#ffd166" />
-              <stop offset="100%" stop-color="#ff9f0a" />
-            </linearGradient>
-          </defs>
-          <!-- Horizont-Linie -->
-          <line x1="10" y1="100" x2="290" y2="100" stroke="rgba(255,255,255,0.15)" stroke-width="1.5" stroke-dasharray="4,4" />
-          
-          <!-- Sonnenbahn -->
-          <path d="M 20 100 Q 150 10 280 100" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3" />
-          <path d="M 20 100 Q 150 10 280 100" fill="none" stroke="url(#sunGlow)" stroke-width="3.5" stroke-dasharray="350" stroke-dashoffset="${350 - (sunProgressPct / 100) * 350}" />
-
-          <!-- Sonnen-Icon -->
-          ${isSunUp ? `
-            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="#ffd166" filter="drop-shadow(0 0 8px rgba(255, 209, 102, 0.8))" />
-            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#ffffff" />
-          ` : `
-            <circle cx="${sunProgressPct <= 0 ? 20 : 280}" cy="100" r="8" fill="rgba(255,255,255,0.3)" />
-          `}
-        </svg>
-
-        <div class="sun-times-highlight">
-          <div class="sth-col">
-            <span class="sth-label">🌅 Sonnenaufgang</span>
-            <strong class="sth-val">${sunriseStr} Uhr</strong>
-          </div>
-          <div class="sth-col center">
-            <span class="sth-label">☀️ Status</span>
-            <strong class="sth-val text-yellow">${isSunUp ? 'Tag aktiv' : 'Nacht / Dämmerung'}</strong>
-          </div>
-          <div class="sth-col">
-            <span class="sth-label">🌇 Sonnenuntergang</span>
-            <strong class="sth-val">${sunsetStr} Uhr</strong>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Dämmerungsphasen & Dauer -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">⏳ TAGESLICHT &amp; EFFEKTIVE DAUER</div>
-        <div class="bsc-content">
-          <div class="sun-phase-grid">
-            <div class="sp-item">
-              <span class="sp-icon">☀️</span>
-              <span class="sp-label">Tageslichtdauer</span>
-              <strong class="sp-val">${daylightStr}</strong>
-            </div>
-            <div class="sp-item">
-              <span class="sp-icon">🕯️</span>
-              <span class="sp-label">Bürgerliche Dämmerung</span>
-              <strong class="sp-val">~${twilightMin} Min.</strong>
-            </div>
-            <div class="sp-item">
-              <span class="sp-icon">🏔️</span>
-              <span class="sp-label">Hang-Exposition</span>
-              <strong class="sp-val">${aspectText}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/* =============================================================================
-   3. UV-INDEX & HÖHENEXPOSITION DETAIL SHEET
-   ============================================================================= */
-function renderUvSheet(cur, daily, loc, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '☀️ UV-Index & Höhenstrahlung';
-  if (subtitleEl) subtitleEl.innerText = 'Atmosphärische UV-Intensität & Schutzzeit nach Hauttyp';
-
-  const aqUv = state.airQuality?.uv;
-  const effectiveUv = (typeof aqUv === 'number')
-    ? aqUv
-    : (typeof aqUv?.current === 'number'
-      ? aqUv.current
-      : (cur.uv_index ?? state.weatherData?.hourly?.uv_index?.[getClosestHourlyIndex(state.weatherData?.hourly, Date.now(), state.weatherData?.utc_offset_seconds)] ?? 0));
-  const uvMeta = getUvRiskMeta(effectiveUv);
-  const uv = uvMeta.uv;
-  const elev = Number.isFinite(Number(loc.elevation)) ? Number(loc.elevation) : 674;
-  const altitudeBoostPct = (typeof aqUv?.boostPercent === 'number')
-    ? aqUv.boostPercent
-    : (elev > 1000 ? Math.round(((elev - 1000) / 1000) * 12) : 0);
-  const todayIdx = getTodayDailyIndex(daily).idx;
-  const uvMaxToday = daily?.uv_index_max?.[todayIdx] != null ? Math.round(daily.uv_index_max[todayIdx]) : null;
-  const maxNote = (uvMaxToday !== null && uvMaxToday > uv)
-    ? ` <span style="opacity:0.75;">(Tagesmaximum: UV ${uvMaxToday})</span>`
-    : '';
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. UV Hero Gauge -->
-      <div class="bdm-hero-box uv-hero-box">
-        <div class="uv-score-circle" style="border-color: ${uvMeta.color}; color: ${uvMeta.color};">
-          <span class="usc-num">${uv}</span>
-          <span class="usc-label">UV-INDEX</span>
-        </div>
-        <div class="uv-hero-text">
-          <h3 class="uht-title" style="color: ${uvMeta.color};">${uvMeta.label}${maxNote}</h3>
-          <p class="uht-desc">${uvMeta.sheetDesc}</p>
-          <div class="uv-bar-gauge full-gauge">
-            <div class="uv-pointer" style="left: ${Math.min(100, (uv / 11) * 100)}%;"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Alpiner Höhenzuschlag -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">🏔️ ATMOSPHÄRISCHER HÖHENZUSCHLAG</div>
-        <div class="bsc-content">
-          <p class="bsc-text">
-            Durch die dünnere Luftsäule auf <b>${elev.toLocaleString('de-DE')} m</b> ist die UV-Intensität um ca. <b class="text-accent">+${altitudeBoostPct}%</b> stärker als auf Meereshöhe.
-            ${elev >= 1500 ? '<br>⚠️ <i>Schneefelder und helle Kalkwände reflektieren bis zu 80% des UV-Lichts zusätzlich.</i>' : ''}
-          </p>
-        </div>
-      </div>
-
-      <!-- 3. Schutzzeit-Tabelle nach Hauttyp -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">🛡️ EIGENSCHUTZZEIT OHNE SONNENCREME</div>
-        <div class="bsc-content">
-          <div class="skin-type-grid">
-            <div class="st-row"><span>Hauttyp I (Keltisch, rotblond)</span><strong>${uvMeta.skinTimes.I}</strong></div>
-            <div class="st-row"><span>Hauttyp II (Hellblond, hellhäutig)</span><strong>${uvMeta.skinTimes.II}</strong></div>
-            <div class="st-row"><span>Hauttyp III (Dunkelblond / Braun)</span><strong>${uvMeta.skinTimes.III}</strong></div>
-            <div class="st-row"><span>Hauttyp IV (Mediterran / Dunkel)</span><strong>${uvMeta.skinTimes.IV}</strong></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/* =============================================================================
-   4. NIEDERSCHLAG & SCHNEEFALLGRENZE DETAIL SHEET
-   ============================================================================= */
-function renderPrecipSheet(cur, daily, hourly, loc, micro, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '🌧️ Niederschlag & Schneefallgrenze';
-  if (subtitleEl) subtitleEl.innerText = '24h Akkumulation, Schneefallgrenze und Niederschlagsphase';
-
-  const todayIdx = getTodayDailyIndex(daily).idx;
-  const hIdx = getClosestHourlyIndex(hourly);
-  const precipSummary = getRolling24hPrecipSummary(cur, daily, hourly, hIdx, todayIdx, micro);
-  const pop = (daily && daily.precipitation_probability_max && daily.precipitation_probability_max[todayIdx] != null)
-    ? Math.round(daily.precipitation_probability_max[todayIdx]) : 0;
-
-  const elev = loc.elevation ?? 674;
-  const freezingLevel = precipSummary.freezingLevel ?? 2200;
-  const snowLevel = precipSummary.snowLevel ?? Math.max(0, freezingLevel - 300);
-
-  let phase = 'Regen';
-  if (elev >= snowLevel) phase = 'Schneefall / Flocken';
-  else if (elev >= snowLevel - 200) phase = 'Schneeregen / Nassschnee';
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. Niederschlags Hero Box -->
-      <div class="bdm-hero-box precip-hero-box">
-        <div class="precip-stat-col">
-          <div class="bdm-big-num text-cyan">${precipSummary.total24hMm.toFixed(1)} <small>mm</small></div>
-          <span class="bdm-sub-label">Nächste 24h (Heute: ${precipSummary.dailyPrecip.toFixed(1)} mm)</span>
-        </div>
-        <div class="precip-divider"></div>
-        <div class="precip-stat-col">
-          <div class="bdm-big-num text-accent">${pop}%</div>
-          <span class="bdm-sub-label">Regenrisiko${precipSummary.totalSnowCm >= 0.5 ? ` • ❄️ ${precipSummary.totalSnowCm.toFixed(1)} cm` : ''}</span>
-        </div>
-      </div>
-
-      <!-- 2. Schnee- & Nullgradgrenze -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">❄️ SCHNEEFALL- &amp; NULLGRADGRENZE</div>
-        <div class="bsc-content">
-          <div class="snowline-stat-grid">
-            <div class="sls-item">
-              <span class="sls-label">Schneefallgrenze (Wet-Bulb)</span>
-              <strong class="sls-val text-cyan">~${Math.round(snowLevel).toLocaleString('de-DE')} m</strong>
-              <small class="sls-sub">Höhe des Übergangs</small>
-            </div>
-            <div class="sls-item">
-              <span class="sls-label">Nullgradgrenze (0°C)</span>
-              <strong class="sls-val text-accent">~${Math.round(freezingLevel).toLocaleString('de-DE')} m</strong>
-              <small class="sls-sub">Freie Atmosphäre</small>
-            </div>
-          </div>
-          <div class="sls-status-bar">
-            <span>Standort (${Math.round(elev)} m): <b>${phase}</b></span>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/* =============================================================================
-   5. FEUCHTIGKEIT & TAUPUNKT DETAIL SHEET
-   ============================================================================= */
-function renderHumiditySheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '💧 Luftfeuchte & Taupunkt';
-  if (subtitleEl) subtitleEl.innerText = 'Kondensationspotenzial, Sättigung und Behaglichkeits-Index';
-
-  const hIdx = getClosestHourlyIndex(hourly, Date.now(), state.weatherData?.utc_offset_seconds);
-  const hum = getHumidityAndDewPoint(cur, hourly, hIdx);
-  const dewPointStr = formatTemp(hum.dewPoint, { decimals: 1, unit: state.unit, withUnit: true });
-  const tempStr = formatTemp(hum.temp, { decimals: 1, unit: state.unit, withUnit: true });
-  const spreadStr = formatTempDelta(hum.spread, { decimals: 1, unit: state.unit, withUnit: true });
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. Feuchte & Taupunkt Hero -->
-      <div class="bdm-hero-box humidity-hero-box">
-        <div class="bdm-stat-pair">
-          <div class="bsp-item">
-            <span class="bsp-val">${hum.rh}%</span>
-            <span class="bsp-label">Relative Feuchte</span>
-          </div>
-          <div class="bsp-divider"></div>
-          <div class="bsp-item">
-            <span class="bsp-val text-cyan">${dewPointStr}</span>
-            <span class="bsp-label">Taupunkt (Magnus-Tetens)</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Spread & Kondensation -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">🌫️ SPREAD (T − T_TAU) &amp; KONDENSATION</div>
-        <div class="bsc-content">
-          <p class="bsc-text">
-            Aktuelle Temperatur: <b>${tempStr}</b> • Temperatur-Taupunkt-Differenz (Spread): <b>Δ ${spreadStr}</b>.<br>
-            Nebel- &amp; Kondensationsneigung: <b class="${hum.riskClass}">${hum.fogRisk}</b>.
-          </p>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/* =============================================================================
-   6. LUFTPDRUCK & BAROMETER DETAIL SHEET
-   ============================================================================= */
-function renderPressureSheet(cur, hourly, loc, titleEl, subtitleEl, bodyEl) {
-  if (titleEl) titleEl.innerText = '⏲️ Luftdruck & Barometer-Tendenz';
-  if (subtitleEl) subtitleEl.innerText = 'Meeresniveau-Druck (QNH) vs. Stationsdruck (QFE)';
-
-  const hIdx = getClosestHourlyIndex(hourly);
-  const baro = getBarometricTrend(cur, hourly, hIdx);
-
-  bodyEl.innerHTML = `
-    <div class="bdm-grid">
-      <!-- 1. Barometer Hero -->
-      <div class="bdm-hero-box pressure-hero-box">
-        <div class="bdm-stat-pair">
-          <div class="bsp-item">
-            <span class="bsp-val text-accent">${baro.qnh} <small>hPa</small></span>
-            <span class="bsp-label">Meeresniveau (QNH)</span>
-          </div>
-          <div class="bsp-divider"></div>
-          <div class="bsp-item">
-            <span class="bsp-val">${baro.qfe} <small>hPa</small></span>
-            <span class="bsp-label">Vor Ort (${Math.round(loc.elevation ?? 674)} m, QFE)</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. Barometrische Tendenz -->
-      <div class="bdm-section-card">
-        <div class="bsc-title">📈 BAROMETERTREND &amp; SYNOPTIK</div>
-        <div class="bsc-content">
-          <p class="bsc-text">
-            <b>Tendenz:</b> ${baro.arrow} ${baro.trendLabel} (${baro.signed} hPa/3h)<br>
-            ${baro.trendDesc}
-          </p>
-        </div>
-      </div>
-    </div>
-  `;
-}
-

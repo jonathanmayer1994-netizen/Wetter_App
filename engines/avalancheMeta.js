@@ -1,7 +1,4 @@
-/**
- * BEST WEATHER — Official EAWS Avalanche Danger Scale Metadata
- * Extracted from microEngine.js (Strangler-Fig P3) as single source of truth.
- */
+/** BEST WEATHER — Official EAWS avalanche danger scale: names and colours. */
 
 const EAWS_TABLE = Object.freeze({
   1: Object.freeze({ level: 1, label: 'Gering', color: '#50b848', textColor: '#000000' }),

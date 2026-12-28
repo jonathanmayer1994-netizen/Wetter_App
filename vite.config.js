@@ -29,21 +29,23 @@ function copyDirRecursive(src, dest) {
 }
 
 function bestWeatherTargetPlugin(isIos) {
-  const outDir = path.resolve(isIos ? 'dist-ios' : 'dist-web');
+  let outDir = '';
   return {
     name: 'best-weather-target-plugin',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
         let out = html
-          // Remove manual ?v=... cache-busting so Vite resolves & hashes CSS/modules cleanly
-          .replace(/href="style\.css\?v=[^"]+"/g, 'href="./styles/main.css"')
+          // Ohne ?v=… findet Vite die Dateien und vergibt eigene Namen
           .replace(/src="\.\/core\/updaterBoot\.js\?v=[^"]+"/g, 'src="./core/updaterBoot.js"')
-          .replace(/src="\.\/core\/viewportSync\.js\?v=[^"]+"/g, 'src="./core/viewportSync.js"')
+          .replace(/src="\.\/core\/pageStart\.js\?v=[^"]+"/g, 'src="./core/pageStart.js"')
           .replace(/href="(apple-touch-icon\.png|favicon\.png|manifest\.json)\?v=[^"]+"/g, 'href="./$1"');
 
         if (isIos) {
-          // Strip Web-PWA manifest & Service Worker updater references from iOS bundle
+          // Die iOS-App braucht weder Manifest noch Service Worker
           out = out
             .replace(/^\s*<link[^>]*href="\.\/manifest\.json"[^>]*>\s*\n?/gm, '')
             .replace(/^\s*<link[^>]*rel="apple-touch-startup-image"[^>]*>\s*\n?/gm, '')
@@ -61,13 +63,11 @@ function bestWeatherTargetPlugin(isIos) {
         }
       }
 
-      // Copy classic <script> assets referenced directly by index.html
-      copyDirRecursive(path.resolve('vendor/leaflet'), path.join(outDir, 'vendor/leaflet'));
+      // Was die Seite ohne Vite lädt: Kartenzeichner, Lizenztexte und das Startskript im Kopf
       copyDirRecursive(path.resolve('vendor/protomaps-leaflet'), path.join(outDir, 'vendor/protomaps-leaflet'));
+      fs.copyFileSync('vendor/LICENSES.txt', path.join(outDir, 'vendor/LICENSES.txt'));
       fs.mkdirSync(path.join(outDir, 'core'), { recursive: true });
-      if (fs.existsSync('core/viewportSync.js')) {
-        fs.copyFileSync('core/viewportSync.js', path.join(outDir, 'core/viewportSync.js'));
-      }
+      fs.copyFileSync('core/pageStart.js', path.join(outDir, 'core/pageStart.js'));
 
       if (!isIos) {
         const assetsDir = path.join(outDir, 'assets');
@@ -112,14 +112,13 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: {
       __APP_TARGET__: JSON.stringify(isIos ? 'ios' : 'web'),
-      __ENABLE_WEB_SW__: JSON.stringify(!isIos),
-      __APP_VERSION__: JSON.stringify(pkg.version)
+      __ENABLE_WEB_SW__: JSON.stringify(!isIos)
     },
     plugins: [bestWeatherTargetPlugin(isIos)],
     css: {
       transformer: 'lightningcss',
       lightningcss: {
-        targets: { safari: 15 << 16 }
+        targets: { safari: 16 << 16 }
       }
     },
     worker: {
@@ -128,21 +127,14 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: isIos ? 'dist-ios' : 'dist-web',
       emptyOutDir: true,
-      target: 'safari15',
+      target: 'safari16',
       cssMinify: 'lightningcss',
       sourcemap: false, // Source-Maps würden den lesbaren Quellcode mit veröffentlichen
       rollupOptions: {
         input: {
           main: path.resolve('index.html'),
           privacy: path.resolve('privacy.html'),
-          ...(isIos ? {} : { support: path.resolve('support.html') })
-        },
-        output: {
-          manualChunks(id) {
-            if (id.includes('data/sample-tours')) return 'lazy-sample-tours';
-            if (id.includes('features/sports')) return 'chunk-sports';
-            if (id.includes('features/map/')) return 'chunk-map';
-          }
+          support: path.resolve('support.html')
         }
       }
     }

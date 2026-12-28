@@ -1,5 +1,5 @@
 {
-  "version": "0.69.2",
-  "build": "20261225-0930",
-  "notes": "Pollen-Alarm für deine Allergene (auch bei geschlossener App), Einstellungen speichern sich von selbst, einheitliche Wettersymbole auf der Karte, stabile Navigationsleiste, Rücksprung zur 10-Tage-Vorhersage."
+  "version": "0.70.0",
+  "build": "20261228-0807",
+  "notes": "Amtliche Warnungen stehen jetzt an jedem betroffenen Tag der Zehn-Tage-Vorhersage, mit Ablauf im aufgeklappten Tag. Regenverlauf mit genauen Werten beim Antippen, Tag und Nacht im Tagesdiagramm, einfachere Kartenlegende, eigene GPX-Touren auf der Karte."
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyDeviceProfile, classifyHingePosture, computeHingeLayout } from '../core/layout/deviceProfile.js';
 
-test('classifyHingePosture maps physical hinge angles accurately', () => {
+test('der Winkel des Scharniers bestimmt die Haltung', () => {
   assert.equal(classifyHingePosture({ hingeAngle: 20, isLandscape: true }), 'closed');
   assert.equal(classifyHingePosture({ hingeAngle: 55, isLandscape: true }), 'tent');
   assert.equal(classifyHingePosture({ hingeAngle: 105, isLandscape: true }), 'tabletop');
@@ -12,8 +12,8 @@ test('classifyHingePosture maps physical hinge angles accurately', () => {
   assert.equal(classifyHingePosture({ hingeAngle: null, isLandscape: true }), 'flat');
 });
 
-test('classifyDeviceProfile accurately detects all regular iPhones, iPhone Duo modes, iPad & Mac', () => {
-  // All current regular iPhones (SE, mini, Standard, Pro, Plus, Pro Max)
+test('iPhones, iPhone Duo, iPad und Mac werden an der Fenstergröße erkannt', () => {
+  // iPhones hochkant
   for (const [w, h] of [
     [375, 667], // iPhone SE
     [375, 812], // iPhone mini
@@ -27,7 +27,7 @@ test('classifyDeviceProfile accurately detects all regular iPhones, iPhone Duo m
     assert.equal(classifyDeviceProfile({ width: w, height: h }), 'phone-compact', `${w}x${h}`);
   }
 
-  // All current regular iPhones in Landscape MUST be 'phone-landscape' (NEVER 'duo-inner'!)
+  // iPhones quer, nicht zu verwechseln mit dem aufgeklappten Duo
   for (const [w, h] of [
     [667, 375], // iPhone SE
     [812, 375], // iPhone mini
@@ -41,7 +41,7 @@ test('classifyDeviceProfile accurately detects all regular iPhones, iPhone Duo m
     assert.equal(classifyDeviceProfile({ width: w, height: h }), 'phone-landscape', `land ${w}x${h}`);
   }
 
-  // iPhone Duo: Outer, Inner Landscape, Inner Portrait (even without divisionRect!), Book, Tabletop, Tent
+  // iPhone Duo außen, innen und in den Haltungen Buch, Tisch und Zelt
   assert.equal(classifyDeviceProfile({ width: 466, height: 678 }), 'duo-outer');
   assert.equal(classifyDeviceProfile({ width: 890, height: 626 }), 'duo-inner');
   assert.equal(classifyDeviceProfile({ width: 626, height: 890 }), 'duo-inner');
@@ -56,13 +56,13 @@ test('classifyDeviceProfile accurately detects all regular iPhones, iPhone Duo m
   assert.equal(classifyDeviceProfile({ width: 890, height: 626, hingeAngle: 55 }), 'duo-tent');
   assert.equal(classifyDeviceProfile({ width: 890, height: 626, posture: 'tent' }), 'duo-tent');
 
-  // iPad & Mac
+  // iPad und Mac
   assert.equal(classifyDeviceProfile({ width: 1032, height: 1376 }), 'ipad-regular');
   assert.equal(classifyDeviceProfile({ width: 1440, height: 900 }), 'mac-desktop');
   assert.equal(classifyDeviceProfile({ width: 1440, height: 900, overrideProfile: 'duo-tabletop' }), 'duo-tabletop');
 });
 
-test('computeHingeLayout keeps left and right panes strictly outside the division crease', () => {
+test('links und rechts bleiben frei von der Faltkante', () => {
   const custom = computeHingeLayout({ width: 890, divisionRect: { x: 432, y: 0, width: 26, height: 626 } });
   assert.equal(custom.hingeX, 432);
   assert.equal(custom.hingeW, 26);

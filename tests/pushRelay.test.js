@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   sha256Hex,
-  timingSafeEqualHex,
   extractBearerToken,
   roundCoord,
   validateDeviceRegistration,
@@ -11,6 +10,7 @@ import {
 } from '../services/push-relay/src/security.mjs';
 import { getApnsProviderJwt, resetApnsJwtCache } from '../services/push-relay/src/apns.mjs';
 import { handleRequest, runScheduled } from '../services/push-relay/src/worker.mjs';
+import { hoursOf, series } from './helpers/weather.js';
 
 function createMockD1() {
   const devices = new Map();
@@ -119,14 +119,8 @@ function createMockD1() {
   };
 }
 
-test('security helpers: sha256, timingSafeEqualHex, roundCoord, bearer parsing', async () => {
-  const h1 = await sha256Hex('secret-value');
-  const h2 = await sha256Hex('secret-value');
-  const h3 = await sha256Hex('other-value');
-  assert.equal(h1.length, 64);
-  assert.equal(timingSafeEqualHex(h1, h2), true);
-  assert.equal(timingSafeEqualHex(h1, h3), false);
-  assert.equal(timingSafeEqualHex('', ''), false);
+test('security helpers: sha256, roundCoord, bearer parsing', async () => {
+  assert.equal(await sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.equal(roundCoord(47.6949), 47.69);
   assert.equal(roundCoord(10.3451), 10.35);
 
@@ -272,17 +266,15 @@ test('runScheduled evaluates alerts, commits cooldowns on send, and deletes afte
     created_at: nowSec
   });
 
+  const stormHours = hoursOf('2026-07-15', 1, 1);
   const stormWeather = {
     utc_offset_seconds: 7200,
-    current: { temperature_2m: 18, wind_gusts_10m: 85, precipitation: 0, weather_code: 2 },
+    current: { time: '2026-07-15T11:00', temperature_2m: 18, wind_gusts_10m: 85, precipitation: 0, weather_code: 2 },
     hourly: {
-      time: ['2026-07-15T11:00', '2026-07-15T12:00'],
-      temperature_2m: [18, 19],
-      wind_gusts_10m: [85, 80],
-      precipitation: [0, 0],
-      weather_code: [2, 2]
+      time: stormHours, temperature_2m: series(stormHours, 18), wind_gusts_10m: series(stormHours, 85), precipitation: series(stormHours, 0), weather_code: series(stormHours, 2),
+      temperature_850hPa: series(stormHours, 8), geopotential_height_850hPa: series(stormHours, 1500)
     },
-    daily: { time: ['2026-07-15'], temperature_2m_max: [22], temperature_2m_min: [11] }
+    daily: { time: ['2026-07-15'], temperature_2m_max: [22], temperature_2m_min: [11], sunrise: ['2026-07-15T05:30'], sunset: ['2026-07-15T21:10'] }
   };
 
   const sent = [];
@@ -294,7 +286,7 @@ test('runScheduled evaluates alerts, commits cooldowns on send, and deletes afte
     }
   });
   assert.equal(res1.sentCount, 1);
-  assert.match(sent[0].title, /Sturmböen laut Vorhersage/);
+  assert.equal(sent[0].title, '💨 Böen bis 85 km/h');
 
   // Re-run 10 min later: cooldown must prevent duplicate wind alert!
   const res2 = await runScheduled(env, nowSec + 600, {
@@ -320,7 +312,6 @@ test('runScheduled evaluates alerts, commits cooldowns on send, and deletes afte
 });
 
 const POLLEN_DAY = '2026-05-04';
-const hoursOf = (day) => Array.from({ length: 24 }, (_, i) => `${day}T${String(i).padStart(2, '0')}:00`);
 
 function pollenEnv(db) {
   const kv = new Map();
@@ -340,7 +331,7 @@ function pollenFetch({ birch, calls, aqStatus = 200, gust = 10 }) {
     if (String(url).includes('air-quality')) {
       return { ok: aqStatus === 200, status: aqStatus, json: async () => ({ hourly: { time, alder_pollen: zeros, birch_pollen: time.map((_, i) => birch[i] ?? 0), grass_pollen: zeros, mugwort_pollen: zeros, ragweed_pollen: zeros } }) };
     }
-    return { ok: true, json: async () => ({ elevation: 700, utc_offset_seconds: 7200, current: { temperature_2m: 15, wind_gusts_10m: gust, precipitation: 0, weather_code: 1 }, hourly: { time, temperature_2m: time.map(() => 15), wind_gusts_10m: time.map(() => gust), precipitation: zeros, weather_code: time.map(() => 1) }, daily: { time: [POLLEN_DAY] } }) };
+    return { ok: true, json: async () => ({ elevation: 700, utc_offset_seconds: 7200, current: { temperature_2m: 15, wind_gusts_10m: gust, precipitation: 0, weather_code: 1 }, hourly: { time, temperature_2m: time.map(() => 15), wind_gusts_10m: time.map(() => gust), precipitation: zeros, weather_code: time.map(() => 1) }, daily: { time: [POLLEN_DAY], sunrise: [`${POLLEN_DAY}T05:50`], sunset: [`${POLLEN_DAY}T20:35`] } }) };
   };
 }
 
@@ -370,7 +361,7 @@ test('pollen alarm: warns before the peak, once a day, again only at a higher le
   const sent = [];
   const calls = [];
   const send = async ({ payload }) => { sent.push(payload); return { ok: true, status: 201 }; };
-  const birch = { 12: 60, 13: 80, 14: 70 };
+  const birch = { 12: 72, 13: 80, 14: 75, 15: 20 };
   const cron = (time, b = birch) => runScheduled(env, at(time), { fetchImpl: pollenFetch({ birch: b, calls }), sendWebPushNotification: send });
 
   await cron('05:50');
@@ -380,9 +371,9 @@ test('pollen alarm: warns before the peak, once a day, again only at a higher le
   await cron('06:00');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].type, 'pollen');
-  assert.match(sent[0].title, /Birke: mäßige Pollenbelastung/);
-  assert.match(sent[0].body, /Kempten: am stärksten 12–15 Uhr, bis 80 Pollen/);
-  assert.match(sent[0].body, /Ab 15 Uhr ruhiger/);
+  assert.match(sent[0].title, /Birke: hohe Pollenbelastung/);
+  assert.match(sent[0].body, /Kempten: am stärksten von 12 bis 15 Uhr, höchstens 80 Pollen/);
+  assert.match(sent[0].body, /Ab 16 Uhr ruhiger/);
 
   await cron('06:10');
   await cron('13:00');
@@ -390,14 +381,14 @@ test('pollen alarm: warns before the peak, once a day, again only at a higher le
   assert.equal(calls.filter((u) => u.includes('air-quality')).length, 1, 'forecast comes from the cache');
 
   env.WEATHER_CACHE = pollenEnv(db).WEATHER_CACHE;
-  await cron('13:10', { 15: 140 });
+  await cron('13:10', { 15: 340 });
   assert.equal(sent.length, 2);
-  assert.match(sent[1].title, /hohe Pollenbelastung/);
+  assert.match(sent[1].title, /sehr hohe Pollenbelastung/);
 });
 
 test('pollen alarm: threshold, foreign allergens and missing consent stay silent', async () => {
   for (const opts of [
-    { rules: { pollenThreshold: 3 } },
+    { rules: { pollenThreshold: 4 } },
     { pollenProfile: { enabled: true, allergens: ['grass'], sensitivity: 'normal' } },
     { pollenProfile: null },
     { rules: { pollenAlert: false } }

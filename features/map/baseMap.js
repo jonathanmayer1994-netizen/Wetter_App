@@ -1,18 +1,19 @@
 /**
- * BEST WEATHER — Base Map (OpenFreeMap vector tiles + own relief shading)
+ * BEST WEATHER — Grundkarte: Vektorkacheln von OpenFreeMap und eigene Schummerung
  *
- * Streets, water, places and borders: OpenFreeMap (OpenMapTiles schema, © OpenStreetMap
- * contributors), free without key. Relief: computed here from the public Terrarium
- * elevation tiles. Rendering: protomaps-leaflet (BSD-3-Clause), loaded on first use.
+ * Straßen, Gewässer, Orte und Grenzen: OpenFreeMap (Schema von OpenMapTiles, © OpenStreetMap-Mitwirkende), frei und ohne
+ * Schlüssel. Das Relief rechnet die App aus öffentlichen Höhenkacheln. Zeichnen: protomaps-leaflet (BSD-3-Clause), erst beim
+ * ersten Öffnen geladen.
  */
 
+import { loadTerrainTile } from '../../core/geo/terrainTiles.js';
+import { loadTileBytes } from '../../core/geo/tileBytes.js';
 import { AlpineStorage } from '../../storage.js';
 
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const TILEJSON_KEY = 'bw_ofm_tilejson_v1';
 const TILEJSON_TTL_MS = 24 * 3600000;
 const VENDOR_SRC = './vendor/protomaps-leaflet/protomaps-leaflet.js';
-const TERRARIUM_BASE = 'https://elevation-tiles-prod.s3.amazonaws.com/terrarium';
 const MAX_DATA_ZOOM = 14;
 const FONT = '-apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
 
@@ -49,29 +50,22 @@ export function pickTileTemplate(tileJson) {
 /** @type {Promise<string>|null} */
 let templatePromise = null;
 
-/** The provider renames the tile folder with every data update, so the address is looked up daily. */
+/** Der Anbieter benennt den Ordner der Kacheln mit jeder Aktualisierung um. Deshalb wird die Adresse täglich nachgefragt. */
+async function findTileTemplate() {
+  const saved = AlpineStorage.safeGetItem(TILEJSON_KEY, null);
+  const known = pickTileTemplate({ tiles: [saved?.template] });
+  if (known && Date.now() - saved.ts < TILEJSON_TTL_MS) return known;
+  const latest = await fetch(TILEJSON_URL).then((res) => (res.ok ? res.json() : null)).then(pickTileTemplate).catch(() => null);
+  if (latest) AlpineStorage.safeSetItem(TILEJSON_KEY, { template: latest, ts: Date.now() });
+  if (!latest && !known) throw new Error('Kartenadresse nicht verfügbar');
+  return latest || known;
+}
+
 function resolveTileTemplate() {
-  if (!templatePromise) {
-    templatePromise = (async () => {
-      let saved = null;
-      try { saved = JSON.parse(localStorage.getItem(TILEJSON_KEY) || 'null'); } catch (_) {}
-      const savedTpl = saved ? pickTileTemplate({ tiles: [saved.template] }) : null;
-      if (savedTpl && Date.now() - saved.ts < TILEJSON_TTL_MS) return savedTpl;
-      try {
-        const res = await fetch(TILEJSON_URL);
-        const tpl = res.ok ? pickTileTemplate(await res.json()) : null;
-        if (tpl) {
-          try { localStorage.setItem(TILEJSON_KEY, JSON.stringify({ template: tpl, ts: Date.now() })); } catch (_) {}
-          return tpl;
-        }
-      } catch (_) {}
-      if (savedTpl) return savedTpl;
-      throw new Error('Kartenadresse nicht verfügbar');
-    })().catch((err) => {
-      templatePromise = null;
-      throw err;
-    });
-  }
+  templatePromise ??= findTileTemplate().catch((err) => {
+    templatePromise = null;
+    throw err;
+  });
   return templatePromise;
 }
 
@@ -79,23 +73,7 @@ const TILE_MEMORY_LIMIT = 48;
 /** @type {Map<string, Promise<ArrayBuffer>>} */
 const tileMemory = new Map();
 
-async function loadTileBytes(z, x, y) {
-  // Without a service worker (iOS app) viewed tiles are kept in IndexedDB for offline use.
-  const useIdb = typeof caches === 'undefined';
-  const idbKey = `ofm/${z}/${x}/${y}.pbf`;
-  try {
-    const tpl = await resolveTileTemplate();
-    const res = await fetch(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
-    if (!res.ok) throw new Error(`Kartenkachel HTTP ${res.status}`);
-    const data = await res.arrayBuffer();
-    if (useIdb) AlpineStorage.saveMapTile(idbKey, data, 'application/x-protobuf').catch(() => {});
-    return data;
-  } catch (err) {
-    const record = useIdb ? await AlpineStorage.getMapTile(idbKey).catch(() => null) : null;
-    if (record && record.data) return record.data;
-    throw err;
-  }
-}
+const tileUrl = async (z, x, y) => (await resolveTileTemplate()).replace('{z}', z).replace('{x}', x).replace('{y}', y);
 
 /** Shared by the base and the label layer, so every tile is fetched once. */
 const tileSource = {
@@ -103,19 +81,20 @@ const tileSource = {
     const key = `${z}/${x}/${y}`;
     let pending = tileMemory.get(key);
     if (pending) tileMemory.delete(key);
-    else pending = loadTileBytes(z, x, y);
+    else pending = loadTileBytes(`ofm/${key}`, () => tileUrl(z, x, y));
     tileMemory.set(key, pending);
     if (tileMemory.size > TILE_MEMORY_LIMIT) tileMemory.delete(tileMemory.keys().next().value);
     try {
       return { data: await pending };
     } catch (_) {
       tileMemory.delete(key);
-      // This name keeps the renderer quiet and stops it from caching an empty tile.
+      // Mit diesem Namen meldet der Zeichner keinen Fehler und merkt sich keine leere Kachel.
       throw Object.assign(new Error('Kartenkachel nicht verfügbar'), { name: 'AbortError' });
     }
   }
 };
 
+/** @type {Record<string, Record<string, string>>} Farben der Kartenteile je Darstellung */
 const THEMES = Object.freeze({
   dark: {
     land: '#38445a', water: '#16294a', wood: '#33493f', grass: '#3a4c4c', ice: '#6d83a6', rock: '#434f63',
@@ -128,10 +107,6 @@ const THEMES = Object.freeze({
     urban: '#e6e2da', roadMajor: '#f0b765', roadMinor: '#ffffff', rail: '#a9a9ad', path: '#b59b7c',
     border: '#6b5a7d', borderMinor: '#a99bb5',
     text: '#1c2430', textMinor: '#3d4858', textPeak: '#5b4326', textWater: '#2b5f92', halo: '#ffffff'
-  },
-  overlay: {
-    border: '#ffffff', borderMinor: '#d6dde8',
-    text: '#ffffff', textMinor: '#eef3fa', textPeak: '#fbeccb', textWater: '#d3e8ff', halo: '#0b1220'
   }
 });
 
@@ -210,8 +185,8 @@ function labelRules(P, c) {
 }
 
 /**
- * Leaflet layer that stays in place while the renderer loads.
- * @param {'dark'|'light'|'overlay'} themeName
+ * Ebene für Leaflet, die schon da ist, während der Zeichner noch lädt.
+ * @param {'dark'|'light'} themeName
  * @param {{labels: boolean, pane: string, maxZoom?: number, className?: string, onError?: (e: Error) => void}} opts
  */
 export function createVectorLayer(themeName, { labels, pane, maxZoom = 20, className = '', onError }) {
@@ -245,53 +220,14 @@ export function createVectorLayer(themeName, { labels, pane, maxZoom = 20, class
 
 /* ---------- Relief ---------- */
 
-const ELEVATION_LIMIT = 40;
-/** @type {Map<string, Promise<Float32Array>>} */
-const elevationMemory = new Map();
-
-function loadElevationTile(z, x, y) {
-  const key = `${z}/${x}/${y}`;
-  let pending = elevationMemory.get(key);
-  if (pending) elevationMemory.delete(key);
-  else {
-    pending = new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = canvas.height = 256;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          if (!ctx) throw new Error('Canvas nicht verfügbar');
-          ctx.drawImage(img, 0, 0);
-          resolve(decodeTerrarium(ctx.getImageData(0, 0, 256, 256).data));
-        } catch (err) { reject(err); }
-      };
-      img.onerror = () => reject(new Error('Höhenkachel nicht ladbar'));
-      img.src = `${TERRARIUM_BASE}/${key}.png`;
-    });
-    pending.catch(() => elevationMemory.delete(key));
-  }
-  elevationMemory.set(key, pending);
-  if (elevationMemory.size > ELEVATION_LIMIT) elevationMemory.delete(elevationMemory.keys().next().value);
-  return pending;
-}
-
-export function decodeTerrarium(rgba) {
-  const out = new Float32Array(rgba.length >> 2);
-  for (let i = 0, o = 0; i < out.length; i++, o += 4) {
-    out[i] = Math.max(0, rgba[o] * 256 + rgba[o + 1] + rgba[o + 2] / 256 - 32768);
-  }
-  return out;
-}
-
 /**
- * Hillshade with light from the north-west.
- * @returns {Uint8ClampedArray} RGBA; 'tint' = black/white with alpha, 'multiply' = opaque grey
+ * Schummerung mit Licht aus Nordwesten.
+ * @returns {Uint8ClampedArray<ArrayBuffer>} RGBA; 'tint' = black/white with alpha, 'multiply' = opaque grey
  */
 export function shadeRelief(elev, size, metersPerPixel, exaggeration, mode) {
   const out = new Uint8ClampedArray(size * size * 4);
   const k = exaggeration / metersPerPixel;
+  const height = (x, y) => Math.max(0, elev[y * size + x]); // The tiles include the sea floor
   const flat = Math.SQRT1_2;
   for (let y = 0; y < size; y++) {
     const y0 = y > 0 ? y - 1 : y;
@@ -299,9 +235,9 @@ export function shadeRelief(elev, size, metersPerPixel, exaggeration, mode) {
     for (let x = 0; x < size; x++) {
       const x0 = x > 0 ? x - 1 : x;
       const x1 = x < size - 1 ? x + 1 : x;
-      const dx = ((elev[y * size + x1] - elev[y * size + x0]) * k) / (x1 - x0);
-      const dy = ((elev[y1 * size + x] - elev[y0 * size + x]) * k) / (y1 - y0);
-      // Light vector: 45° above the horizon, from the north-west
+      const dx = ((height(x1, y) - height(x0, y)) * k) / (x1 - x0);
+      const dy = ((height(x, y1) - height(x, y0)) * k) / (y1 - y0);
+      // Richtung des Lichts: 45° über dem Horizont aus Nordwesten
       const lit = (0.5 * dx + 0.5 * dy + flat) / Math.sqrt(dx * dx + dy * dy + 1);
       const rel = (lit - flat) / flat; // < 0 shadow, 0 flat, > 0 sunlit
       const o = (y * size + x) * 4;
@@ -327,11 +263,11 @@ export function createReliefLayer({ pane, mode, opacity = 1, className = '', max
       const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (coords.y + 0.5)) / 2 ** coords.z))) * 180 / Math.PI;
       const metersPerPixel = 156543.034 * Math.cos(lat * Math.PI / 180) / 2 ** coords.z;
       const exaggeration = Math.max(1, Math.min(4, 1 + (12 - coords.z) * 0.45));
-      loadElevationTile(coords.z, coords.x, coords.y).then((elev) => {
+      loadTerrainTile(coords.z, coords.x, coords.y).then((elev) => {
         const ctx = tile.getContext('2d');
-        if (ctx) ctx.putImageData(new ImageData(shadeRelief(elev, 256, metersPerPixel, exaggeration, mode), 256, 256), 0, 0);
-        done(null, tile);
-      }).catch((err) => done(err, tile));
+        if (ctx && elev) ctx.putImageData(new ImageData(shadeRelief(elev, 256, metersPerPixel, exaggeration, mode), 256, 256), 0, 0);
+        done(elev ? null : new Error('Höhenkachel fehlt'), tile);
+      });
       return tile;
     }
   });

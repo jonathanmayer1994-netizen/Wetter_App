@@ -31,7 +31,7 @@ export function base64UrlDecode(str) {
   return out;
 }
 
-export function base64UrlEncode(input) {
+function base64UrlEncode(input) {
   const bytes = typeof input === 'string' ? encoder.encode(input) : new Uint8Array(input);
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -123,39 +123,6 @@ export async function encryptWebPushPayload(plaintext, uaPublicB64u, authSecretB
   header.set(asPublicBytes, 21);
 
   return concatBytes(header, ciphertext);
-}
-
-/**
- * Helper to verify RFC 8291 roundtrip encryption in unit tests (decrypts `aes128gcm` body).
- */
-export async function decryptWebPushPayloadForTest(bodyBytes, uaPrivateJwk, uaPublicB64u, authSecretB64u) {
-  const bytes = new Uint8Array(bodyBytes);
-  const salt = bytes.slice(0, 16);
-  const idlen = bytes[20];
-  const asPublicBytes = bytes.slice(21, 21 + idlen);
-  const ciphertext = bytes.slice(21 + idlen);
-
-  const uaPublicBytes = base64UrlDecode(uaPublicB64u);
-  const authSecretBytes = base64UrlDecode(authSecretB64u);
-
-  const uaPrivateKey = await crypto.subtle.importKey('jwk', uaPrivateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
-  const asPublicKey = await crypto.subtle.importKey('raw', asPublicBytes, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-  const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: asPublicKey }, uaPrivateKey, 256));
-
-  const prkKey = await hmacSha256(authSecretBytes, sharedSecret);
-  const keyInfo = concatBytes(encoder.encode('WebPush: info\0'), uaPublicBytes, asPublicBytes);
-  const ikm = await hkdfExpand(prkKey, keyInfo, 32);
-
-  const prk = await hmacSha256(salt, ikm);
-  const cek = await hkdfExpand(prk, encoder.encode('Content-Encoding: aes128gcm\0'), 16);
-  const nonce = await hkdfExpand(prk, encoder.encode('Content-Encoding: nonce\0'), 12);
-
-  const cekKey = await crypto.subtle.importKey('raw', cek, { name: 'AES-GCM' }, false, ['decrypt']);
-  const plainPadded = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, cekKey, ciphertext));
-  let end = plainPadded.length - 1;
-  while (end >= 0 && plainPadded[end] === 0) end--;
-  if (end < 0 || plainPadded[end] !== 0x02) throw new Error('Invalid RFC 8188 padding delimiter');
-  return new TextDecoder().decode(plainPadded.slice(0, end));
 }
 
 async function importVapidPrivateKey(publicKeyB64u, privateKeyB64u) {
@@ -256,49 +223,4 @@ export async function sendWebPushNotification({
     status: res.status,
     gone: res.status === 404 || res.status === 410
   };
-}
-
-/**
- * Legacy zero-payload wake-up trigger (kept for diagnostics).
- */
-export async function sendWebPushTrigger({
-  subscription,
-  env,
-  fetchImpl = fetch,
-  nowSec = Math.floor(Date.now() / 1000)
-}) {
-  if (!env?.VAPID_PUBLIC_KEY || !env?.VAPID_PRIVATE_KEY) {
-    return { ok: false, skipped: true, reason: 'VAPID_NOT_CONFIGURED' };
-  }
-  let sub = subscription;
-  if (typeof sub === 'string') {
-    try { sub = JSON.parse(sub); } catch { sub = null; }
-  }
-  if (!sub || typeof sub.endpoint !== 'string') {
-    return { ok: false, status: 400, reason: 'INVALID_SUBSCRIPTION' };
-  }
-  let audience;
-  try {
-    audience = new URL(sub.endpoint).origin;
-  } catch {
-    return { ok: false, status: 400, reason: 'INVALID_ENDPOINT' };
-  }
-  const subject = env.VAPID_SUBJECT || 'mailto:support@hardcore-coiner.com';
-  const jwt = await buildVapidJwt({
-    audience,
-    subject,
-    publicKeyB64u: env.VAPID_PUBLIC_KEY,
-    privateKeyB64u: env.VAPID_PRIVATE_KEY,
-    nowSec
-  });
-  const res = await fetchImpl(sub.endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`,
-      TTL: '300',
-      Urgency: 'high',
-      'Content-Length': '0'
-    }
-  });
-  return { ok: res.ok, status: res.status, gone: res.status === 404 || res.status === 410 };
 }

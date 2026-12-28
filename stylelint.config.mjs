@@ -2,17 +2,17 @@ export default {
   extends: ['stylelint-config-standard'],
   ignoreFiles: ['node_modules/**', 'dist/**', 'dist-web/**', 'dist-ios/**', 'vendor/**'],
   rules: {
-    // Hard errors for genuinely broken CSS
+    // Kaputtes CSS
     'color-no-invalid-hex': true,
     'block-no-empty': true,
     'no-duplicate-selectors': null,
-    // Track legacy debt (target: <30 !important, 0 transition: all in P5 @layer split)
+    // Nur für die Einstellung „Weniger Bewegung“ und das Attribut hidden erlaubt
     'declaration-no-important': [true, { severity: 'warning' }],
     'declaration-property-value-disallowed-list': [
       { transition: [/\ball\b/] },
-      { severity: 'warning', message: 'Avoid transition: all — animate GPU properties (transform, opacity) explicitly.' }
+      { severity: 'warning', message: 'Statt transition: all die Eigenschaften nennen, die sich ändern.' }
     ],
-    // Relax stylistic rules on legacy 21k-line style.css until P5 @layer extraction
+    // Reine Stilfragen
     'selector-class-pattern': null,
     'selector-id-pattern': null,
     'custom-property-pattern': null,

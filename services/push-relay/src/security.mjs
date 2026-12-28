@@ -17,20 +17,6 @@ export async function sha256Hex(input) {
     .join('');
 }
 
-/**
- * Constant-time string comparison for hex digests (prevents timing leaks).
- */
-export function timingSafeEqualHex(a, b) {
-  const sa = String(a || '');
-  const sb = String(b || '');
-  if (sa.length !== sb.length || sa.length === 0) return false;
-  let diff = 0;
-  for (let i = 0; i < sa.length; i++) {
-    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
 export function extractBearerToken(request) {
   const auth = request.headers.get('Authorization') || '';
   const m = /^Bearer\s+([A-Za-z0-9_-]{32,128})$/.exec(auth.trim());
@@ -56,7 +42,7 @@ function isAllowedWebPushEndpoint(rawUrl) {
 
 function sanitizeLocName(raw) {
   if (typeof raw !== 'string') return '';
-  return raw.replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, 60);
+  return raw.replace(/[\p{Cc}<>]/gu, '').trim().slice(0, 60);
 }
 
 export function validateLocationPatch(body) {

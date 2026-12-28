@@ -1,210 +1,118 @@
 /**
- * BEST WEATHER — Intelligent Daily Report Synthesis Engine
- * Synthesizes alpine weather into an adaptive 2-line lock screen notification:
- * - Line 1: Condition • Min/Max Temperatures • Sunshine hours with daylight distribution
- * - Line 2: Elevation-aware snow line / precipitation & acute hazards (thunderstorms, hail, gusts, heat/UV)
+ * BEST WEATHER — Täglicher Bericht
+ *
+ * Zwei Zeilen für den Sperrbildschirm: oben Wetterlage, Temperatur und Sonne, darunter Niederschlag und
+ * was heute auffällt. Jede Angabe stammt aus der Vorhersage; was fehlt, wird weggelassen. Läuft
+ * unverändert in App und Push-Dienst, deshalb ohne Zugriff auf die Seite.
  */
 
-export const WMO_DESCRIPTIONS = {
-  0: 'Klarer Himmel',
-  1: 'Überwiegend klar',
-  2: 'Teilweise bewölkt',
-  3: 'Bedeckt',
-  45: 'Nebel',
-  48: 'Raureifnebel',
-  51: 'Leichter Nieselregen',
-  53: 'Mäßiger Nieselregen',
-  55: 'Dichter Nieselregen',
-  56: 'Gefrierender Nieselregen',
-  57: 'Dichter gefrierender Nieselregen',
-  61: 'Leichter Regen',
-  63: 'Mäßiger Regen',
-  65: 'Starker Regen',
-  66: 'Leichter gefrierender Regen',
-  67: 'Starker gefrierender Regen',
-  71: 'Leichter Schnee',
-  73: 'Mäßiger Schneefall',
-  75: 'Starker Schneefall',
-  77: 'Schneegriesel',
-  80: 'Regenschauer',
-  81: 'Mäßige Regenschauer',
-  82: 'Heftige Regenschauer',
-  85: 'Schneeschauer',
-  86: 'Starke Schneeschauer',
-  95: 'Gewitter',
-  96: 'Gewitter mit leichtem Hagel',
-  99: 'Schweres Unwetter mit Hagel'
-};
+import { snowLineWhenWet } from './alpinePhysics.js';
+import { describeDay, getDayHours, getDaySunshine, glazeByHour } from './dayData.js';
+import { describeUv, finite, formatNumber } from './metrics.js';
+import { describePollenOutlook } from './pollenEngine.js';
+
+const WAKING_HOURS = [6, 22];
+const sum = (values) => values.reduce((total, v) => total + (finite(v) ? v : 0), 0);
+
+/** "6 h Sonne, vor allem vormittags" */
+function describeSunshine(daily, day, dayIndex) {
+  const { hours } = getDaySunshine(daily, day, dayIndex);
+  if (hours === null) return null;
+  if (hours < 1) return 'kaum Sonne';
+  const known = sum(day.sunSec);
+  const morningShare = hours >= 2 && known > 0 ? sum(day.sunSec.slice(0, 13)) / known : 0.5;
+  const when = morningShare >= 0.75 ? ', vor allem vormittags' : (morningShare <= 0.25 ? ', vor allem nachmittags' : '');
+  return `${Math.round(hours)} h Sonne${when}`;
+}
+
+/** Die drei nassesten Stunden, wenn darin der größte Teil fällt. */
+function wettestSpan(precip, total) {
+  let best = { start: 0, amount: 0 };
+  for (let h = 0; h <= 21; h++) {
+    const amount = sum(precip.slice(h, h + 3));
+    if (amount > best.amount) best = { start: h, amount };
+  }
+  return total >= 1 && best.amount >= total * 0.6 ? `, vor allem von ${best.start} bis ${best.start + 3} Uhr` : '';
+}
+
+/** Schneefallgrenze in den nassen Stunden, wenn sie über dem Ort und noch in Reichweite der Berge liegt. */
+function describeSnowLine(hourly, day, placeElevation) {
+  const range = snowLineWhenWet(hourly, day.start + WAKING_HOURS[0], day.start + WAKING_HOURS[1]);
+  if (!range || !(placeElevation >= 400)) return null;
+  const line = Math.round(range.min / 50) * 50;
+  return line > placeElevation + 100 && line <= 2000 ? `Schnee ab etwa ${formatNumber(line)} m` : null;
+}
+
+function describePrecipitation(daily, hourly, day, dayIndex, placeElevation) {
+  const total = daily.precipitation_sum?.[dayIndex];
+  if (!finite(total)) return [];
+  const pop = daily.precipitation_probability_max?.[dayIndex];
+  const chance = finite(pop) ? `, Risiko ${Math.round(pop)} %` : '';
+  if (total < 0.3) return [pop >= 40 ? `Meist trocken${chance}` : 'Trocken'];
+
+  const when = wettestSpan(day.precip, total);
+  const snowCm = daily.snowfall_sum?.[dayIndex];
+  // 1 mm Wasser entspricht bei Open-Meteo 0,7 cm Schnee
+  if (snowCm >= 0.5 && snowCm / 0.7 >= total * 0.7) return [`❄️ ${formatNumber(snowCm, snowCm < 10 ? 1 : 0)} cm Neuschnee${when}${chance}`];
+  const amount = `${formatNumber(total, total < 10 ? 1 : 0)} mm`;
+  if (snowCm >= 0.5) return [`🌨️ ${amount} Regen und Schnee${when}${chance}`];
+  return [`🌧️ ${amount} Regen${when}${chance}`, describeSnowLine(hourly, day, placeElevation)].filter(Boolean);
+}
+
+/** Gefahren und Besonderheiten des Tages. */
+function describeHighlights(daily, day, dayIndex) {
+  const highlights = [];
+  const [from, until] = WAKING_HOURS;
+  const firstHour = (test) => day.codes.findIndex((c, h) => h >= from && h < until && test(c));
+  const glaze = glazeByHour(day);
+  const icy = [2, 1].map((level) => glaze.findIndex((v, h) => v === level && h >= from && h < until));
+  if (icy[0] >= 0) highlights.push(`🧊 Glatteis möglich ab etwa ${icy[0]} Uhr`);
+  else if (icy[1] >= 0) highlights.push('🧊 Glätte durch Sprühregen möglich');
+  const storm = firstHour((c) => c >= 95);
+  if (storm >= 0) {
+    const hail = day.codes.slice(from, until).some((c) => c === 96 || c === 99);
+    highlights.push(`⚡ Gewitter${hail ? ' mit Hagel' : ''} möglich ab etwa ${storm} Uhr`);
+  }
+  const gust = daily.wind_gusts_10m_max?.[dayIndex];
+  if (gust >= 50) highlights.push(`💨 Böen bis ${Math.round(gust)} km/h`);
+  const max = daily.temperature_2m_max?.[dayIndex];
+  if (max >= 30) highlights.push(`🥵 Hitze bis ${Math.round(max)} °C`);
+  const uv = describeUv(daily.uv_index_max?.[dayIndex]);
+  if (uv?.uv >= 6) highlights.push(`UV-Index ${uv.uv} (${uv.label.toLowerCase()})`);
+  return highlights;
+}
 
 /**
- * Erstellt eine intelligente, alpine Wetter-Synthese für den „Täglichen Bericht“
- * Beinhaltet: Basis (WMO/Temp), Sonnenstunden mit Tagesgang, standortbezogene Schneefallgrenze
- * und akute Tageshighlights (Sommerhitze, Gewitter/Hagel, Sturmböen).
+ * Bericht für einen Tag oder null, wenn die Vorhersage diesen Tag nicht enthält.
+ * @param {{ location?: any, rules?: any, pollenOutlook?: any }} deviceConfig
+ * @param {any} weather Antwort von Open-Meteo
+ * @param {{ dateString: string }} timeInfo Kalendertag am Ort
  */
-export function buildDailyReport(deviceConfig, weather, timeInfo = {}) {
-  const locName = deviceConfig.location?.name || 'Dein Standort';
-  const locElevation = Number.isFinite(Number(deviceConfig.location?.elevation))
-    ? Number(deviceConfig.location.elevation)
-    : 674;
+export function buildDailyReport(deviceConfig, weather, timeInfo) {
+  const { daily, hourly } = weather || {};
+  const { dateString } = timeInfo;
+  const dayIndex = (daily?.time || []).findIndex((t) => String(t).slice(0, 10) === dateString);
+  const min = daily?.temperature_2m_min?.[dayIndex];
+  const max = daily?.temperature_2m_max?.[dayIndex];
+  if (dayIndex < 0 || !finite(min) || !finite(max)) return null;
 
-  const current = weather.current || {};
-  const hourly = weather.hourly || {};
-  const daily = weather.daily || {};
-  const now = new Date();
-  const localTodayFallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const dateString = timeInfo.dateString || localTodayFallback;
+  const location = deviceConfig.location || {};
+  const name = location.name || 'Dein Standort';
+  const placeElevation = finite(location.elevation) ? location.elevation : weather.elevation;
+  const day = getDayHours(daily, hourly, dayIndex);
 
-  const dIdxRaw = Array.isArray(daily.time) ? daily.time.findIndex(t => String(t).slice(0, 10) === dateString) : -1;
-  const dIdx = dIdxRaw >= 0 ? dIdxRaw : 0;
-  const hDayStartRaw = Array.isArray(hourly.time) ? hourly.time.findIndex(t => String(t).slice(0, 10) === dateString) : -1;
-  const hDayStart = hDayStartRaw >= 0 ? hDayStartRaw : 0;
+  const first = [describeDay(daily, hourly, dayIndex).label, `${Math.round(min)} bis ${Math.round(max)} °C`, describeSunshine(daily, day, dayIndex)];
+  const second = [...describePrecipitation(daily, hourly, day, dayIndex, placeElevation), ...describeHighlights(daily, day, dayIndex)];
+  const outlook = deviceConfig.pollenOutlook;
+  if (outlook?.level >= 2) second.push(describePollenOutlook(outlook, name).title);
 
-  // 1. Basis: WMO Beschreibung & Temperaturspanne
-  const code = daily.weather_code?.[dIdx] ?? current.weather_code ?? 0;
-  let desc = WMO_DESCRIPTIONS[code] || 'Mäßig bewölkt';
-  const maxT = Math.round(daily.temperature_2m_max?.[dIdx] ?? 15);
-  const minT = Math.round(daily.temperature_2m_min?.[dIdx] ?? 5);
-
-  // 2. Sonnenstunden & Verteilung über den Tag
-  const rawSunSec = Number(daily.sunshine_duration?.[dIdx] || 0);
-  const sunHours = Math.round((rawSunSec / 3600) * 10) / 10;
-
-  // Harmonisiere Beschreibung wenn trotz Schnee/Regen/Bedeckt der Tag überwiegend sonnig ist
-  const isPrecipCode = [71, 73, 75, 77, 85, 86, 51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code);
-  if (sunHours >= 5.0) {
-    if (isPrecipCode) {
-      const isSnow = [71, 73, 75, 77, 85, 86].includes(code) || (daily.snowfall_sum?.[dIdx] || 0) > 0;
-      const hourlyP = hourly.precipitation || [];
-      const daytimeP = hourlyP.slice(hDayStart + 7, hDayStart + 17).reduce((a, b) => a + (Number(b) || 0), 0);
-      if (daytimeP < 0.6) {
-        desc = isSnow ? 'Sonnig, nachts Schnee' : 'Sonnig, nachts Regen';
-      } else {
-        desc = isSnow ? 'Sonne & Schnee' : 'Sonne & Schauer';
-      }
-    } else if (code === 3) {
-      desc = sunHours >= 6.0 ? 'Sonnig' : 'Heiter';
-    }
-  }
-
-  let sunPhrase;
-  const clouds = hourly.cloud_cover || [];
-  const morningClouds = clouds.slice(hDayStart + 6, hDayStart + 12).filter(v => typeof v === 'number' && Number.isFinite(v));
-  const afternoonClouds = clouds.slice(hDayStart + 12, hDayStart + 18).filter(v => typeof v === 'number' && Number.isFinite(v));
-  const avgMorning = morningClouds.length ? morningClouds.reduce((a, b) => a + b, 0) / morningClouds.length : 50;
-  const avgAfternoon = afternoonClouds.length ? afternoonClouds.reduce((a, b) => a + b, 0) / afternoonClouds.length : 50;
-
-  if (sunHours >= 7 && avgMorning < 35 && avgAfternoon < 35) {
-    sunPhrase = `☀️ ${Math.round(sunHours)}h Sonne ganztags`;
-  } else if (sunHours >= 2.5 && avgMorning < 40 && avgAfternoon >= 60) {
-    sunPhrase = `☀️ ${Math.round(sunHours)}h Sonne (vor allem vormittags)`;
-  } else if (sunHours >= 2.5 && avgMorning >= 60 && avgAfternoon < 45) {
-    sunPhrase = `☀️ ${Math.round(sunHours)}h Sonne (ab Mittag freundlich)`;
-  } else if (sunHours >= 1.5) {
-    sunPhrase = `☀️ ${Math.round(sunHours)}h Sonne`;
-  } else {
-    sunPhrase = `☁️ Kaum Sonne (${sunHours > 0 ? `<1h` : '0h'})`;
-  }
-
-  // 3. Standortbezogene Schneefallgrenze & Niederschlag
-  const pop = Math.round(daily.precipitation_probability_max?.[dIdx] ?? 0);
-  const precipSum = Math.round((daily.precipitation_sum?.[dIdx] || 0) * 10) / 10;
-  const snowfallSum = Math.round((daily.snowfall_sum?.[dIdx] || 0) * 10) / 10;
-
-  let precipPhrase;
-  const isPrecipExpected = pop >= 25 || precipSum >= 0.5;
-
-  if (isPrecipExpected) {
-    const isCold = minT <= 4 || maxT <= 9 || snowfallSum > 0;
-    if (isCold) {
-      const freezings = (hourly.freezing_level_height || []).slice(hDayStart + 6, hDayStart + 18).filter(h => typeof h === 'number' && Number.isFinite(h));
-      const avgFreezing = freezings.length ? (freezings.reduce((a, b) => a + b, 0) / freezings.length) : (maxT * 150 + locElevation);
-      const rawSnowLine = Math.max(0, avgFreezing - 250);
-      const snowLine = Math.round(rawSnowLine / 50) * 50;
-
-      if (locElevation < (snowLine - 120)) {
-        // Fall 1: Standort liegt im Tal deutlich unter der Schneefallgrenze
-        precipPhrase = `🌧️ ${pop}% Regen im Tal • ❄️ Schnee in den Bergen ab ${snowLine.toLocaleString('de-DE')} m`;
-      } else if (Math.abs(locElevation - snowLine) <= 120) {
-        // Fall 2: Standort liegt an der Schneefallgrenze (Übergangsbereich)
-        precipPhrase = `🌨️ ${pop}% Niederschlag • Vor Ort Schneeregen / nass (ab ${(snowLine + 100).toLocaleString('de-DE')} m weiß)`;
-      } else {
-        // Fall 3: Standort liegt über der Schneefallgrenze (Schnee vor Ort)
-        precipPhrase = `❄️ ${pop}% Schneefall vor Ort${snowfallSum >= 1 ? ` (ca. ${Math.round(snowfallSum)} cm Neuschnee)` : ''}`;
-      }
-    } else {
-      // Milder/warmer Regen
-      precipPhrase = `🌧️ ${pop}% Regenrisiko${precipSum >= 1 ? ` (${precipSum} mm)` : ''}`;
-    }
-  } else {
-    precipPhrase = `Trocken (${pop}% Regenrisiko)`;
-  }
-
-  // 4. Extreme & Tageshighlights (Unwetter, Hitze, Böen)
-  const highlights = [];
-
-  // Unwetter / Hagel (WMO 95, 96, 99)
-  const dayCodes = (hourly.weather_code || []).slice(hDayStart + 6, hDayStart + 22);
-  const stormIdx = dayCodes.findIndex(c => [95, 96, 99].includes(c));
-  if (stormIdx >= 0) {
-    const rawStormTime = hourly.time?.[hDayStart + 6 + stormIdx];
-    const parsedHour = rawStormTime && String(rawStormTime).length >= 13 ? parseInt(String(rawStormTime).slice(11, 13), 10) : NaN;
-    const stormHour = Number.isFinite(parsedHour) ? parsedHour : (stormIdx + 6) % 24;
-    highlights.push(`⚡ Ab ca. ${String(stormHour).padStart(2, '0')} Uhr Gewitter- & Hagelrisiko!`);
-  }
-
-  // Sturm / Böen
-  const maxGust = Math.round(daily.wind_gusts_10m_max?.[dIdx] || 0);
-  if (maxGust >= 50) {
-    highlights.push(`💨 Böen bis ${maxGust} km/h`);
-  }
-
-  // Sommerhitze & UV
-  if (maxT >= 30) {
-    const uv = Math.round(daily.uv_index_max?.[dIdx] || 0);
-    highlights.push(`🔥 Hitze bis ${maxT}°C${uv >= 7 ? ` (UV ${uv})` : ''}`);
-  }
-
-  const line1 = `${desc} • ${minT}° bis ${maxT}°C • ${sunPhrase}`;
-  let line2 = precipPhrase;
-  const pollenAn = timeInfo?.pollenAnalysis || weather?._pollenAnalysis || null;
-  if (deviceConfig?.pollenProfile?.enabled !== false && pollenAn && pollenAn.personalMaxLevel >= 2 && pollenAn.selectedItems?.length > 0) {
-    const pTop = pollenAn.selectedItems[0];
-    const pk = pollenAn.peakWindow ? ` (${pollenAn.peakWindow})` : '';
-    highlights.push(`🌿 ${pTop.name}: ${pTop.label}${pk}`);
-  }
-
-  if (highlights.length > 0) {
-    line2 += ` • ${highlights.join(' • ')}`;
-  }
-
-  const notifId = `briefing-${dateString}`;
-  const rawLocTs = deviceConfig.location?.updatedAt;
-  const parsedLocTs = typeof rawLocTs === 'number' ? rawLocTs : Date.parse(String(rawLocTs || ''));
-  const rawDevTs = deviceConfig.updatedAt;
-  const parsedDevTs = typeof rawDevTs === 'number' ? rawDevTs : Date.parse(String(rawDevTs || ''));
-  const syncedAt = (Number.isFinite(parsedLocTs) && parsedLocTs > 0 ? parsedLocTs : null)
-    || (Number.isFinite(parsedDevTs) && parsedDevTs > 0 ? parsedDevTs : null)
-    || Date.now();
+  const id = `briefing-${dateString}`;
   return {
-    id: notifId,
+    id,
     type: 'briefing',
-    title: `📊 Täglicher Bericht — ${locName}`,
-    body: `${line1}\n${line2}`,
-    tag: `briefing-${dateString}`,
-    data: {
-      url: './',
-      tab: 'tab-overview',
-      type: 'briefing',
-      id: notifId,
-      dateString,
-      locationMode: deviceConfig.rules?.locationMode || 'gps',
-      syncedAt,
-      location: {
-        name: locName,
-        lat: Number.isFinite(Number(deviceConfig.location?.lat)) ? Number(deviceConfig.location.lat) : null,
-        lon: Number.isFinite(Number(deviceConfig.location?.lon)) ? Number(deviceConfig.location.lon) : null,
-        elevation: locElevation
-      }
-    }
+    title: `Heute in ${name}`,
+    body: [first, second].map((line) => line.filter(Boolean).join(' • ')).filter(Boolean).join('\n'),
+    tag: id,
+    data: { url: './', tab: 'tab-overview', type: 'briefing', id, dateString }
   };
 }
