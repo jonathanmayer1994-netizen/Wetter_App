@@ -19,8 +19,18 @@ Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver.
 ## Welche Modelle zählen
 
 - **Alle Werte außer der Temperatur** kommen von Open-Meteo (`best_match`). Der Dienst wählt dafür je Gebiet das passende Modell, etwa ICON in Mitteleuropa, HRRR/GFS in den USA und MET Nordic in Skandinavien.
-- **Die Temperatur** mischt die App aus acht Modellen (in der Schweiz neun). Das Gewicht legt keine Liste nach Ländern fest, sondern die Messung: `1 / (Streuung des Fehlers + 0,2)⁴` der letzten 14 Tage an der nächsten Station. So gewinnt in jeder Region, was dort gerade stimmt.
+- **Die Temperatur** mischt die App aus acht Modellen (in der Schweiz neun): Auswahl von Open-Meteo, ICON, AIFS, GFS, ARPEGE/AROME, UKMO, GEM, MET Nordic und dort ICON-CH. Das Gewicht legt keine Liste nach Ländern fest, sondern die Messung: `1 / (Streuung des Fehlers + 0,2)⁴` der letzten 14 Tage an der nächsten Station. So gewinnt in jeder Region, was dort gerade stimmt.
 - **Ohne Station wird nicht gemischt.** Im Rücktest war ein Mittel ohne Messung ungenauer als `best_match` allein (1,43 statt 1,24 °C).
+- **AIFS statt IFS.** AIFS ist das KI-Modell des ECMWF (rund 28 km, viermal am Tag, 15 Tage). Es ersetzt seit Dezember 2026 das IFS mit 25 km und kostet deshalb keinen Abruf mehr. Es gilt nur für die Temperatur: Einen Wert gibt es nur alle sechs Stunden, Böen gar nicht. Fehlen seine Werte, rechnen die übrigen Modelle weiter; lehnt Open-Meteo den Abruf ab, gilt die Temperatur des Dienstes.
+
+| Mittlere Abweichung, Dezember 2026, an Flughäfen weltweit | Dienst | mit IFS | mit AIFS |
+| --- | --- | --- | --- |
+| Tag 1 (81 Orte) | 1,33 °C | 0,94 °C | 0,91 °C |
+| Tag 3 (20 Orte) | 1,60 °C | 1,29 °C | 1,19 °C |
+| Tag 5 (20 Orte) | 1,96 °C | 1,61 °C | 1,51 °C |
+| Tag 7 (20 Orte) | 2,50 °C | 2,33 °C | 2,09 °C |
+
+Geprüft und nicht eingebaut: JMA und CMA (kein Gewinn, auch nicht in Asien), NBM (neben AIFS kaum Gewinn), KMA, BOM und GraphCast (keine Werte im Archiv).
 
 ## Wie die Temperatur lernt
 
@@ -74,6 +84,9 @@ Ein gemeinsamer Zwischenserver würde alle Nutzer auf **ein** Kontingent legen. 
 | Daten | Frisch | Bei Ausfall höchstens |
 | --- | --- | --- |
 | Vorhersage | 60 Minuten | 3 Stunden, dann Ersatzdienst; ohne diesen bis 24 Stunden mit Altersangabe |
-| Läufe der Modelle für Ort und Station | 60 Minuten | 6 Stunden |
+| Läufe der Modelle für Ort und Station | 55 Minuten, damit sie mit der Vorhersage neu laden | 6 Stunden |
 | Messreihe und ältere Läufe | 6 Stunden | 24 Stunden |
 | Jüngste Messung | 10 Minuten, Flughäfen 20 | 90 Minuten nach der Messung |
+
+- **Neu laden von Hand** fragt Vorhersage, Modelle und Luftwerte erst wieder ab, wenn sie älter als zehn Minuten sind (`RELOAD_AFTER_MS` in `core/apiBudget.js`). Ein Ort kostet bei Open-Meteo 4,6 Abrufe für die Vorhersage und 2 für die Modelle, dazu alle sechs Stunden rund 2 für die älteren Läufe. Messwerte, Radar und Warnungen kommen immer neu. Nach einem Ausfall gilt die Pause nicht.
+- **Ältere Läufe und Messreihe** bleiben bei sechs Stunden. Mit 24 Stunden wäre die Temperatur für den nächsten Tag um 0,02 °C ungenauer, das ist der größte Teil des Gewinns durch AIFS.

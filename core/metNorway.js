@@ -6,6 +6,7 @@
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
 import { buildForecastFromRows, guessTimeZone, utcOffsetOf } from './fallbackForecast.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -52,7 +53,9 @@ export async function fetchNorwayForecast(place, /** @type {LoadOptions} */ { si
   const timeZone = plausibleTimeZone(place, knownTimeZone, nowMs);
   if (!timeZone) return null;
   let fetchedAt = nowMs;
-  const rows = await resilientFetch(norwayUrl(place), { ttlMs: HOUR, signal, forceRefresh, transformResponse: compactNorway, onMeta: (m) => { fetchedAt = m.fetchedAt; } });
+  const rows = await resilientFetch(norwayUrl(place), {
+    ttlMs: HOUR, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh, transformResponse: compactNorway, onMeta: (m) => { fetchedAt = m.fetchedAt; }
+  });
   const forecast = buildForecastFromRows(rows, { height: place.elevation }, place, { nowMs, timeZone, provider: PROVIDER });
   return forecast && { ...forecast, _fetchedAt: fetchedAt };
 }

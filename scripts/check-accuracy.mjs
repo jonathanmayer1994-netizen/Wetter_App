@@ -210,7 +210,7 @@ async function checkLearning(name, station, observed) {
   const { hourly } = await getJson(pastRunsUrl(station, models));
   const dayAhead = Object.fromEntries(models.map((m) => [m, hourly[`temperature_2m_previous_day1_${m}`] || []]));
   const skill = rateSkill(hourly.time, dayAhead, observed, Math.floor(Date.now() / 3600000) * 3600);
-  return skill && { name, ...skill };
+  return skill && { name, ...skill, silent: models.filter((m) => !dayAhead[m].some(finite)) };
 }
 
 const failures = [];
@@ -267,6 +267,9 @@ else {
   const [app, source] = [mean(skills.map((s) => s.app)), mean(skills.map((s) => s.service))];
   const worse = skills.filter((s) => s.app > s.service + 0.05);
   console.log(`   Mittlere Abweichung: App ${show(app, 2)} °C, Wetterdienst ${show(source, 2)} °C. Schlechter an ${worse.length}: ${worse.map((s) => `${s.name} ${show(s.service, 2)} → ${show(s.app, 2)}`).join(', ') || '–'}`);
+  // Ein umbenanntes Modell fiele sonst nicht auf: Die übrigen rechnen still weiter
+  const silent = [...new Set(skills.flatMap((s) => s.silent))].filter((m) => skills.every((s) => s.silent.includes(m)));
+  if (silent.length) failures.push(`Diese Modelle liefern nirgends Werte: ${silent.join(', ')}`);
   if (app > source) failures.push('Die angepasste Temperatur ist ungenauer als die des Wetterdienstes.');
 }
 

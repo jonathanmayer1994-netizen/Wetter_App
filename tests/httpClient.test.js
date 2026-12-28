@@ -56,6 +56,24 @@ test('nach Ablauf der Frist und auf Wunsch wird neu gefragt', async () => {
   assert.equal(net.calls.length, 5, 'mit Frist 0 wird nichts gespeichert');
 });
 
+test('zweimal neu laden kostet nur einen Abruf, nach der Mindestzeit und nach einem Ausfall wird wieder gefragt', async () => {
+  const reload = { ttlMs: minutes(60), minAgeMs: minutes(10), forceRefresh: true };
+  await resilientFetch(url, { ttlMs: minutes(60) });
+  shift = minutes(9);
+  assert.equal((await resilientFetch(url, reload)).n, 1);
+  shift = minutes(11);
+  assert.equal((await resilientFetch(url, reload)).n, 2);
+  assert.equal((await resilientFetch(url, reload)).n, 2);
+  // Die Mindestzeit verlängert nie die eigentliche Frist
+  shift = minutes(14);
+  assert.equal((await resilientFetch(url, { ...reload, ttlMs: minutes(2) })).n, 3);
+  net.answer = fails(503);
+  shift = minutes(40);
+  assert.equal((await resilientFetch(url, reload)).n, 3, 'im Ausfall hilft der alte Stand');
+  net.answer = () => ({ n: 'wieder da' });
+  assert.equal((await resilientFetch(url, reload)).n, 'wieder da', 'danach gilt keine Wartezeit');
+});
+
 test('ein Abruf endet erst, wenn niemand mehr wartet', async () => {
   const [first, second, only] = [new AbortController(), new AbortController(), new AbortController()];
   const leaving = resilientFetch(url, { signal: first.signal });

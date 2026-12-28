@@ -13,7 +13,7 @@ interface Window {
 /** Einstellungen beim Laden von einem Dienst */
 interface LoadOptions {
   signal?: AbortSignal;
-  /** Gespeicherte Antwort übergehen */
+  /** Gespeicherte Antwort übergehen; Vorhersage und Modelle erst, wenn sie älter als RELOAD_AFTER_MS sind */
   forceRefresh?: boolean;
   nowMs?: number;
   /** Aus einer früheren Vorhersage für diesen Ort, für Ersatzdienste ohne eigene Angabe */

@@ -4,7 +4,8 @@ import { applyLocalTemperature, loadLocalTemperature, modelRunsUrl, modelsFor, p
 import { computeAdjustment, learnModels, rateSkill, transferShare } from '../core/modelBlend.js';
 import { parseAirportReports, airportReportsUrl } from '../core/airportReports.js';
 import { fetchStationHistory, parseDwdHistory, parseSwissHistory, parseTawesHistory, toFullHours } from '../core/stationHistory.js';
-import { prepareForecast } from '../core/forecast.js';
+import { requestWeight } from '../core/apiBudget.js';
+import { buildForecastUrl, fetchForecast, prepareForecast } from '../core/forecast.js';
 import { compareWithMeasurement } from '../core/verification.js';
 import { clearHttpCache } from '../httpClient.js';
 import { installStorage, mockFetch } from './helpers/browser.js';
@@ -17,7 +18,7 @@ afterEach(() => { net?.restore(); net = null; });
 
 const HOUR = 3600;
 const NOW_S = Date.parse('2026-07-15T12:00:00Z') / 1000;
-const MODELS = ['best_match', 'icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+const MODELS = ['best_match', 'icon_seamless', 'ecmwf_aifs025_single', 'gfs_seamless'];
 const near = (actual, expected, tolerance, text) => assert.ok(Math.abs(actual - expected) <= tolerance, `${text || ''} ${actual} statt ${expected}`);
 const range = (fromHour, toHour) => Array.from({ length: toHour - fromHour }, (_, i) => NOW_S + (fromHour + i) * HOUR);
 /** Wahre Temperatur: 15 °C mit Tagesgang */
@@ -202,6 +203,50 @@ test('Laden: vom Messwert bis zur Anpassung, Ausfälle ändern nichts', async ()
   await clearHttpCache();
   net = mockFetch([['previous-runs-api', past], ['api.open-meteo.com', [run, run]], ['brightsky', { sources: [], weather: [] }]]);
   assert.equal(await loadLocalTemperature(place, measurement, options), null, 'keine Messreihe');
+});
+
+test('fehlen die Werte von AIFS, rechnen die übrigen Modelle weiter', () => {
+  const input = scene(() => 3);
+  for (const part of [input.place, input.station, input.history.fresh, input.history.dayAhead]) part.ecmwf_aifs025_single = part.ecmwf_aifs025_single.map(() => null);
+  const result = computeAdjustment(input);
+  near(result.deltas[30], -2.3, 0.2);
+  assert.equal('ecmwf_aifs025_single' in result.shares, false);
+});
+
+test('ein frisch geöffneter Ort kostet bei Open-Meteo nicht mehr als geplant', () => {
+  for (const place of [{ lat: 47.7265, lon: 10.3139, elevation: 674 }, { lat: 46.8, lon: 9.83, elevation: 1560 }]) {
+    const models = modelsFor(place.lat, place.lon);
+    assert.ok(models.includes('ecmwf_aifs025_single') && !models.includes('ecmwf_ifs025'), 'AIFS ersetzt das IFS');
+    const cost = [buildForecastUrl(place), modelRunsUrl(place, place, models), pastRunsUrl(place, models)].reduce((sum, url) => sum + requestWeight(url), 0);
+    assert.ok(cost <= 8.7, `${cost} Abrufe`);
+  }
+});
+
+test('Vorhersage und Modelle laden zusammen neu, ein zweites Neuladen kostet nichts', async (t) => {
+  let now = NOW_S * 1000;
+  t.mock.method(Date, 'now', () => now);
+  const place = { lat: 47.7265, lon: 10.3139, elevation: 674 };
+  const measurement = { temperature: 20, timeMs: now, distanceKm: 0, heightDiffM: 0, station: { historyId: 'DE:02559', lat: 47.72, lon: 10.33, elevation: 705 } };
+  const time = hoursOf('2026-07-15', 2, 1);
+  const day = { utc_offset_seconds: 7200, hourly: { time, temperature_2m: time.map(() => 20) }, daily: { time: ['2026-07-15', '2026-07-16'] } };
+  net = mockFetch([['previous-runs-api', {}], ['brightsky', {}], ['past_days=1&forecast_days=11', [{}, {}]], ['api.open-meteo.com', day]]);
+  const loaded = async (options) => {
+    const before = net.calls.length;
+    await fetchForecast(place, options);
+    now += 3000; // Die Modelle kommen erst nach der Messung an die Reihe
+    await loadLocalTemperature(place, measurement, options);
+    now -= 3000;
+    const calls = net.calls.slice(before).filter((url) => url.includes('//api.open-meteo.com'));
+    return [calls.filter((url) => !url.includes('models=')).length, calls.filter((url) => url.includes('models=')).length];
+  };
+  assert.deepEqual(await loaded(), [1, 1]);
+  assert.deepEqual(await loaded({ forceRefresh: true }), [0, 0], 'gleich danach von Hand');
+  now += 11 * 60000;
+  assert.deepEqual(await loaded({ forceRefresh: true }), [1, 1], 'nach elf Minuten von Hand');
+  now += 59 * 60000;
+  assert.deepEqual((await loaded())[0], 0, 'vor Ablauf der Stunde bleibt die Vorhersage');
+  now += 61 * 60000;
+  assert.deepEqual(await loaded(), [1, 1], 'nach einer Stunde von selbst');
 });
 
 test('Messreihen aller Netze: nur eigene Werte, volle Stunden, Lücken bleiben', async () => {

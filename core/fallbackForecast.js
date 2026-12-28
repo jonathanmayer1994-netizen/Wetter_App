@@ -7,6 +7,7 @@
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
 import { currentValues } from './conditions.js';
 import { summarizeDays } from './dayData.js';
 import { calculateHaversineDistanceKm } from './domUtils.js';
@@ -241,7 +242,7 @@ export async function fetchFallbackForecast(place, /** @type {LoadOptions} */ { 
   // Ein Tag früher beginnen: Die Schnittstelle rechnet in UTC, der Kalendertag des Ortes kann früher anfangen
   const data = await resilientFetch(
     `https://api.brightsky.dev/weather?source_id=${station.sourceIds.join(',')}&date=${addCalendarDays(today, -1)}&last_date=${addCalendarDays(today, FORECAST_DAYS)}`,
-    { ttlMs: 60 * 60 * 1000, signal, forceRefresh, onMeta: (m) => { station.fetchedAt = m.fetchedAt; } }
+    { ttlMs: 60 * 60 * 1000, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh, onMeta: (m) => { station.fetchedAt = m.fetchedAt; } }
   );
   const forecast = buildForecastFromMosmix(data?.weather, station, place, { nowMs, timeZone });
   if (forecast) forecast._fetchedAt = station.fetchedAt;

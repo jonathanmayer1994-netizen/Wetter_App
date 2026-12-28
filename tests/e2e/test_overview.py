@@ -366,6 +366,20 @@ def test_local_temperature(t):
     usage = app.text("#api-usage-list")
     t.check("Open-Meteo" in usage and "6.000" in usage, "Zähler der Abrufe mit eigener Grenze", usage)
     t.equal(cut_texts(app, ["#api-usage-list th", "#api-usage-list td"]), [], "Tabelle passt auf das iPhone")
+
+    t.section("Neu laden von Hand")
+    models = lambda: len([u for u in services.requests if "open-meteo.com/v1/forecast" in u or "air-quality" in u])  # noqa: E731
+    measured = lambda: len([u for u in services.requests if "current_weather" in u])  # noqa: E731
+    before, seen = models(), measured()
+    refresh = "() => window.loadLocation(window.state.currentLocation, { forceRefresh: true })"
+    app.js(refresh)
+    app.js(refresh)
+    t.equal(models(), before, "zweimal kurz nacheinander fragt Vorhersage, Modelle und Luft nicht neu ab")
+    t.check(measured() > seen, "die Messung kommt trotzdem neu", (seen, measured()))
+    app.page.clock.fast_forward("11:00")
+    app.js(refresh)
+    app.wait("() => window.state.weatherData?._local")
+    t.check(models() > before, "nach elf Minuten fragt es wieder", (before, models()))
     t.close(app)
 
 

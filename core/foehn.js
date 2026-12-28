@@ -7,6 +7,7 @@
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
 
 const URL_PRESSURE = 'https://api.open-meteo.com/v1/forecast?latitude=46.50,47.26&longitude=11.35,11.40&current=pressure_msl';
 const inBox = ({ lat, lon }, latMin, latMax, lonMin, lonMax) => lat >= latMin && lat <= latMax && lon >= lonMin && lon <= lonMax;
@@ -32,7 +33,7 @@ export async function fetchFoehnHint(place, /** @type {LoadOptions} */ { signal,
   if (!isNorthSide(place) && !isSouthSide(place)) return null;
   let fetchedAtMs = Date.now();
   const res = await resilientFetch(URL_PRESSURE, {
-    ttlMs: 60 * 60 * 1000, signal, forceRefresh, onMeta: (meta) => { fetchedAtMs = meta.fetchedAt; }
+    ttlMs: 60 * 60 * 1000, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh, onMeta: (meta) => { fetchedAtMs = meta.fetchedAt; }
   });
   const [south, north] = (Array.isArray(res) ? res : []).map((r) => r?.current?.pressure_msl);
   const hint = typeof south === 'number' && typeof north === 'number' ? describeFoehn(Math.round((south - north) * 10) / 10, place) : null;

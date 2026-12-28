@@ -27,8 +27,8 @@ async function savePlace(place, pollenProfile) {
     loadPlaceForecast(place, { forceRefresh: true }),
     loadAlpineSources(place),
     fetchAirQuality(place, { profile: pollenProfile }).catch(() => null),
-    // Dieselbe Temperatur wie beim Öffnen des Ortes mit Netz
-    LEARNS_LOCAL_TEMPERATURE ? fetchNearbyMeasurement(place).then((measured) => loadLocalTemperature(place, measured)).catch(() => null) : null
+    // Dieselbe Temperatur wie beim Öffnen des Ortes mit Netz; Modelle und Vorhersage laden zusammen neu
+    LEARNS_LOCAL_TEMPERATURE ? fetchNearbyMeasurement(place).then((measured) => loadLocalTemperature(place, measured, { forceRefresh: true })).catch(() => null) : null
   ]);
   if (fromService._stale) return false;
   const weatherData = applyLocalTemperature(fromService, adjustment);

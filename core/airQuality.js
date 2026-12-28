@@ -6,6 +6,7 @@
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
 import { analyzePollenSeries, POLLEN_SPECIES } from './pollenEngine.js';
 import { closestTimeIndex, locationTimeMs } from './timeUtils.js';
 
@@ -61,6 +62,6 @@ export function buildAirQualityUrl(lat, lon) {
 }
 
 export async function fetchAirQuality({ lat, lon }, /** @type {LoadOptions & { profile?: any, weatherHourly?: any }} */ { signal, forceRefresh = false, profile, weatherHourly, nowMs = Date.now() } = {}) {
-  const data = await resilientFetch(buildAirQualityUrl(lat, lon), { ttlMs: TTL_MS, signal, forceRefresh });
+  const data = await resilientFetch(buildAirQualityUrl(lat, lon), { ttlMs: TTL_MS, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh });
   return parseAirQuality(data, { nowMs, profile, weatherHourly });
 }

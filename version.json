@@ -1,5 +1,5 @@
 {
-  "version": "0.71.0",
-  "build": "20261228-1228",
-  "notes": "Die Temperatur lernt am Ort aus den Messungen der nächsten Station und gewichtet mehrere Wettermodelle nach ihrer Treffsicherheit. Fällt ein Dienst aus, springt weltweit ein weiterer ein. Unter Quellen steht, wie viele Abrufe die kostenlosen Dienste heute bekommen haben."
+  "version": "0.71.1",
+  "build": "20261228-1324",
+  "notes": "Das KI-Wettermodell AIFS macht die Temperatur genauer, vor allem ab dem dritten Tag. Mehrfaches Neuladen verbraucht keine zusätzlichen Abrufe mehr, Messwerte, Radar und Warnungen kommen trotzdem sofort neu."
 }

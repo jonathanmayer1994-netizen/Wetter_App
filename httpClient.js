@@ -167,16 +167,17 @@ const isOutage = (err) => !(err instanceof HttpStatusError) || err.status === 42
  * Lädt JSON mit Zwischenspeicher.
  * @param {string} url
  * @param {{
- *   ttlMs?: number, staleTtlMs?: number, timeoutMs?: number, persist?: boolean, allowStaleOnError?: boolean, forceRefresh?: boolean,
+ *   ttlMs?: number, staleTtlMs?: number, timeoutMs?: number, persist?: boolean, allowStaleOnError?: boolean, forceRefresh?: boolean, minAgeMs?: number,
  *   cacheKey?: string, headers?: Record<string, string>, asText?: boolean, optional?: boolean, signal?: AbortSignal, transformResponse?: (json: any) => any,
  *   onMeta?: (meta: { fetchedAt: number, stale: boolean }) => void
  * }} [options]
  *   `ttlMs`: so lange gilt eine Antwort als frisch (0 = nichts speichern) · `staleTtlMs`: so lange hilft sie bei einem Ausfall ·
+ *   `minAgeMs`: jüngere Antworten gelten auch bei `forceRefresh` ·
  *   `transformResponse` verkleinert die Antwort vor dem Speichern · `onMeta` meldet den wirklichen Abruf ·
  *   `asText` liest CSV statt JSON · `optional`: Wird es bei einem Dienst knapp, entfällt dieser Abruf vor den wichtigen
  */
 export async function resilientFetch(url, {
-  ttlMs = 3 * MINUTE, staleTtlMs = DAY, timeoutMs = 9000, persist = true, allowStaleOnError = true, forceRefresh = false,
+  ttlMs = 3 * MINUTE, staleTtlMs = DAY, timeoutMs = 9000, persist = true, allowStaleOnError = true, forceRefresh = false, minAgeMs = 0,
   cacheKey = url, headers, asText = false, optional = false, signal, transformResponse, onMeta
 } = {}) {
   signal?.throwIfAborted();
@@ -188,7 +189,8 @@ export async function resilientFetch(url, {
 
   const stored = ttlMs > 0 ? await findStored(cacheKey, persist) : null;
   signal?.throwIfAborted();
-  if (stored && !forceRefresh && isFresh(stored, ttlMs, Date.now())) return deliver(stored, false);
+  const freshForMs = forceRefresh ? Math.min(ttlMs, minAgeMs) : ttlMs;
+  if (stored && freshForMs > 0 && isFresh(stored, freshForMs, Date.now())) return deliver(stored, false);
 
   try {
     const waitMs = pauseLeft(serviceOf(url));

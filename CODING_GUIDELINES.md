@@ -348,6 +348,7 @@ try {
 ```
 
 - `ttlMs` richtet sich danach, wie oft der Dienst neue Werte hat, nicht nach Gefühl. Vorhersage: 60 Minuten.
+- `minAgeMs: RELOAD_AFTER_MS` gehört an jeden teuren Abruf mit `forceRefresh`: Zweimal neu laden kostet dann nur einmal Kontingent.
 - `stale: true` heißt, dass ein alter Stand kommt. Dann nennt die Anzeige das Alter.
 - **Sparsam abfragen:** Open-Meteo zählt viele Felder und lange Zeiträume mehrfach. Nur Felder abfragen, die angezeigt oder gebraucht werden. Was sich exakt berechnen lässt, wird berechnet, etwa der Taupunkt.
 - Abrufe für Karte, Tour und Modellvergleich starten erst, wenn jemand sie öffnet.

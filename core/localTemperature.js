@@ -7,20 +7,33 @@
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
+import { FORECAST_TTL_MS } from './forecast.js';
 import { regionalModelFor } from './modelComparison.js';
 import { BASE_MODEL, BLEND, computeAdjustment } from './modelBlend.js';
 import { computeDewPoint } from './physics/precipAndComfort.js';
 import { fetchStationHistory } from './stationHistory.js';
 import { locationTimeMs } from './timeUtils.js';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const PREVIOUS_RUNS_URL = 'https://previous-runs-api.open-meteo.com/v1/forecast';
 
-/** Modelle, mit denen die Regel geprüft ist. Jedes deckt die ganze Welt oder einen Teil ab; wo es nichts liefert, zählt es nicht. */
-const MODELS = [BASE_MODEL, 'icon_seamless', 'ecmwf_ifs025', 'gfs_seamless', 'meteofrance_seamless', 'ukmo_seamless', 'gem_seamless', 'metno_seamless'];
+/**
+ * Etwas kürzer als die Vorhersage: Lädt sie neu, kommen auch die Modelle neu. Sonst gehörte die Korrektur bis zu eine Stunde lang zu
+ * einem älteren Lauf als die Werte, die sie verändert.
+ */
+const RUNS_TTL_MS = FORECAST_TTL_MS - 5 * MINUTE;
+
+/**
+ * Modelle, mit denen die Regel geprüft ist. Jedes deckt die ganze Welt oder einen Teil ab; wo es nichts liefert, zählt es nicht.
+ * AIFS, das KI-Modell des ECMWF, steht statt dessen IFS: Es war an 81 Flughäfen genauer, vor allem ab dem dritten Tag, und beide
+ * zusammen brachten nicht mehr. Für Regen und Wind taugt es hier nicht, weil es nur alle sechs Stunden einen Wert und keine Böen hat.
+ */
+const MODELS = [BASE_MODEL, 'icon_seamless', 'ecmwf_aifs025_single', 'gfs_seamless', 'meteofrance_seamless', 'ukmo_seamless', 'gem_seamless', 'metno_seamless'];
 export const MODEL_NAMES = Object.freeze({
-  best_match: 'Auswahl von Open-Meteo', icon_seamless: 'ICON (DWD)', ecmwf_ifs025: 'IFS (ECMWF)', gfs_seamless: 'GFS (NOAA)',
+  best_match: 'Auswahl von Open-Meteo', icon_seamless: 'ICON (DWD)', ecmwf_aifs025_single: 'AIFS (ECMWF)', gfs_seamless: 'GFS (NOAA)',
   meteofrance_seamless: 'ARPEGE/AROME (Météo-France)', ukmo_seamless: 'UKMO (Met Office)', gem_seamless: 'GEM (Kanada)',
   metno_seamless: 'MET Nordic (Norwegen)', meteoswiss_icon_seamless: 'ICON-CH (MeteoSchweiz)'
 });
@@ -58,7 +71,7 @@ export async function loadLocalTemperature(place, measurement, /** @type {LoadOp
   if (!station || !finite(measurement.temperature) || !finite(place.elevation)) return null;
   const models = modelsFor(place.lat, place.lon);
   const [runs, past, observed] = await Promise.all([
-    resilientFetch(modelRunsUrl(place, station, models), { ttlMs: HOUR, staleTtlMs: 6 * HOUR, optional: true, signal, forceRefresh }),
+    resilientFetch(modelRunsUrl(place, station, models), { ttlMs: RUNS_TTL_MS, minAgeMs: RELOAD_AFTER_MS, staleTtlMs: 6 * HOUR, optional: true, signal, forceRefresh }),
     resilientFetch(pastRunsUrl(station, models), { ttlMs: 6 * HOUR, optional: true, signal }),
     fetchStationHistory(station.historyId, { signal, nowMs })
   ]);

@@ -44,6 +44,12 @@ const OTHER = { id: 'other', name: 'Übrige Dienste', hosts: /./, official: {}, 
 /** Anteil der eigenen Grenze, ab dem verzichtbare Abrufe (Karte, Vergleich, Lernen) der Vorhersage den Vortritt lassen */
 const OPTIONAL_SHARE = 0.7;
 
+/**
+ * So lange gelten Vorhersage, Modellläufe und Luftwerte auch dann, wenn jemand neu lädt. In dieser Zeit rechnet kaum ein Modell neu,
+ * ein Ort kostet bei Open-Meteo aber jedes Mal mehrere Abrufe. Messwerte, Radar und Warnungen kommen weiterhin sofort neu.
+ */
+export const RELOAD_AFTER_MS = 10 * MINUTE;
+
 const count = (value) => (value ? value.split(',').filter(Boolean).length : 0);
 
 /**

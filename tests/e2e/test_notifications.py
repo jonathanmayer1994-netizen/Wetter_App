@@ -379,8 +379,12 @@ def test_ios(t):
     services.events[(0, 14)] = {"precipitation": 6.0, "weather_code": 95, "wind_gusts_10m": 85, "precipitation_probability": 90, "cape": 1500}
     app.load(KEMPTEN)
     app.pause(500)
+    t.equal(len(calls("message")), before, "kurz danach gilt noch dieselbe Vorhersage")
+    app.page.clock.fast_forward("11:00")
+    app.load(KEMPTEN)
+    app.pause(500)
     news = calls("message")[before:]
-    t.check(any("Gewitter" in m["title"] for m in news) and all(m["body"] for m in news), "ein neues Gewitter meldet sie sofort", news)
+    t.check(any("Gewitter" in m["title"] for m in news) and all(m["body"] for m in news), "nach elf Minuten meldet sie ein neues Gewitter", news)
     listed = message_ids(app)
     app.load(ZUGSPITZE)
     app.pause(500)

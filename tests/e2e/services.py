@@ -44,7 +44,7 @@ DAY_TEMP = {1: 1, 2: 2, 3: -8, 4: -6, 5: -4, 6: -2, 8: 1, 9: 2, 10: 2}
 UV = {10: 0.6, 11: 1.0, 12: 1.2, 13: 1.0, 14: 0.6}
 LEVELS = {1000: 110, 925: 760, 850: 1460, 700: 3010, 600: 4200, 500: 5570}
 MODELS = {"icon_seamless": 0.0, "meteoswiss_icon_seamless": 0.0, "meteofrance_seamless": 0.0, "ukmo_seamless": 0.0, "ecmwf_ifs": 0.5, "gfs_seamless": -0.5,
-          "best_match": 0.0, "ecmwf_ifs025": 0.5, "gem_seamless": 0.4, "metno_seamless": -0.4}
+          "best_match": 0.0, "ecmwf_aifs025_single": 0.5, "gem_seamless": 0.4, "metno_seamless": -0.4}
 SUNRISE, SUNSET = "07:38", "16:33"
 
 

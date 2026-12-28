@@ -8,6 +8,7 @@
  */
 
 import { resilientFetch, HttpStatusError } from '../httpClient.js';
+import { RELOAD_AFTER_MS } from './apiBudget.js';
 import { ANCHOR_LEVEL, BASE_LEVELS, completeLayers, LAYER_FIELDS, pressureAtHeight, pressureLevelsFor } from './alpinePhysics.js';
 import { validateCurrentWeather, validateHourlyWeather } from './contracts.js';
 import { summarizeDays } from './dayData.js';
@@ -137,7 +138,7 @@ export async function fetchForecast(place, /** @type {LoadOptions & { isMountain
   let failure = null;
   try {
     raw = await resilientFetch(buildForecastUrl(place, { isMountain, isTour }), {
-      ttlMs: FORECAST_TTL_MS, timeoutMs: 9000, signal, forceRefresh, onMeta: (m) => { meta = m; }
+      ttlMs: FORECAST_TTL_MS, minAgeMs: RELOAD_AFTER_MS, timeoutMs: 9000, signal, forceRefresh, onMeta: (m) => { meta = m; }
     });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
