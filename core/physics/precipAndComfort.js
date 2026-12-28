@@ -121,12 +121,12 @@ export function wetBulbForPhase(phase, wetBulbC) {
   return Math.max(wetBulbC, 1.8);
 }
 
-/** Darstellung je Niederschlagsart; `label` ist kurz genug für die Stundenkacheln. */
+/** Darstellung je Niederschlagsart; `label` ist kurz genug für die Stundenkacheln. Glatteis ist eine Weggefahr, kein Wetter. */
 const PHASE_META = Object.freeze({
   snow: { icon: '❄️', label: 'Schnee', longLabel: 'Schneefall', color: 'var(--snow)' },
   sleet: { icon: '🌨️', label: 'Schneeregen', longLabel: 'Schneeregen', color: 'var(--sleet)' },
   rain: { icon: '💧', label: 'Regen', longLabel: 'Regen', color: 'var(--rain)' },
-  freezing_rain: { icon: '🧊', label: 'Glatteis', longLabel: 'Gefrierender Regen', color: 'var(--ice)' }
+  freezing_rain: { icon: '🌧️', label: 'Gefr. Regen', longLabel: 'Gefrierender Regen', color: 'var(--ice)' }
 });
 
 export const describePhase = (phase) => PHASE_META[phase] || PHASE_META.rain;

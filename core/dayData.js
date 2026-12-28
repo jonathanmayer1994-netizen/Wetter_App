@@ -118,7 +118,7 @@ export function describeDay(daily, hourly, dayIndex) {
   const after = day.temps.map((_, h) => h).filter((h) => h > hours[hours.length - 1]);
   const codes = pick(day.codes);
 
-  if (glaze === 2) return result('🧊', 'Glatteis', 'Gefrierender Regen: Straßen und Wege können spiegelglatt werden');
+  if (glaze === 2) return result('🌧️', 'Gefrierender Regen', 'Gefrierender Regen: Straßen und Wege können spiegelglatt werden');
   if (day.codes.some((c) => c >= 95)) {
     const hail = day.codes.some((c) => c === 96 || c === 99);
     const isNight = !codes.some((c) => c >= 95);

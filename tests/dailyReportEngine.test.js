@@ -59,7 +59,7 @@ test('Sommertag mit Hitze, UV und Gewitter am Nachmittag', () => {
 
 test('Glatteis steht im Bericht, Pollen nur ab „mäßig“', () => {
   const ice = lines({ temperature_2m: series(time, -1), weather_code: series(time, 3, during([8], 66)), precipitation: series(time, 0, during([8], 0.5)) });
-  assert.match(ice[0], /^Glatteis/);
+  assert.match(ice[0], /^Gefrierender Regen/);
   assert.match(ice[1], /🧊 Glatteis möglich ab etwa 8 Uhr/);
   const outlook = (level) => ({ level, top: { name: 'Birke', icon: '🌿', value: 90 }, others: [], peakStart: 12, peakEnd: 15, calmFrom: null });
   assert.match(report({ pollenOutlook: outlook(3) }).body, /🌿 Birke: hohe Pollenbelastung/);

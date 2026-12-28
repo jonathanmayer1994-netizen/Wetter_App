@@ -16,6 +16,7 @@ import { describeSpan, locationTimeMs, toLocationClockHM } from '../core/timeUti
 import { bulletinForSpan, ratingAt } from '../core/avalancheRegions.js';
 import { getEawsScaleMeta } from '../engines/avalancheMeta.js';
 import { escapeHtml } from '../core/domUtils.js';
+import { FREEZING_RAIN_SVG } from '../core/uiIcons.js';
 import { rememberRainChart, renderRainChart } from './rainChart.js';
 
 const MINUTE = 60 * 1000;
@@ -47,12 +48,21 @@ function tile(point, { label, clock = '', kind = '' }) {
   // Nur an ganzen Stunden: Neben „+5 min“ läse sich „36 min“ falsch
   else if (!clock && state_.sunMin >= 15) metric = `<span class="hourly-metric is-sun" title="Sonnenminuten in dieser Stunde">${state_.sunMin} min</span>`;
 
+  const isFreezing = state_.phase === 'freezing_rain';
+  const iconHtml = isFreezing
+    ? `<span class="bw-i2-ic" aria-hidden="true">${FREEZING_RAIN_SVG}</span>`
+    : state_.icon;
+  const phaseHint = isFreezing
+    ? '<span class="hourly-phase-hint">gefr. Regen</span>'
+    : '';
+  const ariaLabel = isFreezing ? `${state_.label} – Glätte auf Wegen möglich` : state_.label;
+
   const el = document.createElement('div');
-  el.className = `hourly-item ${kind}`.trim();
+  el.className = `hourly-item ${kind}${isFreezing ? ' is-freezing' : ''}`.trim();
   el.innerHTML = `
     <div class="hourly-time"><span class="ht-label">${label}</span>${clock ? `<small class="ht-clock">${clock}</small>` : ''}</div>
-    <div class="hourly-icon" role="img" aria-label="${escapeHtml(state_.label)}" title="${escapeHtml(state_.label)}">${state_.icon}</div>
-    <div class="hourly-pop">${metric}</div>
+    <div class="hourly-icon" role="img" aria-label="${escapeHtml(ariaLabel)}" title="${escapeHtml(ariaLabel)}">${iconHtml}</div>
+    <div class="hourly-pop">${metric}${phaseHint}</div>
     <div class="hourly-temp">${finite(point.temp) ? `${Math.round(convertTemp(point.temp))}°` : '–'}</div>
     ${avalancheBadge(point.ms)}
     <div class="hourly-wind" title="Wind">💨 ${finite(point.wind) ? Math.round(point.wind) : '–'} <small>km/h</small></div>`;

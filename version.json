@@ -1,5 +1,5 @@
 {
-  "version": "0.72.3",
-  "build": "20261228-1632",
-  "notes": "Gleich breite aktive Markierung im unteren Menü auf dem iPhone. Die kleinen Sonnenbalken erscheinen erst ab iPhone Duo aufgeklappt, iPad und Mac — auf dem iPhone stehen kompakt nur die Sonnenstunden."
+  "version": "0.72.4",
+  "build": "20261228-2200",
+  "notes": "Gefrierender Regen und gefrierender Nieselregen werden jetzt klar mit eigenem Regensymbol samt Eis-Hinweis dargestellt und sauber von Straßenglätte bzw. Glatteis-Warnungen getrennt."
 }

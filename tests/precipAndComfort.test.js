@@ -48,6 +48,7 @@ test('Glatteis und Gewitter hängen nicht nur von der Höhe ab', () => {
 });
 
 test('Darstellung der Niederschlagsart', () => {
-  assert.equal(describePhase('freezing_rain').label, 'Glatteis');
+  assert.equal(describePhase('freezing_rain').label, 'Gefr. Regen');
+  assert.equal(describePhase('freezing_rain').icon, '🌧️');
   assert.equal(describePhase('dry').label, 'Regen', 'ohne Angabe gilt Regen');
 });

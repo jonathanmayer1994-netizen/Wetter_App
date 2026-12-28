@@ -152,7 +152,7 @@ function heroSymbol({ icon, phase }) {
     '⛅': `${sunBehind}${lowCloud}`
   };
   const byPhase = {
-    freezing_rain: `${cloud}<path d="M9 17l-.8 2.4M13 17l-.8 2.4M17 17l-.8 2.4M5 22h15" stroke="var(--sky-ice)" stroke-width="1.8" stroke-linecap="round"/>`,
+    freezing_rain: `${cloud}<path d="M8.4 16.9l-.8 2.4M15.8 16.9l-.8 2.4" stroke="var(--sky-water)" stroke-width="1.8" stroke-linecap="round"/><path d="M12.1 16.9l-.6 1.8" stroke="var(--sky-ice)" stroke-width="1.8" stroke-linecap="round"/><path d="M6 21.3h12" stroke="var(--sky-ice)" stroke-width="1.5" stroke-linecap="round" opacity="0.85"/><path d="M12 19.6l1.3 1.3-1.3 1.3-1.3-1.3Z" fill="var(--sky-ice)"/>`,
     snow: `${cloud}${flake(8.5, 18.2)}${flake(12.5, 20)}${flake(16, 18.2)}`,
     sleet: `${cloud}<path d="M9.5 17.5l-1 3" stroke="var(--sky-water)" stroke-width="1.8" stroke-linecap="round"/>${flake(14.5, 19)}`,
     rain: `${icon === '🌦️' ? sunBehind.replace('16.2" cy="7.8', '17" cy="6') : ''}${cloud}${drops}`

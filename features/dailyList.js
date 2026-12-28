@@ -10,6 +10,7 @@ import { convertTemp, getTodayDailyIndex, parseLocalDateKey } from '../core/fore
 import { describeUv, finite, formatNumber } from '../core/metrics.js';
 import { agreementForDay } from '../core/modelComparison.js';
 import { shortWeekday } from '../core/timeUtils.js';
+import { FREEZING_RAIN_SVG } from '../core/uiIcons.js';
 import { getEawsScaleMeta } from '../engines/avalancheMeta.js';
 import { renderDayChart } from './dayChart.js';
 import { openDayDetailModal } from './dayModal.js';
@@ -72,11 +73,11 @@ function describeDayRow(daily, hourly, index, isToday) {
   };
 }
 
-function precipChip({ day, rain, snow, chance, isIcy, isSnowOnly }) {
+function precipChip({ day, rain, snow, chance, isSnowOnly }) {
   if (!day.precip.some(finite)) return '<span class="daily-precip-dry">–</span>';
   const share = chance === null ? '' : `${Math.round(chance)} %`;
   const amounts = [
-    rain > 0.05 && !isSnowOnly && `${isIcy ? '🧊' : '💧'} ${quantity(rain)} mm`,
+    rain > 0.05 && !isSnowOnly && `💧 ${quantity(rain)} mm`,
     // Ein Hauch Schnee im Regen macht die Zeile nur länger
     (snow >= 0.5 || (snow > 0.05 && isSnowOnly)) && `❄️ ${quantity(snow)} cm`
   ].filter(Boolean);
@@ -105,10 +106,13 @@ const describeSpoken = (row) => {
 
 function rowHtml(row) {
   const { index, dateKey, day, summary, isToday, avalanche } = row;
+  const isFreezingDay = summary.label.startsWith('Gefrierender');
+  const dayIconHtml = isFreezingDay ? `<span class="bw-i2-ic" aria-hidden="true">${FREEZING_RAIN_SVG}</span>` : summary.icon;
+  const freezingHint = isFreezingDay ? '<small class="daily-freezing-hint">Glätte möglich</small>' : '';
   return `
     <button type="button" class="daily-interactive-row" aria-expanded="false" aria-controls="inline-accordion-${index}">
       <span class="daily-date-cell"><strong>${isToday ? 'Heute' : `<span class="day-full">${dateText(dateKey, { weekday: 'long' })}</span><span class="day-short">${shortWeekday(dateKey)}</span>`}</strong><small>${dateText(dateKey, { day: 'numeric', month: 'short' })}</small></span>
-      <span class="daily-condition-cell"><span class="daily-icon-box">${summary.icon}</span><span class="daily-cond-text">${escapeHtml(softHyphens(summary.label))}</span></span>
+      <span class="daily-condition-cell"><span class="daily-icon-box">${dayIconHtml}</span><span class="daily-cond-text">${escapeHtml(softHyphens(summary.label))}${freezingHint}</span></span>
       <span class="daily-temp-cell"><span class="dt-min">${degrees(row.low)}</span><span class="dt-sep">/</span><strong class="dt-max">${degrees(row.high)}</strong></span>
       <span class="daily-expand-chevron">›</span>
       <span class="daily-sun-cell"><span class="dsm-hours">☀️ ${row.sunText}</span><span class="dsm-chart">${sunBars(row)}</span><span class="daily-astro-pill">🌅 ${day.sunriseText} 🌇 ${day.sunsetText}</span></span>

@@ -93,7 +93,8 @@ test('Gewitter und Glatteis gelten rund um die Uhr', () => {
   assert.equal(labelOf({ codes: during([15], 95), rain: during([15], 5) }), 'Gewitter');
   assert.equal(labelOf({ codes: during([2], 96), rain: during([2], 5) }), 'Gewitter und Hagel nachts');
   const ice = dayWith({ codes: during([3], 66), rain: during([3], 0.4), temperature: -1 });
-  assert.equal(describeDay(ice.daily, ice.hourly, 0).label, 'Glatteis');
+  assert.equal(describeDay(ice.daily, ice.hourly, 0).label, 'Gefrierender Regen');
+  assert.equal(describeDay(ice.daily, ice.hourly, 0).icon, '🌧️');
   assert.equal(glazeByHour(getDayHours(ice.daily, ice.hourly, 0))[3], 2);
   const drizzle = dayWith({ codes: during([3], 56), temperature: -1 });
   const said = describeDay(drizzle.daily, drizzle.hourly, 0);

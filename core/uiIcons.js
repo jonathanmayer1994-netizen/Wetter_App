@@ -34,6 +34,7 @@ const MAP = {
   '☁': ic(C.slate, `<path d="M6.5 17.2h10.8a3.7 3.7 0 0 0 .35-7.38A5.1 5.1 0 0 0 7.1 10.6a3.8 3.8 0 0 0-.6 6.6Z" fill="${C.slate}" fill-opacity="0.22"/>`),
   '🌦': ic(C.ice, `${SUN_AND_CLOUD('M13.5 6.65A2.9 2.9 0 1 1 15.43 9.53', 'M13.08 3.48l-.92-.92M16.4 2.1V.9M19.72 3.48l.92-.92M21.1 6.8h1.3M19.72 10.12l.92.92', 'M5.08 16.67h8.77a2.92 2.92 0 0 0 .3-5.83 4.04 4.04 0 0 0-8.56.67 3.01 3.01 0 0 0-.51 5.16Z')}<path d="M7.6 19.3l-.9 2.6M12 19.3l-.9 2.6" stroke="${C.water}"/>`),
   '🌧': ic(C.ice, `${CLOUD(C.iceLight)}<path d="M8.8 17.8l-1 2.9M12.6 17.8l-1 2.9M16.4 17.8l-1 2.9" stroke="${C.water}"/>`),
+  '🌧❄': ic(C.ice, `${CLOUD(C.iceLight)}<path d="M8.4 17.1l-.8 2.3M15.8 17.1l-.8 2.3" stroke="${C.water}"/><path d="M12.1 17.1l-.6 1.8" stroke="${C.ice}"/><path d="M6.2 21.3h11.6" stroke="${C.iceLight}" stroke-width="1.35" opacity="0.8"/><path d="M12 19.6l1.3 1.3-1.3 1.3-1.3-1.3Z" fill="${C.iceLight}" fill-opacity="0.9" stroke="none"/>`),
   '⛈': ic(C.amber, `${CLOUD(C.slate)}<path d="M12.8 14.5l-2.4 4h2.1l-1 3.3 3.5-4.5h-2.1l1.2-2.8Z" fill="${C.amber}" fill-opacity="0.32" stroke="${C.amber}"/>`),
   '🌩': ic(C.amber, `${CLOUD(C.slate)}<path d="M13.2 13.2l-2.8 4.6h2.6l-1.2 3.7 4-5.2h-2.5l1.5-3.1Z" fill="${C.amber}" fill-opacity="0.32" stroke="${C.amber}"/>`),
   '🌨': ic(C.iceLight, `${CLOUD(C.iceLight)}<circle cx="8.6" cy="18.6" r="1.2" fill="${C.ice}" stroke="none"/><circle cx="12.4" cy="20.2" r="1.2" fill="${C.iceLight}" stroke="none"/><circle cx="16" cy="18.6" r="1.2" fill="${C.ice}" stroke="none"/>`),
@@ -244,6 +245,9 @@ export function startI2IconEngine() {
 }
 
 const _lastIconText = new WeakMap();
+
+/** Gezeichnetes Symbol für gefrierenden Regen (Regenwolke mit Tropfen und Eisschicht am Boden). */
+export const FREEZING_RAIN_SVG = MAP['🌧❄'];
 
 /**
  * Setzt Text mit Symbolen nur bei echter Änderung. Für Stellen, die pro Bild aktualisiert werden:

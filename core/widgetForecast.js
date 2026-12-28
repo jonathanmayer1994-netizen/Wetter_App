@@ -27,7 +27,7 @@ const SYMBOLS = {
   '🌦️': 'cloud.sun.rain.fill', '🌧️': 'cloud.rain.fill', '🌨️': 'cloud.snow.fill', '❄️': 'cloud.snow.fill', '🌫️': 'cloud.fog.fill',
   '⛈️': 'cloud.bolt.rain.fill', '🧊': 'cloud.sleet.fill'
 };
-const symbolOf = ({ icon, phase }) => (phase === 'sleet' && icon === '🌨️' ? 'cloud.sleet.fill' : SYMBOLS[icon] || 'cloud.fill');
+const symbolOf = ({ icon, phase }) => (phase === 'sleet' || phase === 'freezing_rain' ? 'cloud.sleet.fill' : SYMBOLS[icon] || 'cloud.fill');
 
 /** Adressen für einen Ort. Gebraucht werden der laufende Tag und die Stunden danach. */
 export function widgetUrls({ lat, lon, elevation = null }, nowMs) {
