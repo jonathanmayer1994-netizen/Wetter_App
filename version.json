@@ -1,5 +1,5 @@
 {
-  "version": "0.72.2",
-  "build": "20261228-1531",
-  "notes": "Feste Navigationsleiste auf iPhone, iPad und Mac, direkter Sprung in die Mitteilungen beim Antippen einer iOS-Mitteilung, stabile Schriftgröße nach Sperren und Aufwecken sowie Regenkarte mit fließender Vorhersage über 48 Stunden und eine neue, schärfere Tourenkarte."
+  "version": "0.72.3",
+  "build": "20261228-1632",
+  "notes": "Gleich breite aktive Markierung im unteren Menü auf dem iPhone. Die kleinen Sonnenbalken erscheinen erst ab iPhone Duo aufgeklappt, iPad und Mac — auf dem iPhone stehen kompakt nur die Sonnenstunden."
 }
