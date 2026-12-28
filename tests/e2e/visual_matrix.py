@@ -81,9 +81,12 @@ def dock_at_end(app):
     """Am Ende der Seite: was die untere Leiste verdeckt und ihr Abstand zum Bildschirmrand"""
     app.js("() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
     app.pause(150)
-    hidden = app.js("""() => {
+    # core/dockAnchor.js schiebt die Leiste nach dem Scrollen für zwei Bilder um 1 px: erst in Ruhe messen
+    hidden = app.js("""async () => {
       const dock = document.getElementById('mobile-bottom-nav');
       if (!dock?.checkVisibility()) return [null, null];
+      const start = performance.now();
+      while (dock.style.getPropertyValue('--dock-nudge') && performance.now() - start < 5000) await new Promise((done) => setTimeout(done, 5));
       const { top, bottom } = dock.getBoundingClientRect();
       const last = [...document.querySelectorAll('.tab-pane.active :is(.glass-card, button, p), .app-footer')].filter((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > top + 1);
       return [last.length ? last[0].id || last[0].className || last[0].tagName : null, Math.round(innerHeight - bottom)];

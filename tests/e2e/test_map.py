@@ -219,7 +219,9 @@ def test_point(t):
     app.pause(600)
     t.equal(app.js("() => window.state.currentLocation.name"), "Kempten (Allgäu)", "der gewählte Ort bleibt")
     t.check(app.visible("#mpw-load-primary-btn") and app.text("#mpw-location-name") != "Kempten (Allgäu)", "Karte zeigt den angetippten Punkt", app.text("#mpw-location-name"))
-    t.check(len(app.services.requests) - asked < 6, "höchstens einzelne neue Abfragen", app.services.requests[asked:])
+    # Die Regenbilder der Zeitleiste laden unabhängig vom Antippen im Hintergrund weiter
+    new = [url for url in app.services.requests[asked:] if "request=GetCoverage" not in url]
+    t.check(len(new) < 6, "höchstens einzelne neue Abfragen", new)
     app.click("#mpw-clear-inspect-btn")
     t.check(app.js("() => !window.state.map.inspectedPoint") and app.text("#mpw-location-name") == "Kempten (Allgäu)", "✕ führt zum Ort zurück")
     app.page.mouse.click(120, 300)

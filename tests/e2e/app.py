@@ -85,9 +85,10 @@ class App:
         self.suite, self.context, self.page, self.services, self.url = suite, context, page, services, url
         self.errors, self.logs = [], []
         self.allowed_logs = []
-        page.on("pageerror", lambda e: self.errors.append(str(e)[:300]))
         # Bei langen Adressen steht der Grund erst am Ende
         shorten = lambda text: text if len(text) <= 300 else f"{text[:200]} … {text[-100:]}"  # noqa: E731
+        # WebKit meldet abgebrochene Abrufe auch als Seitenfehler: wie Konsolenmeldungen behandeln
+        page.on("pageerror", lambda e: (self.logs if "due to access control checks" in str(e) else self.errors).append(shorten(str(e))))
         page.on("console", lambda m: self.logs.append(f"{shorten(m.text)} {m.location.get('url', '')}") if m.type == "error" else None)
 
     def start(self, query="", place=None):

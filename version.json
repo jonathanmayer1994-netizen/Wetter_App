@@ -1,5 +1,5 @@
 {
-  "version": "0.72.1",
-  "build": "20261228-1515",
-  "notes": "Feste Navigationsleiste auf iPhone, iPad und Mac, direkter Sprung in die Mitteilungen beim Antippen einer iOS-Mitteilung, stabile Schriftgröße nach Sperren und Aufwecken sowie verbesserte Regen- und Tourenkarte."
+  "version": "0.72.2",
+  "build": "20261228-1531",
+  "notes": "Feste Navigationsleiste auf iPhone, iPad und Mac, direkter Sprung in die Mitteilungen beim Antippen einer iOS-Mitteilung, stabile Schriftgröße nach Sperren und Aufwecken sowie Regenkarte mit fließender Vorhersage über 48 Stunden und eine neue, schärfere Tourenkarte."
 }
