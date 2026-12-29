@@ -14,7 +14,7 @@ import { radarRateAt } from '../core/rainRadar.js';
 import { locationTimeMs, toLocationClockHM, toLocationDateKey } from '../core/timeUtils.js';
 import { AlpineStorage } from '../storage.js';
 import { updateFavStarUI } from './favorites.js';
-import { getBannerWarning } from './warnings.js';
+import { getBannerWarning, getCurrentWarnings, shouldShowWarningRow } from './warnings.js';
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const byId = (id) => document.getElementById(id);
@@ -303,9 +303,9 @@ export function updateHeroHazardAlert(cur, daily, hourly, micro) {
   const hazard = getBannerWarning() || findForecastHazard(cur, daily, hourly, micro);
   box.style.display = hazard ? 'flex' : 'none';
   box.onclick = null;
-  // Steht die amtliche Warnung im Banner, braucht es sie in der Hauptkarte nicht noch einmal
+  // Zeile nur zeigen, wenn Warnungen vorliegen (nicht schon im Banner) oder die Prüfung gescheitert ist
   const row = byId('official-warnings-row');
-  if (row) row.hidden = Boolean(hazard?.isOfficial);
+  if (row) row.hidden = !shouldShowWarningRow(getCurrentWarnings(), Boolean(hazard?.isOfficial));
   if (!hazard) return;
   box.dataset.level = String(hazard.level || 0);
   setText('hha-icon', hazard.icon);

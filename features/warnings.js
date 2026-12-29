@@ -143,13 +143,26 @@ export async function refreshOfficialWarnings(loc, onChange) {
   }
 }
 
+/** Zeile nur zeigen, wenn Warnungen vorliegen (nicht schon im Banner) oder die Prüfung gescheitert ist. */
+export function shouldShowWarningRow(result, hasBanner = false) {
+  if (!result || hasBanner) return false;
+  return result.warnings.length > 0 || result.status === 'unavailable';
+}
+
 function renderStatusRow() {
   const row = /** @type {HTMLButtonElement | null} */ (document.getElementById('official-warnings-row'));
   if (!row) return;
+  const visible = shouldShowWarningRow(current.result, Boolean(getBannerWarning()));
+  row.hidden = !visible;
+  if (!visible) {
+    row.disabled = true;
+    row.onclick = null;
+    return;
+  }
   const { text, tone } = describeWarningStatus(current.result, current.elevation);
   row.textContent = text;
   row.dataset.tone = tone;
-  row.disabled = !current.result;
+  row.disabled = false;
   row.onclick = () => openWarningsModal(current.result);
 }
 

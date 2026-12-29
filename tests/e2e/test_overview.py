@@ -44,7 +44,7 @@ def test_now(t, app):
     t.equal([app.text(f"#hero-temp-{k}") for k in ("min", "max", "apparent")], ["2°", "9°", "6°"], "Tiefst-, Höchst- und gefühlte Temperatur")
     t.equal(app.text("#hero-measurement"), "Gemessen 8,1 °C · Kempten (705 m), 1,4 km · 13:10 Uhr", "Messwert mit Station, Höhe, Entfernung und Uhrzeit")
     t.equal([app.text("#hero-source-badge"), app.text("#hero-update-time")], ["Open-Meteo", "Stand 13:20 Uhr"], "Quelle und Stand der Vorhersage")
-    t.equal(app.text("#official-warnings-row"), "Keine amtliche Warnung · Deutscher Wetterdienst, 13:20 Uhr", "geprüft und keine Warnung")
+    t.check(not app.visible("#official-warnings-row"), "ohne Warnungen keine Warnzeile in der Hauptkarte")
     now = app.js("() => { const e = document.querySelector('.hourly-item.current-now'); return [e.querySelector('.hourly-icon').getAttribute('aria-label'), e.querySelector('.hourly-temp').textContent]; }")
     t.equal(now, [app.text("#hero-condition-text"), app.text("#hero-current-temp") + "°"], "Kachel „Jetzt“ nennt dasselbe wie der Kopf")
     t.check(not app.visible("#hero-hazard-alert"), "kein Gefahrenhinweis ohne Gefahr")

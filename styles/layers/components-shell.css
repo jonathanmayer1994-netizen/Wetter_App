@@ -522,10 +522,16 @@
   display: block;
 }
 
-.tab-btn.active,
-.mbn-btn.active {
+.tab-btn.active {
   border-color: var(--accent-line);
   background: var(--accent-tile);
+  color: var(--accent);
+}
+
+.mbn-btn.active {
+  border: 0;
+  background: var(--nav-glass-active-bg);
+  box-shadow: var(--nav-glass-active-shadow);
   color: var(--accent);
 }
 
@@ -636,20 +642,22 @@
   .mobile-bottom-nav {
     position: fixed;
     top: auto;
-    right: 0.625rem;
+    right: 0.375rem;
     bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px) + var(--dock-nudge, 0px));
-    left: 0.625rem;
+    left: 0.375rem;
     z-index: 99999;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     max-width: 27rem;
     margin-inline: auto;
-    padding: 0.25rem;
-    border: 1px solid var(--line-strong);
-    border-radius: 2rem;
-    background: var(--bar);
-    box-shadow: var(--bar-shadow);
+    padding: 0.1875rem;
+    border: 0;
+    border-radius: 1.375rem;
+    background: var(--nav-glass-bg);
+    box-shadow: var(--nav-glass-shadow);
     transform: translate3d(0, var(--dock-offset-y, 0px), 0);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    backdrop-filter: blur(22px) saturate(165%);
     backface-visibility: hidden;
   }
 
@@ -663,9 +671,9 @@
     width: 100%;
     min-width: 0;
     min-height: 3.25rem;
-    padding: 0.25rem 0.125rem;
-    border: 1px solid transparent;
-    border-radius: 1.625rem;
+    padding: 0.3125rem 0.125rem 0.25rem;
+    border: 0;
+    border-radius: 1.1875rem;
     background: none;
     color: var(--text-2);
     cursor: pointer;
@@ -675,14 +683,21 @@
     display: flex;
   }
 
-  /* Wie in iOS wächst die Beschriftung der Leiste nicht mit der Schriftgröße mit */
+  /* Ausnahme zu --text-xs: folgt der nativen iOS-Tab-Bar-Größe (10 pt), damit „Einstellungen“ nicht übersteht */
   .mbn-label {
     max-width: 100%;
-    font-size: min(12px, 2.7vw);
+    font-size: 10px;
     font-weight: 600;
     line-height: 1.15;
     letter-spacing: -0.02em;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+  .mbn-label {
+    font-size: 9.8px;
+    letter-spacing: -0.03em;
   }
 }
 

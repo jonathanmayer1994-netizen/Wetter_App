@@ -24,7 +24,7 @@ const { findBestWindow } = await import('../features/hourlyStrip.js');
 const { describeTour } = await import('../features/tour/heroCard.js');
 const { describeMeasurement } = await import('../features/verificationUI.js');
 const { describeDayWarnings } = await import('../features/dayWarnings.js');
-const { describeWarningSource, describeWarningStatus } = await import('../features/warnings.js');
+const { describeWarningSource, describeWarningStatus, shouldShowWarningRow } = await import('../features/warnings.js');
 
 const VALLEY = { name: 'Kempten', lat: 47.7265, lon: 10.3139, elevation: 674, isMountain: false };
 const SUMMIT = { name: 'Nebelhorn', lat: 47.42, lon: 10.34, elevation: 2224, isMountain: true };
@@ -170,6 +170,19 @@ test('der Stand der amtlichen Warnungen: „keine“ nur, wenn wirklich geprüft
   assert.equal(describeWarningStatus(null).text, 'Amtliche Warnungen werden geprüft …');
   assert.equal(describeWarningStatus({ ...ok, status: 'unavailable', checkedMs: null }).text, 'Amtliche Warnungen konnten nicht geprüft werden');
   assert.equal(describeWarningStatus({ ...ok, warnings: [{ event: 'Gewitter', level: 2 }, { event: 'Wind', level: 1 }] }).text, 'Gewitter · Stufe Orange · 1 weitere');
+});
+
+test('die Warnzeile der Hauptkarte erscheint nur bei Warnungen (außerhalb des Banners) oder Ausfall', () => {
+  const ok = { status: 'ok', warnings: [], source: 'Deutscher Wetterdienst', checkedMs: at('2026-07-01T14:05') };
+  const warn = { ...ok, warnings: [{ event: 'Frost', level: 1 }] };
+  assert.equal(shouldShowWarningRow(null), false);
+  assert.equal(shouldShowWarningRow(ok), false);
+  assert.equal(shouldShowWarningRow({ ...ok, status: 'unsupported' }), false);
+  assert.equal(shouldShowWarningRow(warn), true);
+  assert.equal(shouldShowWarningRow(warn, true), false);
+  assert.equal(shouldShowWarningRow({ ...ok, status: 'unavailable', checkedMs: null }), true);
+  assert.equal(shouldShowWarningRow({ ...warn, status: 'unavailable' }), true);
+  assert.equal(shouldShowWarningRow({ ...warn, status: 'unavailable' }, true), false);
 });
 
 test('Position für den Notruf und kleine Mengen', () => {

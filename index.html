@@ -13,17 +13,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.72.4">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.72.5">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.72.4">
-  <link rel="manifest" href="manifest.json?v=0.72.4">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.72.5">
+  <link rel="manifest" href="manifest.json?v=0.72.5">
   <meta name="theme-color" content="#081220">
 
   <!-- Die App darf nur mit diesen Servern sprechen. privacy.html nennt jeden davon, tests/project.test.js vergleicht beide Listen. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.met.no https://mesonet.agron.iastate.edu https://api.brightsky.dev https://dataset.api.hub.geosphere.at https://maps.dwd.de https://warnungen.zamg.at https://data.geo.admin.ch https://api.weather.gov https://api.weather.gc.ca https://api.bigdatacloud.net https://api-bdc.io https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://avalanche.report https://static.avalanche.report https://*.lawinen-warnung.eu https://aws.slf.ch https://regions.avalanches.org https://api01.nve.no https://bestweather-push-relay-staging.bestweather-app.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- Legt vor dem ersten Bild das helle oder dunkle Design und die Schriftgröße fest -->
-  <script src="./core/pageStart.js?v=0.72.4"></script>
+  <script src="./core/pageStart.js?v=0.72.5"></script>
 
   <!-- Hintergrund, bis die Stile geladen sind -->
   <style>
@@ -241,7 +241,7 @@
                 <a class="hero-source-badge" id="hero-source-badge" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer"></a>
                 <span class="hero-update-time" id="hero-update-time"></span>
               </div>
-              <button type="button" class="official-warnings-row" id="official-warnings-row" data-tone="idle" aria-haspopup="dialog" disabled>Amtliche Warnungen werden geprüft …</button>
+              <button type="button" class="official-warnings-row" id="official-warnings-row" data-tone="idle" aria-haspopup="dialog" disabled hidden>Amtliche Warnungen werden geprüft …</button>
             </section>
 
             <section class="glass-card hourly-card" aria-labelledby="hourly-title">
@@ -1564,12 +1564,12 @@
       </span>
       <span class="mbn-label">Übersicht</span>
     </button>
-    <button class="mbn-btn" data-tab="tab-mountain" type="button">
+    <button class="mbn-btn" data-tab="tab-mountain" type="button" aria-label="Wetter Details">
       <span class="mbn-icon" aria-hidden="true">
         <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/><path d="M12 13.6 L15.8 8.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.5" fill="currentColor"/><path d="M7.6 18.8 L16.4 18.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.5"/><path d="M12 4.9v1.4M6.8 7.4l1 1M17.2 7.4l-1 1M5.0 12.6h1.3M17.7 12.6h1.3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity="0.45"/></svg>
         <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24"><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4 Z" fill="currentColor" opacity="0.22"/><path d="M5.2 17.4 A8.2 8.2 0 1 1 18.8 17.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 13.6 L16.0 8.5" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.9" fill="currentColor"/><path d="M7.4 19.0 L16.6 19.0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" opacity="0.72"/></svg>
       </span>
-      <span class="mbn-label">Wetter Details</span>
+      <span class="mbn-label">Details</span>
       <span class="nav-warning-dot" id="mbn-dot-mountain" role="img" aria-label="Warnung" hidden></span>
     </button>
     <button class="mbn-btn" data-tab="tab-sports" type="button">
@@ -1589,7 +1589,7 @@
     </button>
     <button class="mbn-btn" data-tab="tab-settings" type="button">
       <span class="mbn-icon" aria-hidden="true">
-        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2" fill="var(--bar)"/><circle cx="15.5" cy="12" r="2" fill="var(--bar)"/><circle cx="10.5" cy="17.5" r="2" fill="var(--bar)"/></svg>
+        <svg class="nav-svg nav-svg-inactive" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="6.5" x2="6.5" y2="6.5"/><line x1="10.5" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="13.5" y2="12"/><line x1="17.5" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="8.5" y2="17.5"/><line x1="12.5" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2"/><circle cx="15.5" cy="12" r="2"/><circle cx="10.5" cy="17.5" r="2"/></svg>
         <svg class="nav-svg nav-svg-active" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="8.5" cy="6.5" r="2.2" fill="currentColor"/><circle cx="15.5" cy="12" r="2.2" fill="currentColor"/><circle cx="10.5" cy="17.5" r="2.2" fill="currentColor"/></svg>
       </span>
       <span class="mbn-label">Einstellungen</span>
@@ -1601,7 +1601,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Nur in der Web-App: Suche nach neuen Versionen (core/appUpdater.js) -->
-  <script type="module" src="./core/updaterBoot.js?v=0.72.4"></script>
+  <script type="module" src="./core/updaterBoot.js?v=0.72.5"></script>
 </body>
 
 </html>

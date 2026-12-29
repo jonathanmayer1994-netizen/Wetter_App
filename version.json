@@ -1,5 +1,5 @@
 {
-  "version": "0.72.4",
-  "build": "20261228-2200",
-  "notes": "Gefrierender Regen und gefrierender Nieselregen werden jetzt klar mit eigenem Regensymbol samt Eis-Hinweis dargestellt und sauber von Straßenglätte bzw. Glatteis-Warnungen getrennt."
+  "version": "0.72.5",
+  "build": "20261229-1000",
+  "notes": "Neue rahmenlose Liquid-Glass-Navigationsleiste auf dem iPhone (G3 Soft Specular Sheen, „Details“ statt „Wetter Details“, kein Überstand bei „Einstellungen“). Außerdem wird die Warnzeile in der Hauptkarte nur noch angezeigt, wenn wirklich Warnungen vorliegen oder die Prüfung fehlschlägt."
 }
