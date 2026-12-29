@@ -1,7 +1,7 @@
 name: Regenkarte
 
 # Jede Stunde, sobald der neue Lauf von ICON-D2-RUC da ist. Rechnet ihn um, veröffentlicht ihn auf GitHub Pages und vergleicht
-# einmal am Tag mit dem Radar. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
+# einmal am Tag mit Radar und Regenmessern, um daraus zu lernen. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
 on:
   schedule:
     - cron: "50 * * * *"
@@ -61,7 +61,7 @@ jobs:
 
       - name: Build new runs
         id: build
-        run: python app/services/rain-map/build.py work --output "$GITHUB_OUTPUT"
+        run: python app/services/rain-map/build.py work --correction korrektur.json --output "$GITHUB_OUTPUT"
 
       - name: Upload the site
         if: steps.build.outputs.changed == 'true'
@@ -76,11 +76,13 @@ jobs:
 
       # Die täglichen Zeilen sind das Protokoll der Güte. Ohne sie gälte das Repository nach 60 Tagen als verlassen, und GitHub
       # schaltete den Zeitplan ab.
-      - name: Compare with radar once a day
+      - name: Compare with radar and gauges once a day
         continue-on-error: true
+        run: python app/services/rain-map/check.py work .
+
+      - name: Keep what was measured and learned
         run: |
-          python app/services/rain-map/check.py work verlauf.csv
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add verlauf.csv
-          git diff --cached --quiet || { git commit --quiet -m "Vergleich mit dem Radar"; git push --quiet; }
+          for file in verlauf.csv lernen.jsonl korrektur.json; do if [ -f "$file" ]; then git add "$file"; fi; done
+          git diff --cached --quiet || { git commit --quiet -m "Vergleich mit den Messungen"; git push --quiet; }

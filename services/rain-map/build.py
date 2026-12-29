@@ -1,9 +1,11 @@
 """BEST WEATHER — bereitet die Regenvorhersage des DWD für die Karte auf
 
-Aufruf: python build.py ORDNER
+Aufruf: python build.py ORDNER [--correction korrektur.json]
 
     ORDNER/site/     wird veröffentlicht: latest.json und je Modell die beiden jüngsten Läufe (Format: rainpack.py)
-    ORDNER/archive/  Läufe von 0 und 12 Uhr UTC aus zwei Tagen für den Vergleich mit dem Radar (check.py)
+    ORDNER/archive/  Läufe von 0 und 12 Uhr UTC aus drei Tagen für den Vergleich mit den Messungen (check.py), immer unverändert
+
+Hat check.py eine Korrektur freigegeben, wird sie auf die veröffentlichten Läufe angewendet (learn.py).
 
 Der Ordner bleibt zwischen zwei Aufrufen erhalten; was schon da ist, wird nicht neu gerechnet. Der Lauf davor bleibt liegen, weil offene
 Apps ihn noch benutzen. Ist der DWD nicht erreichbar, bleibt alles, wie es ist. Erst wenn beide Modelle zu alt für die App sind, meldet
@@ -18,7 +20,9 @@ import shutil
 
 import numpy as np
 
+import learn
 from dwd import UTC, Regridder, has_step, load_rates, newest_runs
+from radar import learned_share
 from rainpack import BLOCK_STEPS, FORMAT, GRID, RATE_MINUTES, STEP_MINUTES, TILE, encode_rates, write_run
 
 #: ICON-D2-RUC rechnet stündlich 27 Stunden voraus, ICON-D2 alle drei Stunden 48 Stunden.
@@ -29,9 +33,10 @@ MAX_AGE = {"ruc": dt.timedelta(hours=6), "d2": dt.timedelta(hours=12)}
 MAX_RUNS_BACK = 4
 KEPT_RUNS = 2
 ARCHIVE_HOURS = (0, 12)
-ARCHIVE_AGE = dt.timedelta(hours=60)
+ARCHIVE_AGE = dt.timedelta(hours=73)
 LAYOUT = {"format": FORMAT, "grid": GRID, "tile": TILE, "stepMinutes": STEP_MINUTES, "rateMinutes": RATE_MINUTES, "blockSteps": BLOCK_STEPS}
 SOURCE = "Datenbasis: Deutscher Wetterdienst (CC BY 4.0), auf ein anderes Raster gebracht und gerundet"
+CORRECTED = ", Regenstärke an Regenmesser des DWD angepasst"
 
 
 def stamp_of(run):
@@ -59,6 +64,16 @@ def read_known(site):
         return {}
 
 
+def read_tables(path):
+    """Freigegebene Tabellen je Modell. Fehlt die Datei oder ist sie beschädigt, gilt keine."""
+    try:
+        states = json.loads(path.read_text())["models"]
+        tables = {name: states[name]["table"] for name in MODELS if states.get(name, {}).get("active")}
+        return {name: table for name, table in tables.items() if learn.is_table(table)}
+    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def prune(root, now):
     for name in MODELS:
         for old in sorted((root / "site").glob(f"{name}-*"))[:-KEPT_RUNS]:
@@ -68,7 +83,7 @@ def prune(root, now):
             path.unlink()
 
 
-def build(root, now):
+def build(root, now, tables=None):
     """Bringt den Ordner auf den neuesten Stand. Zurück kommt, ob sich etwas geändert hat."""
     site, archive = root / "site", root / "archive"
     archive.mkdir(parents=True, exist_ok=True)
@@ -85,30 +100,39 @@ def build(root, now):
         except (OSError, RuntimeError, ValueError) as err:
             print(f"::warning title=Regenkarte::{model}: {err}")
             continue
+        table = (tables or {}).get(name)
+        shown = frames
+        if table:
+            share = learned_share()
+            shown = np.stack([learn.correct(frame, table, share) for frame in frames])
         folder = site / f"{name}-{stamp_of(run)}"
-        models[name] = {"run": run_text, "steps": len(frames), "blocks": write_run(folder, frames)}
+        models[name] = {"run": run_text, "steps": len(frames), "blocks": write_run(folder, shown), "corrected": bool(table)}
         if run.hour in ARCHIVE_HOURS:
             np.savez_compressed(archive / f"{folder.name}.npz", frames=frames)
         has_changed = True
         files = list(folder.iterdir())
-        print(f"{model}: Lauf {run_text}, {len(files)} Dateien, {sum(file.stat().st_size for file in files) / 1e6:.1f} MB")
+        size = sum(file.stat().st_size for file in files) / 1e6
+        print(f"{model}: Lauf {run_text}, {len(files)} Dateien, {size:.1f} MB{', angepasst' if table else ''}")
     if has_changed:
-        (site / "latest.json").write_text(json.dumps({**LAYOUT, "source": SOURCE, "builtAt": f"{now:%Y-%m-%dT%H:%M}Z", "models": models}))
+        source = SOURCE + (CORRECTED if any(entry.get("corrected") for entry in models.values()) else "")
+        (site / "latest.json").write_text(json.dumps({**LAYOUT, "source": source, "builtAt": f"{now:%Y-%m-%dT%H:%M}Z", "models": models}))
     prune(root, now)
     return has_changed, models
 
 
 def is_usable(models, now):
-    return any(now - dt.datetime.strptime(models[name]["run"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=UTC) < age for name, age in MAX_AGE.items() if name in models)
+    starts = {name: dt.datetime.strptime(entry["run"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=UTC) for name, entry in models.items()}
+    return any(now - starts[name] < age for name, age in MAX_AGE.items() if name in starts)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Regenvorhersage des DWD für die Karte aufbereiten")
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path, help="Datei, in die GitHub Actions das Ergebnis geschrieben haben möchte")
+    parser.add_argument("--correction", type=pathlib.Path, default=pathlib.Path("korrektur.json"), help="Ergebnis von check.py")
     options = parser.parse_args()
     started = dt.datetime.now(UTC)
-    changed, current = build(options.folder, started)
+    changed, current = build(options.folder, started, read_tables(options.correction))
     if options.output:
         with options.output.open("a") as output:
             output.write(f"changed={str(changed).lower()}\n")

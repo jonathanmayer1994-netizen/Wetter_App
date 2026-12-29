@@ -78,6 +78,7 @@ Widget und Siri der iOS-App laden selbst, deshalb ist das Lernen im iOS-Bau aus 
 - **Ersatz:** Fehlt der Ablauf oder ist sein Lauf zu alt, gelten stündliche Raster: im Alpenraum GeoSphere Austria und das Ensemble ICON-D2 je zur Hälfte, sonst das Ensemble allein, ab etwa +42 Stunden ICON-EU.
 - **Aus 20 Läufen wird ein Bild,** wenn das Ensemble zeichnet. Das Mittel allein verwischt Schauer zu Flächen. `rainPattern.js` stellt mit der Regenwahrscheinlichkeit die nasse Fläche und die Spitzen wieder her, die Menge bleibt.
 - **Zwischen zwei Zeitschritten zieht der Regen weiter** (`rainMotion.js`), statt an zwei Stellen halb zu erscheinen.
+- **Die Regenstärke lernt mit** (`services/rain-map/learn.py`), greift aber erst ein, wenn das an fremden Tagen nachweislich hilft. Verglichen wird täglich mit rund 1300 Regenmessern. Die Regeln stehen in `services/rain-map/README.md`, den Stand nennt `korrektur.json` im Repository `regenkarte`.
 - **Grenze:** Auch das feinste Raster ist eine Vorhersage. Wo genau ein einzelner Schauer in zehn Stunden fällt, weiß kein Modell.
 - Geprüft wurde an Radarbildern vom 27. bis 29. Dezember 2026, also an einer einzigen Wetterlage und bis +23 Stunden. Für Sommergewitter und die Stunden danach fehlt die Prüfung noch; der tägliche Vergleich in `services/rain-map/check.py` liefert sie nach.
 

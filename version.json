@@ -1,5 +1,5 @@
 {
-  "version": "0.73.0",
-  "build": "20261229-1822",
-  "notes": "Die Karte zeigt Regen und Schnee jetzt bis rund 48 Stunden im Voraus so fein wie in den nächsten Stunden: aus den 2-km-Läufen des Deutschen Wetterdienstes, alle 30 Minuten ein Bild. Auf dem Handy braucht die Regenvorhersage dabei viel weniger Daten. Ab sechs Stunden steht am gewählten Ort, wie viele von 20 Modellläufen Regen oder Schnee zeigen."
+  "version": "0.73.1",
+  "build": "20261229-1957",
+  "notes": "Die Regenkarte vergleicht ihre Vorhersage jetzt täglich mit rund 1300 Regenmessern des Deutschen Wetterdienstes. Zeigt das Modell über Wochen nachweislich zu starken oder zu schwachen Regen, passt sie die Stärke von selbst an. Bis dahin bleibt die Vorhersage unverändert."
 }

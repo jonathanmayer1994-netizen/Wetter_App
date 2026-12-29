@@ -11,8 +11,10 @@ from rainpack import GRID
 
 #: Ausschnitt des Rasters, der das deutsche Radargebiet enthält
 ROWS, COLS = slice(192, 624), slice(288, 720)
-#: Näher an einer Station misst das Radar verlässlich.
-STATION_KM = 145
+#: Weiter weg liegt der Strahl zu hoch: Am 28. und 29.12.2026 sah das Radar ab 100 km nur ein Sechstel des Regens von nahebei.
+STATION_KM = 100
+#: So weit um die Radarstandorte gilt, was in Deutschland gelernt wurde; danach läuft es aus.
+LEARNED_KM, FADE_KM = 150, 100
 STATIONS = ((54.0044, 10.0469), (54.1757, 12.058), (53.564, 6.7483), (52.4601, 9.6945), (52.1601, 11.1761), (52.6487, 13.8582),
             (51.4056, 6.9669), (51.3112, 8.802), (51.1246, 13.7686), (50.5001, 11.135), (50.1097, 6.5485), (49.9847, 8.7129),
             (49.5407, 12.4028), (48.5853, 9.7827), (48.1747, 12.1018), (48.0421, 10.2192), (47.8736, 8.0036))
@@ -37,15 +39,22 @@ def radar_place(lat, lon):
     return distance * np.sin(angle) + X_0, distance * np.cos(angle) - Y_0
 
 
+def places(rows, cols):
+    """Spalte und Zeile im Radarbild und Abstand zur nächsten Station in km für einen Ausschnitt des Rasters."""
+    lat, lon = GRID["lat0"] + GRID["latStep"] * np.arange(GRID["rows"])[rows], GRID["lon0"] + GRID["lonStep"] * np.arange(GRID["cols"])[cols]
+    col, row = radar_place(*np.meshgrid(lat, lon, indexing="ij"))
+    return col, row, np.min([np.hypot(col - x, row - y) for x, y in (radar_place(*station) for station in STATIONS)], axis=0)
+
+
+def learned_share():
+    """1 in Deutschland und nahe der Grenze, weiter draußen fallend bis 0, für das ganze Raster."""
+    return np.clip((LEARNED_KM + FADE_KM - places(slice(None), slice(None))[2]) / FADE_KM, 0, 1)
+
+
 class Radar:
     def __init__(self):
-        lat = GRID["lat0"] + GRID["latStep"] * np.arange(ROWS.start, ROWS.stop)
-        lon = GRID["lon0"] + GRID["lonStep"] * np.arange(COLS.start, COLS.stop)
-        col, row = radar_place(*np.meshgrid(lat, lon, indexing="ij"))
-        self.covered = np.zeros(col.shape, dtype=bool)
-        for station in STATIONS:
-            x, y = radar_place(*station)
-            self.covered |= (col - x) ** 2 + (row - y) ** 2 < STATION_KM ** 2
+        col, row, distance = places(ROWS, COLS)
+        self.covered = distance < STATION_KM
         self.row = np.clip(np.rint(row).astype(int), 0, RADAR_ROWS - 1)
         self.col = np.clip(np.rint(col).astype(int), 0, RADAR_COLS - 1)
 

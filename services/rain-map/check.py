@@ -1,18 +1,20 @@
-"""BEST WEATHER — vergleicht die Regenkarten der letzten zwei Tage mit dem Radar
+"""BEST WEATHER — vergleicht die Regenkarten jeden Tag mit den Messungen und lernt daraus
 
-Aufruf: python check.py ORDNER VERLAUF.csv
+Aufruf: python check.py ORDNER ZIEL
 
-Im Ordner liegen die Läufe, die build.py aufgehoben hat. Zu jedem wird jede dritte Stunde, für die der DWD noch ein Radarbild vorhält
-(gut 48 Stunden), mit der Messung verglichen. Das Ergebnis kommt einmal am Tag als Zeilen in die Datei; so entsteht über die
-Jahreszeiten ein Bild davon, wie gut die Karte ist.
+Im Ordner liegen die Läufe, die build.py unverändert aufgehoben hat. Spät am Tag (UTC) werden sie einmal verglichen. Ins Ziel kommen:
+
+    verlauf.csv     Aussehen und Lage gegenüber dem Radar, für Menschen
+    lernen.jsonl    je Tag und Modell die Häufigkeit jeder Regenstärke, vorhergesagt und an den Regenmessern gemessen, dazu die Probe
+    korrektur.json  Stand des Lernens (learn.py); build.py liest daraus, ob eine Tabelle gilt
 
 - detail: Streuung der Unterschiede auf wenigen Kilometern gegenüber dem Radar in Prozent. Unter 70 wirkt die Karte verwaschen.
-- flaeche: nasse Fläche gegenüber dem Radar in Prozent.
 - treffer: Fractions Skill Score für 0,3 mm/h im Umkreis von rund 24 km; 1 ist perfekt, 0 kein Zusammenhang.
 """
 
 import argparse
 import datetime as dt
+import json
 import pathlib
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
@@ -20,13 +22,17 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy.ndimage import gaussian_filter, uniform_filter
 
+import learn
 from build import MODELS, run_of
 from dwd import UTC
+from gauges import Gauges
 from radar import COLS, ROWS, Radar
-from rainpack import STEP_MINUTES, decode_rates
+from rainpack import MISSING, STEP_MINUTES, decode_rates, encode_rates
 
-HEADER = "datum;modell;vorlauf_h;vergleiche;detail;flaeche;treffer"
-STEPS_PER_HOUR = 60 // STEP_MINUTES
+HEADER = "datum;modell;vorlauf_h;vergleiche;detail;treffer"
+#: Vorher fehlt den Regenmessern zu viel vom Tag. Drei stündliche Läufe bleiben als Versuche.
+FROM_HOUR = 21
+STEP = dt.timedelta(minutes=STEP_MINUTES)
 EVERY_HOURS = 3
 BANDS = ((0, 6), (7, 12), (13, 24), (25, 47))
 MIN_DETAIL = 0.7
@@ -35,10 +41,13 @@ MIN_WET_SHARE = 0.01
 WET_RATE = 0.1
 SKILL_RATE, SKILL_CELLS = 0.3, 11
 DETAIL_CELLS = 5
-RADAR_KEPT = dt.timedelta(hours=47)
 #: Ein Bild zeigt die Viertelstunde ab der vollen Stunde, ein Radarbild die fünf Minuten davor: Beide Mitten liegen bei :07.
 RADAR_AFTER = dt.timedelta(minutes=10)
 PARALLEL = 3
+#: Die Karte zeigt einen Lauf frühestens eine Stunde nach seinem Beginn.
+FIRST_LEAD = dt.timedelta(hours=1)
+MIN_GAUGE_SHARE = 0.5
+KEPT_DAYS = 400
 
 
 def detail(rates, covered):
@@ -56,11 +65,10 @@ def skill_parts(forecast, measured, covered):
 
 def compare(forecast, measured, covered):
     """Kennzahlen eines Zeitpunkts oder None, wenn es fast überall trocken war."""
-    wet = (measured[covered] >= WET_RATE).mean()
-    if wet < MIN_WET_SHARE:
+    if (measured[covered] >= WET_RATE).mean() < MIN_WET_SHARE:
         return None
     miss, total = skill_parts(forecast, measured, covered)
-    return {"detail": detail(forecast, covered) / detail(measured, covered), "area": (forecast[covered] >= WET_RATE).mean() / wet, "miss": miss, "total": total}
+    return {"detail": detail(forecast, covered) / detail(measured, covered), "miss": miss, "total": total}
 
 
 def summarize(results, day):
@@ -69,23 +77,26 @@ def summarize(results, day):
     for model in MODELS:
         for first, last in BANDS:
             found = [values for name, hour, values in results if name == model and first <= hour <= last]
-            if not found:
+            total = sum(values["total"] for values in found)
+            if not total:
                 continue
-            share, area = (float(np.mean([values[key] for values in found])) for key in ("detail", "area"))
-            skill = 1 - sum(values["miss"] for values in found) / sum(values["total"] for values in found)
-            rows.append(f"{day};{model};{first}-{last};{len(found)};{share * 100:.0f};{area * 100:.0f};{skill:.2f}")
+            share, skill = float(np.mean([values["detail"] for values in found])), 1 - sum(values["miss"] for values in found) / total
+            rows.append(f"{day};{model};{first}-{last};{len(found)};{share * 100:.0f};{skill:.2f}")
             if share < MIN_DETAIL:
                 warnings.append(f"{model}, {first} bis {last} Stunden voraus: nur {share:.0%} der Einzelheiten des Radars")
-    return rows or [f"{day};;;0;;;"], warnings
+    return rows or [f"{day};;;0;;"], warnings
 
 
-def check(archive, now):
+def load_runs(archive):
+    """Aufgehobene Läufe als (Modell, Start, Bilder); kopiert wird nur der Ausschnitt, damit alle in den Speicher passen."""
+    return [(path.stem.split("-")[0], run_of(path), np.load(path)["frames"][:, ROWS, COLS].copy()) for path in sorted(archive.glob("*.npz"))]
+
+
+def check_radar(runs, now):
+    """Vergleicht jede dritte Stunde der letzten 24."""
     radar, results = Radar(), []
-    runs = [(path.stem.split("-")[0], run_of(path), np.load(path)["frames"][:, ROWS, COLS]) for path in sorted(archive.glob("*.npz"))]
-    wanted = [(model, run + dt.timedelta(hours=hour), hour, frames[hour * STEPS_PER_HOUR]) for model, run, frames in runs
-              for hour in range(0, len(frames) // STEPS_PER_HOUR, EVERY_HOURS)]
-    wanted = [entry for entry in wanted if now - RADAR_KEPT < entry[1] < now - dt.timedelta(minutes=30)]
-    times = sorted({at for _, at, _, _ in wanted})
+    newest = now.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)
+    times = [newest - dt.timedelta(hours=back) for back in range(0, 24, EVERY_HOURS)]
 
     def load(at):
         try:
@@ -95,27 +106,126 @@ def check(archive, now):
 
     with ThreadPoolExecutor(PARALLEL) as pool:
         measured = dict(zip(times, pool.map(load, times)))
-    for model, at, hour, codes in wanted:
-        values = measured[at] is not None and compare(np.nan_to_num(decode_rates(codes)), measured[at], radar.covered)
-        if values:
-            results.append((model, hour, values))
+    for model, run, frames in runs:
+        for at in times:
+            step = (at - run) // STEP
+            if not 0 <= step < len(frames) or measured[at] is None:
+                continue
+            values = compare(np.nan_to_num(decode_rates(frames[step])), measured[at], radar.covered)
+            if values:
+                results.append((model, step * STEP_MINUTES // 60, values))
     return results
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Regenkarten mit dem Radar vergleichen")
-    parser.add_argument("folder", type=pathlib.Path)
-    parser.add_argument("history", type=pathlib.Path)
-    options, now = parser.parse_args(), dt.datetime.now(UTC)
-    known = options.history.read_text().splitlines() if options.history.exists() else [HEADER]
-    day = f"{now:%Y-%m-%d}"
+def misses(rates, measured, row, col):
+    """Quadrat des Abstands zwischen dem nassen Anteil der Umgebung und der Messung, summiert je Schwelle."""
+    known = ~np.isnan(measured)
+    nearby = [uniform_filter((rates >= rate).astype(np.float32), SKILL_CELLS)[row, col] for rate in learn.RATES]
+    return np.array([((share - (measured >= rate)) ** 2)[known].sum() for share, rate in zip(nearby, learn.RATES)])
+
+
+def learn_day(runs, gauges, start, table):
+    """Eintrag eines Modells für den Tag ab `start` oder None. `table` stammt nur aus den Tagen davor."""
+    forecast, measured = np.zeros(learn.CODES, dtype=int), np.zeros(learn.CODES, dtype=int)
+    raw, corrected, count = np.zeros(len(learn.RATES)), np.zeros(len(learn.RATES)), 0
+    for at in (start + step * STEP for step in range(dt.timedelta(days=1) // STEP)):
+        rates = gauges.rates(at)
+        if (~np.isnan(rates)).mean() < MIN_GAUGE_SHARE:
+            continue
+        for run, frames in runs:
+            step = (at - run) // STEP
+            if at - run < FIRST_LEAD or step >= len(frames):
+                continue
+            codes = frames[step][gauges.row, gauges.col]
+            known = ~np.isnan(rates) & (codes != MISSING)
+            seen = np.where(known, rates, np.nan)
+            forecast += learn.histogram(codes[known])
+            measured += learn.histogram(encode_rates(rates[known]))
+            if table:
+                raw += misses(np.nan_to_num(decode_rates(frames[step])), seen, gauges.row, gauges.col)
+                corrected += misses(np.nan_to_num(decode_rates(learn.correct(frames[step], table))), seen, gauges.row, gauges.col)
+                count += int(known.sum())
+    if not measured.sum():
+        return None
+    trial = {"raw": np.round(raw / count, 6).tolist(), "corrected": np.round(corrected / count, 6).tolist()} if count else None
+    return {"forecast": forecast.tolist(), "measured": measured.tolist(), "trial": trial}
+
+
+def learn_from(runs, gauges, records, day):
+    """Neue Einträge des Tages für alle Modelle."""
+    start, found = dt.datetime.fromisoformat(day).replace(tzinfo=UTC), []
+    for model in MODELS:
+        known = [record for record in records if record["model"] == model]
+        entry = learn_day([(run, frames) for name, run, frames in runs if name == model], gauges, start, learn.learn_table(known, day))
+        if entry:
+            found.append({"day": day, "model": model, **entry})
+    return found
+
+
+def decide(records, day, before):
+    """Stand für korrektur.json. Beurteilt wird mit dem heutigen Tag, die Tabelle gilt ab dem nächsten Lauf."""
+    tomorrow = f"{dt.date.fromisoformat(day) + dt.timedelta(days=1)}"
+    models = {}
+    for model in MODELS:
+        known = [record for record in records if record["model"] == model]
+        table = learn.learn_table(known, tomorrow)
+        state = learn.judge(known, tomorrow, before.get(model, {}).get("active", False))
+        models[model] = {**state, "active": state["active"] and table is not None, "modelToGauges": learn.ratios(known, tomorrow), "table": table}
+    return {"updated": day, "models": models}
+
+
+def read_json(path, fallback):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return fallback
+
+
+def update_history(path, runs, now, day):
+    known = path.read_text().splitlines() if path.exists() else [HEADER]
+    # Eine Datei mit anderen Spalten beginnt neu
+    known = known if known[0] == HEADER else [HEADER]
     if known[-1].startswith(day):
         return
-    rows, warnings = summarize(check(options.folder / "archive", now), day)
-    options.history.write_text("\n".join([*known, *rows]) + "\n")
+    rows, warnings = summarize(check_radar(runs, now), day)
+    path.write_text("\n".join([*known, *rows]) + "\n")
     print("\n".join([HEADER, *rows]))
     for text in warnings:
         print(f"::warning title=Regenkarte::{text}")
+
+
+def update_learning(target, runs, day):
+    path, state_path = target / "lernen.jsonl", target / "korrektur.json"
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    if any(record["day"] == day for record in records):
+        return
+    oldest = f"{dt.date.fromisoformat(day) - dt.timedelta(days=KEPT_DAYS)}"
+    records = [record for record in records if record["day"] > oldest] + learn_from(runs, Gauges(), records, day)
+    state = decide(records, day, read_json(state_path, {}).get("models", {}))
+    path.write_text("".join(json.dumps(record, separators=(",", ":")) + "\n" for record in records))
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    for model, entry in state["models"].items():
+        print(f"{model}: {entry['reason']}; Modell zu Regenmesser {entry['modelToGauges']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Regenkarten mit den Messungen vergleichen und daraus lernen")
+    parser.add_argument("folder", type=pathlib.Path)
+    parser.add_argument("target", type=pathlib.Path)
+    parser.add_argument("--now", action="store_true", help="auch vor dem späten Abend")
+    options, now = parser.parse_args(), dt.datetime.now(UTC)
+    if now.hour < FROM_HOUR and not options.now:
+        return
+    day, runs, failed = f"{now:%Y-%m-%d}", load_runs(options.folder / "archive"), False
+    # Fällt eine der beiden Messungen aus, zählt die andere trotzdem
+    for update in (lambda: update_history(options.target / "verlauf.csv", runs, now, day), lambda: update_learning(options.target, runs, day)):
+        try:
+            update()
+        except (OSError, RuntimeError, ValueError) as err:
+            print(f"::warning title=Regenkarte::Vergleich mit den Messungen: {err}")
+            failed = True
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

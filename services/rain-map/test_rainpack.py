@@ -10,6 +10,7 @@ from unittest import mock
 import numpy as np
 
 import build
+import learn
 from dwd import UTC, rates_between
 from rainpack import BLOCK_STEPS, GRID, MISSING, TILE, decode_rates, encode_rates, read_run, write_run
 
@@ -62,11 +63,11 @@ class Files(unittest.TestCase):
 class Build(unittest.TestCase):
     """Der Ablauf mit einem erfundenen Wetterdienst."""
 
-    def run_build(self, root, run, now=None):
+    def run_build(self, root, run, now=None, tables=None):
         frames = fixture_frames()
         with mock.patch.multiple(build, find_run=mock.Mock(side_effect=run if isinstance(run, Exception) else [run] * 2),
                                  Regridder=mock.Mock(), load_rates=mock.Mock(return_value=frames)):
-            return build.build(root, now or FIXTURE_RUN)
+            return build.build(root, now or FIXTURE_RUN, tables)
 
     def test_a_run_is_built_once_and_the_one_before_stays(self):
         with tempfile.TemporaryDirectory() as name:
@@ -82,7 +83,7 @@ class Build(unittest.TestCase):
             for hour in (0, 3, 12):
                 self.run_build(root, FIXTURE_RUN.replace(hour=hour))
             self.assertEqual(sorted(path.name for path in (root / "archive").glob("d2*")), ["d2-2026121200.npz", "d2-2026121212.npz"])
-            self.run_build(root, FIXTURE_RUN.replace(day=14, hour=15), FIXTURE_RUN.replace(day=14, hour=16))
+            self.run_build(root, FIXTURE_RUN.replace(day=15, hour=1), FIXTURE_RUN.replace(day=15, hour=2))
             self.assertEqual([path.name for path in (root / "archive").glob("d2*")], ["d2-2026121212.npz"])
 
     def test_an_outage_keeps_the_old_runs_until_the_app_would_not_use_them(self):
@@ -94,6 +95,34 @@ class Build(unittest.TestCase):
             self.assertTrue(build.is_usable(models, FIXTURE_RUN + dt.timedelta(hours=11)))
             self.assertFalse(build.is_usable(models, FIXTURE_RUN + dt.timedelta(hours=12)))
         self.assertFalse(build.is_usable({}, FIXTURE_RUN))
+
+    def test_an_approved_correction_changes_the_site_but_never_the_archive(self):
+        table = np.minimum(np.arange(learn.CODES) + 2, learn.CODES - 1)
+        table[0] = 0
+        with tempfile.TemporaryDirectory() as name:
+            root, run = pathlib.Path(name), FIXTURE_RUN.replace(hour=12)
+            state = {"active": True, "table": table.tolist()}
+            path = root / "korrektur.json"
+            path.write_text(json.dumps({"models": {"d2": state, "ruc": {**state, "active": False}}}))
+            _, models = self.run_build(root, run, tables=build.read_tables(path))
+            raw = fixture_frames()
+            shown = {model: read_run(root / f"site/{model}-2026121212", models[model]["blocks"], len(raw)) for model in models}
+            np.testing.assert_array_equal(shown["ruc"], raw)
+            # Der Schauer liegt in den Alpen, noch nahe genug an Deutschland
+            np.testing.assert_array_equal(shown["d2"][3], np.where((raw[3] > 0) & (raw[3] < MISSING), raw[3] + 2, raw[3]))
+            np.testing.assert_array_equal(np.load(root / "archive/d2-2026121212.npz")["frames"], raw)
+            self.assertEqual((models["d2"]["corrected"], models["ruc"]["corrected"]), (True, False))
+            self.assertIn("Regenmesser", json.loads((root / "site/latest.json").read_text())["source"])
+
+    def test_a_damaged_correction_is_ignored(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = pathlib.Path(name) / "korrektur.json"
+            self.assertEqual(build.read_tables(path), {})
+            for table in (None, [0, 1], [0] * learn.CODES, [5] + list(range(1, learn.CODES)), "x"):
+                path.write_text(json.dumps({"models": {"d2": {"active": True, "table": table}}}))
+                self.assertEqual(build.read_tables(path), {})
+            path.write_text("kaputt")
+            self.assertEqual(build.read_tables(path), {})
 
     def test_an_old_format_is_built_again(self):
         with tempfile.TemporaryDirectory() as name:

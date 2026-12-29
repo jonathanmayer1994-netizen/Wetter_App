@@ -597,6 +597,7 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 
 - Das Dateiformat steht in `rainpack.py` und `features/map/rainPack.js`. Wer es ändert, ändert beide, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster, statt etwas Falsches zu zeigen.
 - Der Ablauf rechnet um, er deutet nicht: keine Glättung, keine ergänzten Einzelheiten. Alles Weitere entscheidet die App.
+- Einzige Ausnahme ist die gelernte Regenstärke (`learn.py`). Sie gilt nur, wenn die Probe an fremden Tagen einen klaren Vorteil zeigt. Die Schwellen dafür werden nicht gelockert, damit sie öfter gilt. Gelernt wird nur aus Regenmessern und unveränderten Läufen.
 - Python-Pakete stehen mit fester Version in `requirements.txt`. Tests: `python -m unittest` im Ordner.
 - Der Ablauf im Repository `regenkarte` holt sich den Code stündlich von `main`. Eine Änderung hier gilt also ohne weiteres Veröffentlichen.
 - Dort und hier gibt es dafür keine Schlüssel, kein weiteres Konto und keine Kosten. Das bleibt so.
