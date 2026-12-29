@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 CET = timezone(timedelta(hours=1))
+RAIN_MAP = "jonathanmayer1994-netizen.github.io"
 MAP_TILE = Path(__file__).parent.parent / "fixtures/map-14.pbf"
 NOW = datetime(2026, 11, 24, 13, 20, tzinfo=CET)
 TODAY = NOW.replace(hour=0, minute=0)
@@ -119,6 +120,8 @@ class Services:
         self.station_error = None
         self.offline = False
         self.requests = []
+        # Anteil der Modellläufe mit Regen in den nassen Stunden, in Prozent
+        self.rain_chance = 100
         self.unknown = []
 
     # --- Open-Meteo ------------------------------------------------------------------------------------------------
@@ -418,8 +421,27 @@ class Services:
         west, east = (float(v) for v in subsets["Long"].split(","))
         amount = self.hour_values(end.astimezone(CET), 700)["precipitation"]
         if "Probabilities" in subsets.get("ENSEMBLE_PRODUCT", ""):
-            amount = 100 if amount >= 0.1 else 0
+            amount = self.rain_chance if amount >= 0.1 else 0
         return rain_tiff(south, west, north, east, amount), "image/tiff"
+
+    def rain_map(self, path):
+        """Regenkarte: je halbe Stunde ein Bild mit der Rate ihrer Stunde, überall dieselbe."""
+        runs = {}
+        # Um 13:20 Uhr sind der Lauf von 12 Uhr (ICON-D2-RUC) und der von 10 Uhr (ICON-D2) fertig
+        for model, start, hours in (("ruc", 12, 27), ("d2", 10, 48)):
+            run = NOW.replace(hour=start, minute=0)
+            rates = [self.hour_values(run + (step // 2 + 1) * HOUR, 700)["precipitation"] for step in range(2 * hours)]
+            runs[model] = (run.astimezone(timezone.utc), [tuple(rates[i:i + 12]) for i in range(0, len(rates), 12)])
+        if path == "latest.json":
+            models = {model: {"run": f"{run:%Y-%m-%dT%H:%MZ}", "steps": sum(map(len, blocks)), "blocks": [("1" if any(block) else "0") * 100 for block in blocks]}
+                      for model, (run, blocks) in runs.items()}
+            return 200, {"format": 2, "grid": {"lat0": 43.2, "lon0": -3.8, "latStep": 0.02, "lonStep": 0.03, "rows": 740, "cols": 800},
+                         "tile": 80, "stepMinutes": 30, "rateMinutes": 15, "blockSteps": 12, "models": models}, "application/json"
+        model, stamp, block, row = re.fullmatch(r"(\w+)-(\d{10})/(\d)-(\d)-\d\.bin", path).groups()
+        run, blocks = runs[model]
+        if stamp != f"{run:%Y%m%d%H}":
+            return 404, {}, "application/json"
+        return 200, rain_tile(blocks[int(block)], 20 if row == "9" else 80), "application/octet-stream"
 
     # --- Verteiler -------------------------------------------------------------------------------------------------
 
@@ -462,6 +484,8 @@ class Services:
             if path.endswith("/nwp-v2-1h-1km"):
                 return 200, self.rain_forecast(query), "application/x-netcdf"
             data = {"stations": []} if path.endswith("/metadata") else {"timestamps": [], "features": []}
+        elif host == RAIN_MAP:
+            return self.rain_map(path.removeprefix("/regenkarte/"))
         elif host == "maps.dwd.de":
             return (200, *self.rain_image(url))
         elif host == "data.geo.admin.ch":
@@ -497,7 +521,7 @@ class Services:
         headers = {"Access-Control-Allow-Origin": "*", "Date": NOW.astimezone(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")}
         try:
             status, data, kind = self.answer(url)
-        except (UnknownRequest, KeyError, ValueError) as err:
+        except (UnknownRequest, KeyError, ValueError, AttributeError) as err:
             self.unknown.append(f"{url[:200]} ({type(err).__name__}: {str(err)[:80]})")
             return route.fulfill(status=400, headers=headers, content_type="application/json", body=json.dumps({"error": True, "reason": str(err)[:200]}))
         body = data if isinstance(data, bytes) else json.dumps(data)
@@ -542,6 +566,12 @@ def rain_tiff(south, west, north, east, amount):
         else:
             out += struct.pack(">HHIHH", tag, kind, 1, value, 0)
     return out + bytes(4) + transform + lists[324] + lists[325] + packed
+
+
+@lru_cache(maxsize=64)
+def rain_tile(rates, rows):
+    """Ein Feld der Regenkarte (services/rain-map/rainpack.py) mit überall derselben Rate je Bild."""
+    return zlib.compress(b"".join(bytes([round(math.log2(rate / 0.1) * 4) + 1 if rate else 0]) * (80 * rows) for rate in rates))
 
 
 @lru_cache(maxsize=8)

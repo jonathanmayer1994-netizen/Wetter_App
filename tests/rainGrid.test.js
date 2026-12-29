@@ -12,7 +12,8 @@ const { readRainPattern, restorePattern } = await import('../features/map/rainPa
 const { RainRaster, rainAtCell, rasterWindow } = await import('../features/map/rainGrid.js');
 const { findMotion, motionAtCell } = await import('../features/map/rainMotion.js');
 const { GEOSPHERE, ICON_D2, ICON_EU, geosphereUrl } = await import('../features/map/rainSources.js');
-const { RainField, buildRainMoment, hasRainRaster, rainSampler } = await import('../features/map/rainField.js');
+const { RainField, buildRainMoment, hasRainRaster, layerAt } = await import('../features/map/rainField.js');
+const { rainSampler } = await import('../features/map/rainSampler.js');
 const { modelRate, precipitationAt } = await import('../features/map/precipLayer.js');
 const { precipTier, solidTier } = await import('../features/map/precipColors.js');
 const { sampleLayer } = await import('../features/map/pointGrid.js');
@@ -151,7 +152,7 @@ test('geladen wird erst um die Zeit der Leiste, dann der Rest, und nichts doppel
   assert.equal(tasks.length, 2, 'die nächsten Stunden, dann alle übrigen');
   assert.equal(tasks[0].startMs, now + 4 * HOUR, 'beginnt eine Stunde vor der Leiste');
   assert.deepEqual([5, 5.9, 6, 4].map((hour) => rateIn(raster, now + hour * HOUR)), [2.4, 2.4, 0, 0], 'der Wert gilt ab Beginn seiner Stunde');
-  assert.equal(raster.storedValues, 64 * 64 * new Set([...raster.tiles.keys()].map((key) => key.slice(0, key.lastIndexOf(':')))).size, 'trockene Stunden brauchen keinen Speicher');
+  assert.equal(raster.storedBytes, 2 * 64 * 64 * new Set([...raster.tiles.keys()].map((key) => key.slice(0, key.lastIndexOf(':')))).size, 'trockene Stunden brauchen keinen Speicher');
 
   await loadAll(raster, bounds, now + 20 * HOUR);
   assert.equal(tasks.length, 2, 'alles schon da');
@@ -247,20 +248,30 @@ test('ein ziehendes Regengebiet wird verfolgt, ein stehendes bleibt stehen', () 
 });
 
 test('auf halbem Weg steht das Regengebiet in der Mitte und nicht zweimal am Rand', () => {
-  const layers = [{ source: { ...ICON_D2, shareAt: () => 1 }, now: blob(80, 50), next: blob(80, 80) }];
+  const layer = { source: { ...ICON_D2, shareAt: () => 1 }, now: blob(80, 50), next: blob(80, 80), startMs: 0 };
   const { lat0, lon0, latStep, lonStep } = ICON_D2.raster;
   const area = { south: lat0, north: lat0 + 160 * latStep, west: lon0, east: lon0 + 160 * lonStep };
-  const at = (part, col) => rainSampler(buildRainMoment(layers, part, area), [lat0 + 80 * latStep], [lon0 + col * lonStep]).rateAt(0, 0);
+  const at = (part, col) => rainSampler(buildRainMoment([{ ...layer, part }], area), [lat0 + 80 * latStep], [lon0 + col * lonStep]).rateAt(0, 0);
   assert.ok(at(0.5, 65) > 3.3, `Mitte ${at(0.5, 65)}`);
   assert.ok(at(0.5, 50) < 2 && at(0.5, 80) < 2, `Ränder ${at(0.5, 50)} und ${at(0.5, 80)}`);
   near(at(0, 50), 4, 0.05);
 });
 
+test('eine Stundensumme gilt für die Mitte der Stunde, nicht für ihren Beginn', () => {
+  const windows = new Map([[14, blob(80, 50)], [15, blob(80, 80)]]);
+  const at = (hour) => layerAt(ICON_D2, (startMs) => windows.get(startMs / HOUR) || null, hour * HOUR);
+  const { now, next, part } = at(15);
+  assert.deepEqual([now, next, part], [windows.get(14), windows.get(15), 0.5], 'um 15 Uhr liegt das Bild zwischen den Summen davor und danach');
+  assert.deepEqual([at(14.5).now, at(14.5).part], [windows.get(14), 0]);
+  assert.deepEqual([at(14).now, at(16).now, at(16).part], [windows.get(14), windows.get(15), 0], 'am Rand gilt eine Summe für ihren eigenen Zeitraum');
+  assert.deepEqual([at(13.9), at(16.1)], [null, null], 'aber nicht darüber hinaus');
+});
+
 // --- Zusammenspiel der Raster und des Modellgitters ---
 
 const flat = (value, col0 = 0) => ({ lattice: { step: 4, lonStep: 8, row0: 10, col0, rows: 4, cols: 4 }, points: [], layers: { rate: new Float32Array(16).fill(value), elevation: new Float32Array(16), seaWetBulb: new Float32Array(16).fill(8) } });
-const whole = (source, rate) => ({ source, next: null, now: { row0: 0, col0: 0, rows: source.raster.rows, cols: source.raster.cols, values: new Uint16Array(source.raster.rows * source.raster.cols).fill(rate) } });
-const momentOf = (...layers) => ({ part: 0, layers, motion: null });
+const whole = (source, rate) => ({ source, next: null, part: 0, startMs: 0, now: { row0: 0, col0: 0, rows: source.raster.rows, cols: source.raster.cols, values: new Uint16Array(source.raster.rows * source.raster.cols).fill(rate) } });
+const momentOf = (...layers) => ({ layers, motion: null });
 const precipAt = (lat, lon, rain, more = {}) => precipitationAt(lat, lon, { a: { radarPath: '', field: /** @type {any} */ (flat(2)) }, rain, ...more }, 0);
 
 test('das feinste Raster zählt, das 1-km-Modell teilt sich das Gewicht mit dem Ensemble', () => {

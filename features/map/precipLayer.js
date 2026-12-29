@@ -12,7 +12,7 @@ import { DwdRadarStore } from './dwdRadarStore.js';
 import { normXToLon, normYToLat } from './mapMercator.js';
 import { sampleLayer, samplerOf } from './pointGrid.js';
 import { TIER_EDGE, phaseIndex, precipColor, solidTier, tierColor } from './precipColors.js';
-import { rainSampler } from './rainField.js';
+import { rainSampler } from './rainSampler.js';
 import { heightAt, surfaceHeight, terrainState } from './terrainView.js';
 
 /**

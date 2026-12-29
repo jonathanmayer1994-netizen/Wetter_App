@@ -38,6 +38,8 @@ export const API_SERVICES = [
   { id: 'brightsky', name: 'Bright Sky (DWD)', hosts: /^api\.brightsky\.dev$/, official: {}, own: { minute: 120, hour: 900, day: 3000 } },
   // Die Karte lädt je Stunde der Zeitleiste eine kleine Datei
   { id: 'dwd', name: 'Deutscher Wetterdienst (Karte)', hosts: /^maps\.dwd\.de$/, official: {}, own: { minute: 300, hour: 2000, day: 8000 } },
+  // Aufbereitete Dateien des DWD auf GitHub Pages; je sechs Stunden braucht das Handy rund 10 kleine Dateien, ein großer Bildschirm bis 80
+  { id: 'rain-map', name: 'Regenkarte (GitHub Pages)', hosts: /^jonathanmayer1994-netizen\.github\.io$/, official: {}, own: { minute: 1500, hour: 6000, day: 20000 } },
   { id: 'met-norway', name: 'MET Norway', hosts: /^api\.met\.no$/, official: { minute: 1200 }, own: { minute: 20, hour: 100, day: 400 } },
   { id: 'iem', name: 'Iowa Environmental Mesonet', hosts: /^mesonet\.agron\.iastate\.edu$/, official: { minute: 60 }, own: { minute: 10, hour: 60, day: 300 } }
 ];

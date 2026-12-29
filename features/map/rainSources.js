@@ -1,9 +1,10 @@
 /**
- * BEST WEATHER — Quellen der Regenvorhersage im Raster
+ * BEST WEATHER — Stündliche Raster der Regenvorhersage
  *
- * Drei Raster liegen übereinander, von grob nach fein: ICON-EU für Europa (rund 7 km), das Ensemble ICON-D2 für Deutschland und
- * seine Nachbarn (2 km) und das Modell von GeoSphere Austria für den Alpenraum (1 km). Alle nennen Mengen der Stunde, die zum
- * Zeitstempel endet. Aus den 20 Läufen des Ensembles macht rainPattern.js ein Bild.
+ * Sie zeichnen den Regen außerhalb des Gebiets von ICON-D2 und springen ein, wenn dessen feine Läufe fehlen (rainPackSource.js).
+ * Sie liegen übereinander, von grob nach fein: ICON-EU für Europa (rund 7 km), das Ensemble ICON-D2 für Deutschland und seine
+ * Nachbarn (2 km) und das Modell von GeoSphere Austria für den Alpenraum (1 km). Alle nennen Mengen der Stunde, die zum Zeitstempel
+ * endet. Aus den 20 Läufen des Ensembles macht rainPattern.js ein Bild.
  *
  * Geprüft am 27. und 28.12.2026 am geeichten Radar des DWD: Zwischen Bodensee und Hessen lag die Mischung aus 1-km-Modell und
  * Ensemble um 6 bis 11 % näher an der gemessenen Menge als das 1-km-Modell allein. Es war eine einzige Wetterlage; die Anteile
@@ -43,7 +44,7 @@ const shareInRaster = ({ lat0, lon0, latStep, lonStep, rows, cols }, edge) => sh
 });
 
 const EU_RASTER = Object.freeze({ lat0: 29.5, lon0: -23.5, latStep: 0.0625, lonStep: 0.0625, rows: 657, cols: 1377 });
-const D2_RASTER = Object.freeze({ lat0: 43.2, lon0: -3.8, latStep: 0.02, lonStep: 0.03, rows: 740, cols: 800 });
+export const D2_RASTER = Object.freeze({ lat0: 43.2, lon0: -3.8, latStep: 0.02, lonStep: 0.03, rows: 740, cols: 800 });
 
 // --- GeoSphere Austria --------------------------------------------------------------------------------------------
 
@@ -88,7 +89,7 @@ export function dwdUrl({ coverage, raster }, { row0, row1, col0, col1 }, { start
 
 /**
  * @param {{ coverage: string, products?: string[], raster: import('./rainFile.js').Raster, runEveryMs: number, runReadyMs: number }} model
- *   `products`: Mittel und Regenwahrscheinlichkeit eines Ensembles
+ *   `products`: Auswertungen eines Ensembles; aus Mittel und Regenwahrscheinlichkeit zusammen wird ein Regenbild
  * @returns {RainSource['load']}
  */
 function dwdLoader(model) {
@@ -108,7 +109,7 @@ function dwdLoader(model) {
   }
 
   async function loadHour(area, startMs, runMs) {
-    const wanted = model.products ? withPatternMargin(area) : area;
+    const wanted = model.products?.length > 1 ? withPatternMargin(area) : area;
     const buffers = await Promise.all((model.products || [undefined]).map((product) => loadFile(dwdUrl(model, wanted, { startMs, runMs, product }))));
     return buffers.every(Boolean) ? readRain(buffers, { raster: model.raster, area, startMs }) : null;
   }
@@ -158,6 +159,10 @@ function dwdLoader(model) {
  * @property {number} maxHours Stunden je Ladeschritt
  * @property {boolean} [hasOneFile] Alle Stunden kommen in einer Datei: Schon Geladenes dazwischen kostet weniger als ein zweiter Abruf
  * @property {number} maxFullCells so groß darf ein Ausschnitt sein, damit alle Stunden kommen, sonst nur die um die Zeit der Leiste
+ * @property {number} [stepMs] Länge eines Zeitschritts, sonst eine Stunde
+ * @property {number} [centerMs] So lange nach Beginn des Zeitschritts gilt sein Wert, sonst zu dessen Mitte
+ * @property {Uint16Array} [values] Übersetzt Bytes in 0,01 mm/h
+ * @property {() => number} [edition] Kennung des jüngsten Laufs; Felder eines älteren werden neu geladen
  * @property {number} blend Gewicht gegenüber den gröberen Rastern
  * @property {(lat: number, lon: number) => number} shareAt
  * @property {(task: { area: import('./rainFile.js').RasterArea, startMs: number, endMs: number }, keep: KeepHour) => Promise<void>} load
@@ -171,19 +176,25 @@ export const ICON_EU = {
   load: dwdLoader({ coverage: 'dwd__Icon-eu_reg00625_fd_sl_TOTPREC01H', raster: EU_RASTER, runEveryMs: 6 * HOUR, runReadyMs: 3 * HOUR })
 };
 
+const D2_ENSEMBLE = { coverage: 'dwd__Icon-d2-eps_reg002_fd_sl_TOTPREC01H', raster: D2_RASTER, runEveryMs: 3 * HOUR, runReadyMs: 1.5 * HOUR };
+const RAIN_PROBABILITY = 'Probabilities:>0.1mm';
+
 /** @type {RainSource} Das Modellgebiet ist gegen die Längengrade gedreht, seine Ränder verlaufen deshalb schräg. */
 export const ICON_D2 = {
   id: 'icon-d2', cellKm: 2, raster: D2_RASTER, tile: 48, maxHours: 12, maxFullCells: 150000, blend: 1,
   shareAt: shareIn({ south: 43.6, north: 57.6, west: (lat) => 0.1 - (lat - 43.5) * 0.245, east: (lat) => 17.3 + (lat - 43.5) * 0.18, edge: 0.4 }),
-  load: dwdLoader({
-    coverage: 'dwd__Icon-d2-eps_reg002_fd_sl_TOTPREC01H', products: ['Products:Unweighted mean of all members', 'Probabilities:>0.1mm'],
-    raster: D2_RASTER, runEveryMs: 3 * HOUR, runReadyMs: 1.5 * HOUR
-  })
+  load: dwdLoader({ ...D2_ENSEMBLE, products: ['Products:Unweighted mean of all members', RAIN_PROBABILITY] })
+};
+
+/** @type {RainSource} Anteil der 20 Läufe mit Regen in 0,01 %, für einen einzelnen Punkt; deshalb nur die Stunden um die Zeit der Leiste */
+export const D2_PROBABILITY = {
+  id: 'icon-d2-chance', cellKm: 2, raster: D2_RASTER, tile: 48, maxHours: 12, maxFullCells: 0, blend: 1, shareAt: ICON_D2.shareAt,
+  load: dwdLoader({ ...D2_ENSEMBLE, products: [RAIN_PROBABILITY] })
 };
 
 /** @type {RainSource} */
 export const GEOSPHERE = {
-  id: 'geosphere', cellKm: 1, raster: RAIN_RASTER, tile: 64, maxHours: 50, hasOneFile: true, maxFullCells: 450000, blend: 0.5,
+  id: 'geosphere', cellKm: 1, raster: RAIN_RASTER, tile: 64, maxHours: 52, hasOneFile: true, maxFullCells: 450000, blend: 0.5,
   shareAt: shareInRaster(RAIN_RASTER, 0.27),
   load: loadGeosphere
 };

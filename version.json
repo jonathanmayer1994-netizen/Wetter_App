@@ -1,5 +1,5 @@
 {
-  "version": "0.72.5",
-  "build": "20261229-1000",
-  "notes": "Neue rahmenlose Liquid-Glass-Navigationsleiste auf dem iPhone (G3 Soft Specular Sheen, „Details“ statt „Wetter Details“, kein Überstand bei „Einstellungen“). Außerdem wird die Warnzeile in der Hauptkarte nur noch angezeigt, wenn wirklich Warnungen vorliegen oder die Prüfung fehlschlägt."
+  "version": "0.73.0",
+  "build": "20261229-1822",
+  "notes": "Die Karte zeigt Regen und Schnee jetzt bis rund 48 Stunden im Voraus so fein wie in den nächsten Stunden: aus den 2-km-Läufen des Deutschen Wetterdienstes, alle 30 Minuten ein Bild. Auf dem Handy braucht die Regenvorhersage dabei viel weniger Daten. Ab sechs Stunden steht am gewählten Ort, wie viele von 20 Modellläufen Regen oder Schnee zeigen."
 }

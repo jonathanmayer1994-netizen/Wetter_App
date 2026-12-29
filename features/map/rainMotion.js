@@ -51,10 +51,15 @@ function coarsen({ row0, col0, rows, cols, values }, factor) {
   return { top, left, width, height, values: out };
 }
 
-/** Mittlerer Unterschied, wenn das Muster um (dy, dx) zieht; der Block liegt auf halbem Weg. */
-function mismatch(a, b, row, col, dy, dx) {
+/**
+ * Mittlerer Unterschied, wenn das Muster um (dy, dx) zieht; der Block liegt auf halbem Weg. Steht schon fest, dass er über `limit`
+ * liegt, wird nicht weitergerechnet.
+ */
+function mismatch(a, b, row, col, dy, dx, limit = Infinity) {
   const [ay, ax] = [row - (dy >> 1), col - (dx >> 1)];
   const [by, bx] = [ay + dy, ax + dx];
+  const penalty = LENGTH_PENALTY * Math.sqrt(dy * dy + dx * dx);
+  const maxSum = (limit - penalty) * SAMPLES;
   let sum = 0;
   let count = 0;
   for (let y = -PATCH; y <= PATCH; y += SAMPLE_STEP) {
@@ -66,9 +71,10 @@ function mismatch(a, b, row, col, dy, dx) {
       sum += difference < 0 ? -difference : difference;
       count++;
     }
+    if (sum > maxSum) return Infinity;
   }
   // Ohne die Hälfte der Vergleichsstellen wäre das Ergebnis Zufall
-  return count * 2 < SAMPLES ? Infinity : sum / count + LENGTH_PENALTY * Math.sqrt(dy * dy + dx * dx);
+  return count * 2 < SAMPLES ? Infinity : sum / count + penalty;
 }
 
 /** Bester Weg eines Blocks und sein Gewicht: 0, wo es trocken ist. */
@@ -84,7 +90,7 @@ function searchBlock(a, b, row, col) {
   if (wetness === 0) return [0, 0, 0];
   let best = [still, 0, 0];
   const tryAt = (dy, dx) => {
-    const cost = mismatch(a, b, row, col, dy, dx);
+    const cost = mismatch(a, b, row, col, dy, dx, best[0]);
     if (cost < best[0]) best = [cost, dy, dx];
   };
   for (let dy = -REACH; dy <= REACH; dy += COARSE_STEP) for (let dx = -REACH; dx <= REACH; dx += COARSE_STEP) tryAt(dy, dx);

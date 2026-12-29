@@ -14,7 +14,10 @@ export const NO_RAIN_VALUE = 0xffff;
 
 /** @typedef {{ lat0: number, lon0: number, latStep: number, lonStep: number, rows: number, cols: number }} Raster */
 /** @typedef {{ row0: number, row1: number, col0: number, col1: number }} RasterArea */
-/** @typedef {{ row0: number, col0: number, rows: number, cols: number, startMs: number, hours: number, rates: Uint16Array }} RainFile */
+/**
+ * @typedef {{ row0: number, col0: number, rows: number, cols: number, startMs: number, hours: number, rates: Uint16Array | Uint8Array }} RainFile
+ *   `hours` ist die Zahl der Zeitschritte; Bytes übersetzt `values` der Quelle (rainSources.js)
+ */
 
 /**
  * Niederschlag je Stunde. Die Datei nennt zu jedem Zeitpunkt die Menge der Stunde, die dann endet: Der Wert von 15 Uhr

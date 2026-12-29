@@ -6,27 +6,36 @@
  */
 
 import { NO_RAIN_VALUE, RAIN_UNIT } from './rainFile.js';
+import { MISSING_CODE } from './rainPack.js';
 
 const HOUR = 60 * 60 * 1000;
 /** Die Modelle rechnen alle drei bis sechs Stunden neu. */
 const TTL_MS = 2 * HOUR;
 const STALE_MS = 9 * HOUR;
 const RETRY_MS = 60 * 1000;
-const PAST_HOURS = 1;
+/** Die Mitte einer Stunde liegt vor dem gezeigten Zeitpunkt, deshalb eine mehr als der Rückblick der Leiste. */
+const PAST_HOURS = 2;
 const AHEAD_HOURS = 49;
 /** Werte je Ladeschritt; GeoSphere Austria erlaubt 10 Millionen je Abruf. */
 const MAX_VALUES = 6e6;
 const HOURS_NEAR = 6;
-/** Obergrenze im Speicher je Raster: 15 Millionen Werte sind 30 MB. Trockene Felder zählen nicht. */
-const MAX_STORED_VALUES = 15e6;
+/** Obergrenze im Speicher je Raster. Trockene Felder zählen nicht. */
+const MAX_STORED_BYTES = 32e6;
 const MAX_WINDOWS = 12;
 const ANNOUNCE_MS = 200;
 /** Rand um den Ausschnitt in Zellen, der mitgeladen wird */
 const VIEW_MARGIN = 2;
 /** Rand um den Ausschnitt in Grad, aus dem schon geladene Felder mitgelesen werden */
 const WINDOW_MARGIN_DEG = 0.6;
+/** Fenster beginnen und enden an Vielfachen dieser Zellenzahl: Beim Ziehen der Karte bleiben sie gleich, und ihre Stützstellen passen. */
+export const WINDOW_SNAP = 12;
 
-const hourOf = (ms) => Math.floor(ms / HOUR) * HOUR;
+/** Länge eines Zeitschritts. @param {import('./rainSources.js').RainSource} source */
+export const stepOf = (source) => source.stepMs || HOUR;
+/** Abstand vom Beginn eines Zeitschritts zu dem Zeitpunkt, den sein Bild zeigt. @param {import('./rainSources.js').RainSource} source */
+export const centerOf = (source) => source.centerMs ?? stepOf(source) / 2;
+/** Beginn der Stunde oder des Zeitschritts */
+const startOf = (ms, stepMs = HOUR) => Math.floor(ms / stepMs) * stepMs;
 const tilesIn = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 
 /**
@@ -43,17 +52,24 @@ export function rasterWindow(raster, bounds, margin = 0) {
   return row1 - row0 < 1 || col1 - col0 < 1 ? null : { row0, row1, col0, col1 };
 }
 
+/** @param {import('./rainFile.js').Raster} raster @param {import('./rainFile.js').RasterArea | null} view */
+const snapWindow = ({ rows, cols }, view) => view && {
+  row0: Math.floor(view.row0 / WINDOW_SNAP) * WINDOW_SNAP, row1: Math.min(rows, Math.ceil((view.row1 + 1) / WINDOW_SNAP) * WINDOW_SNAP) - 1,
+  col0: Math.floor(view.col0 / WINDOW_SNAP) * WINDOW_SNAP, col1: Math.min(cols, Math.ceil((view.col1 + 1) / WINDOW_SNAP) * WINDOW_SNAP) - 1
+};
+
 export class RainRaster {
   /**
    * @param {import('./rainSources.js').RainSource} source
-   * @param {(bounds: import('./pointGrid.js').Bounds, hourMs: number) => boolean} [isNeeded] Wird diese Stunde im Ausschnitt gebraucht?
+   * @param {(bounds: import('./pointGrid.js').Bounds, startMs: number) => boolean} [isNeeded] Wird dieser Zeitschritt im Ausschnitt gebraucht?
    */
   constructor(source, isNeeded = () => true) {
     this.source = source;
     this.isNeeded = isNeeded;
-    /** @type {Map<string, { values: Uint16Array | null, fetchedAt: number }>} Feld und Stunde → Raten, null heißt überall trocken */
+    this.stepMs = stepOf(source);
+    /** @type {Map<string, { values: Uint16Array | Uint8Array | null, fetchedAt: number, edition: number }>} Feld und Zeitschritt → Raten, null heißt überall trocken */
     this.tiles = new Map();
-    this.storedValues = 0;
+    this.storedBytes = 0;
     /** @type {Map<string, any>} */
     this.windows = new Map();
     this.version = 0;
@@ -82,18 +98,21 @@ export class RainRaster {
     }, delayMs);
   }
 
-  /** Fehlende Felder als ein Rechteck samt Stunden: zuerst die um die Zeit der Leiste, danach der Rest. */
+  /** Fehlende Felder als ein Rechteck samt Zeitschritten: zuerst die um die Zeit der Leiste, danach der Rest. */
   nextTask() {
     const { raster, maxFullCells, maxHours, hasOneFile } = this.source;
     const view = this.wanted && rasterWindow(raster, this.wanted.bounds, VIEW_MARGIN);
     if (!view) return null;
-    const first = hourOf(Date.now()) - PAST_HOURS * HOUR;
-    const last = hourOf(Date.now()) + (AHEAD_HOURS - 1) * HOUR;
+    const { stepMs } = this;
+    const first = startOf(Date.now()) - PAST_HOURS * HOUR;
+    const last = startOf(Date.now()) + AHEAD_HOURS * HOUR - stepMs;
     const isWide = (view.row1 - view.row0 + 1) * (view.col1 - view.col0 + 1) > maxFullCells;
-    const start = Math.max(first, Math.min(last, hourOf(this.wanted.ms)));
-    const near = tilesIn(-1, HOURS_NEAR - 2).map((i) => start + i * HOUR).filter((ms) => ms >= first && ms <= last);
-    const all = tilesIn(0, (last - first) / HOUR).map((i) => first + i * HOUR);
-    for (const hours of isWide ? [near] : [near, all]) {
+    const start = Math.max(first, Math.min(last, startOf(this.wanted.ms)));
+    const all = tilesIn(0, (last - first) / stepMs).map((i) => first + i * stepMs);
+    const near = all.filter((ms) => ms >= start - HOUR && ms < start + (HOURS_NEAR - 1) * HOUR);
+    // Einen aufbereiteten Lauf lädt die Karte erst weiter, wenn jemand vorausblickt; das spart mobile Daten
+    const isGlance = Boolean(this.source.edition) && this.wanted.ms < Date.now() + HOUR;
+    for (const hours of isWide || isGlance ? [near] : [near, all]) {
       const missing = hours.filter((ms) => this.isNeeded(this.wanted.bounds, ms) && this.missingArea(view, ms));
       if (!missing.length) continue;
       const area = missing.map((ms) => this.missingArea(view, ms)).reduce((a, b) => ({
@@ -101,21 +120,24 @@ export class RainRaster {
       }));
       const cells = (area.row1 - area.row0 + 1) * (area.col1 - area.col0 + 1);
       const hoursAtOnce = Math.max(1, Math.min(maxHours, Math.floor(MAX_VALUES / cells)));
-      const gap = hasOneFile ? -1 : missing.findIndex((ms, i) => i > 0 && ms - missing[i - 1] > HOUR);
-      const end = Math.min((gap > 0 ? missing[gap - 1] : missing.at(-1)) + HOUR, missing[0] + hoursAtOnce * HOUR);
+      const gap = hasOneFile ? -1 : missing.findIndex((ms, i) => i > 0 && ms - missing[i - 1] > stepMs);
+      const end = Math.min((gap > 0 ? missing[gap - 1] : missing.at(-1)) + stepMs, missing[0] + hoursAtOnce * stepMs);
       return { area, startMs: missing[0], endMs: end };
     }
     return null;
   }
 
-  /** Rechteck der Felder, die in dieser Stunde fehlen oder veraltet sind, oder null. */
-  missingArea(view, hourMs) {
+  /** Rechteck der Felder, die in diesem Zeitschritt fehlen oder veraltet sind, oder null. */
+  missingArea(view, startMs) {
     const { tile, raster } = this.source;
+    const edition = this.source.edition?.() ?? 0;
+    // Ein aufbereiteter Lauf ändert sich nicht mehr, die übrigen Dienste nennen ihren Lauf nicht
+    const ttlMs = this.source.edition ? Infinity : TTL_MS;
     let area = null;
     for (const r of tilesIn(Math.floor(view.row0 / tile), Math.floor(view.row1 / tile))) {
       for (const c of tilesIn(Math.floor(view.col0 / tile), Math.floor(view.col1 / tile))) {
-        const known = this.tiles.get(`${r}:${c}:${hourMs}`);
-        if (known && Date.now() - known.fetchedAt <= TTL_MS) continue;
+        const known = this.tiles.get(`${r}:${c}:${startMs}`);
+        if (known?.edition === edition && Date.now() - known.fetchedAt <= ttlMs) continue;
         area = area
           ? { row0: Math.min(area.row0, r), row1: Math.max(area.row1, r), col0: Math.min(area.col0, c), col1: Math.max(area.col1, c) }
           : { row0: r, row1: r, col0: c, col1: c };
@@ -132,8 +154,9 @@ export class RainRaster {
     const task = this.nextTask();
     if (!task) return;
     this.isLoading = true;
+    const edition = this.source.edition?.() ?? 0;
     try {
-      await this.source.load(task, (hourMs, file) => this.store(file, task.area, hourMs));
+      await this.source.load(task, (startMs, file) => this.store(file, task.area, startMs, edition));
       this.failedAt = 0;
     } catch (err) {
       this.failedAt = Date.now();
@@ -145,7 +168,7 @@ export class RainRaster {
     }
   }
 
-  /** Meldet neue Werte gesammelt, damit die Karte nicht für jede Stunde einzeln zeichnet. */
+  /** Meldet neue Werte gesammelt, damit die Karte nicht für jeden Zeitschritt einzeln zeichnet. */
   announce() {
     this.version++;
     this.windows.clear();
@@ -156,23 +179,23 @@ export class RainRaster {
   }
 
   /**
-   * Teilt eine Stunde in Felder auf. Was der Dienst nicht liefert, gilt als „keine Angabe“ und wird nicht sofort neu gefragt.
+   * Teilt einen Zeitschritt in Felder auf. Was der Dienst nicht liefert, gilt als „keine Angabe“ und wird nicht sofort neu gefragt.
    * @param {import('./rainFile.js').RainFile | null} rain
    */
-  store(rain, area, hourMs) {
-    const { tile } = this.source;
+  store(rain, area, startMs, edition = 0) {
+    const { tile, values: table } = this.source;
     const fetchedAt = Date.now();
     this.progressAt = fetchedAt;
     const size = rain ? rain.rows * rain.cols : 0;
-    const hour = rain ? Math.round((hourMs - rain.startMs) / HOUR) : 0;
-    const plane = rain && hour >= 0 && hour < rain.hours ? rain.rates.subarray(hour * size, (hour + 1) * size) : null;
+    const step = rain ? Math.round((startMs - rain.startMs) / this.stepMs) : 0;
+    const plane = rain && step >= 0 && step < rain.hours ? rain.rates.subarray(step * size, (step + 1) * size) : null;
     for (let row = area.row0; row <= area.row1; row += tile) {
       for (let col = area.col0; col <= area.col1; col += tile) {
-        this.remember(`${row / tile}:${col / tile}:${hourMs}`, { values: cutTile(rain, plane, row, col, tile), fetchedAt });
+        this.remember(`${row / tile}:${col / tile}:${startMs}`, { values: cutTile(rain, plane, { row, col, tile, isCoded: Boolean(table) }), fetchedAt, edition });
       }
     }
     for (const key of this.tiles.keys()) {
-      if (this.storedValues <= MAX_STORED_VALUES) break;
+      if (this.storedBytes <= MAX_STORED_BYTES) break;
       this.forget(key);
     }
     this.announce();
@@ -181,27 +204,27 @@ export class RainRaster {
   remember(key, tile) {
     this.forget(key);
     this.tiles.set(key, tile);
-    this.storedValues += tile.values?.length || 0;
+    this.storedBytes += tile.values?.byteLength || 0;
   }
 
   forget(key) {
-    this.storedValues -= this.tiles.get(key)?.values?.length || 0;
+    this.storedBytes -= this.tiles.get(key)?.values?.byteLength || 0;
     this.tiles.delete(key);
   }
 
   // --- Lesen ---------------------------------------------------------------------------------------------------
 
   /**
-   * Raten des Ausschnitts in der Stunde, die `ms` enthält, oder null, solange nichts da ist. Der Rand ist so breit, dass Regen
+   * Raten des Ausschnitts in dem Zeitschritt, der `ms` enthält, oder null, solange nichts da ist. Der Rand ist so breit, dass Regen
    * von außerhalb hineinziehen kann; was dort noch nicht geladen ist, bleibt ohne Angabe.
    * @param {import('./pointGrid.js').Bounds} bounds
    */
   windowAt(ms, bounds) {
-    const { tile: size, raster } = this.source;
-    const view = rasterWindow(raster, bounds, Math.ceil(WINDOW_MARGIN_DEG / raster.latStep));
+    const { tile: size, raster, values: table } = this.source;
+    const view = snapWindow(raster, rasterWindow(raster, bounds, Math.ceil(WINDOW_MARGIN_DEG / raster.latStep)));
     if (!view) return null;
-    const hourMs = hourOf(ms);
-    const key = `${this.version}|${view.row0}:${view.row1}:${view.col0}:${view.col1}|${hourMs}`;
+    const startMs = startOf(ms, this.stepMs);
+    const key = `${this.version}|${view.row0}:${view.row1}:${view.col0}:${view.col1}|${startMs}`;
     const known = this.windows.get(key);
     if (known !== undefined) return known;
     const [rows, cols] = [view.row1 - view.row0 + 1, view.col1 - view.col0 + 1];
@@ -209,7 +232,7 @@ export class RainRaster {
     let hasData = false;
     for (const r of tilesIn(Math.floor(view.row0 / size), Math.floor(view.row1 / size))) {
       for (const c of tilesIn(Math.floor(view.col0 / size), Math.floor(view.col1 / size))) {
-        const tileKey = `${r}:${c}:${hourMs}`;
+        const tileKey = `${r}:${c}:${startMs}`;
         const tile = this.tiles.get(tileKey);
         if (!tile || Date.now() - tile.fetchedAt > STALE_MS) continue;
         // Zuletzt benutzte Felder ans Ende, gelöscht wird vorn
@@ -222,8 +245,9 @@ export class RainRaster {
           const at = (row - view.row0) * cols + from - view.col0;
           if (!tile.values) values.fill(0, at, at + to - from);
           else {
-            const source = (row - r * size) * size;
-            values.set(tile.values.subarray(source + from - c * size, source + to - c * size), at);
+            const source = (row - r * size) * size - c * size;
+            if (table) for (let col = from; col < to; col++) values[at + col - from] = table[tile.values[source + col]];
+            else values.set(tile.values.subarray(source + from, source + to), at);
           }
         }
       }
@@ -235,9 +259,9 @@ export class RainRaster {
   }
 }
 
-/** Ein Feld aus der Datei; null, wenn es überall trocken ist. */
-function cutTile(rain, plane, row, col, tile) {
-  const values = new Uint16Array(tile * tile).fill(NO_RAIN_VALUE);
+/** Ein Feld aus der Datei; null, wenn es überall trocken ist. Kodierte Werte sind Bytes, die erst beim Lesen übersetzt werden. */
+function cutTile(rain, plane, { row, col, tile, isCoded }) {
+  const values = isCoded ? new Uint8Array(tile * tile).fill(MISSING_CODE) : new Uint16Array(tile * tile).fill(NO_RAIN_VALUE);
   if (!plane) return values;
   const from = Math.max(col, rain.col0);
   const to = Math.min(col + tile, rain.col0 + rain.cols);

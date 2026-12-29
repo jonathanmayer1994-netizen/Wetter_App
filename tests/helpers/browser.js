@@ -25,7 +25,7 @@ export function mockFetch(routes) {
     calls.push(url);
     const hit = routes.find(([part]) => url.includes(part));
     let answer = hit ? hit[1] : 404;
-    if (typeof answer === 'function') answer = answer(url);
+    if (typeof answer === 'function') answer = await answer(url);
     if (answer instanceof Error) throw answer;
     if (answer instanceof Response) return answer;
     return typeof answer === 'number' ? new Response('{}', { status: answer }) : new Response(JSON.stringify(answer));

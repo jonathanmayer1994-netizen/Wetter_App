@@ -21,11 +21,14 @@ import { mapBounds, modelField, pointWeather } from './mapWeather.js';
 import { ModelGrid } from './modelGrid.js';
 import { nearestPoint } from './pointGrid.js';
 import { PollenGrid, pollenAt } from './pollenGrid.js';
+import { ENSEMBLE_RUNS, RainChance } from './rainChance.js';
 import { RainField } from './rainField.js';
 import { surfaceHeight } from './terrainView.js';
 
 /** Ab dieser Höhe heißt ein angetippter Punkt „Bergpunkt“. */
 const MOUNTAIN_FROM_M = 1100;
+/** So weit voraus ist die Lage einzelner Schauer nur noch ein Beispiel. Am Radar traf sie ab sechs Stunden kaum noch auf 20 km genau. */
+const VAGUE_FROM_MIN = 6 * 60;
 
 const byId = (id) => document.getElementById(id);
 const setText = (id, text) => {
@@ -69,7 +72,7 @@ function updateMapAttribution() {
   const rainSources = overlay === 'precip' ? RainField.sourcesFor(mapBounds()) : [];
   renderAttributionLinks(el, [
     ...base.attribution,
-    // Gilt für das Radar und die Raster ICON-D2 und ICON-EU
+    // Gilt für das Radar und alle Raster des DWD
     ...(overlay === 'precip' ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
     ...(rainSources.includes('geosphere') ? [{ text: 'GeoSphere Austria', url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' }] : []),
     { text: 'Open-Meteo', url: 'https://open-meteo.com/' },
@@ -77,6 +80,9 @@ function updateMapAttribution() {
     { text: 'Terrain Tiles', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' }
   ]);
 }
+
+// Die Zahl der Läufe kommt nach dem Kartenbild
+RainChance.setOnChange(() => updatePointWeatherCard());
 
 /** Name der gewählten Ebene, Schalter im Menü, Legende und Pollenauswahl. */
 export function syncMapHudControls() {
@@ -102,6 +108,18 @@ export function syncMapHudControls() {
 }
 
 // --- Ortskarte ------------------------------------------------------------------------------------------------
+
+/** Wie sicher der Regen einer Vorhersage ist: Zahl der Modellläufe und weiter voraus ein Hinweis. */
+function describeCertainty({ place, source, hasRadar }, frame) {
+  if (source !== 'model' || (state.map.activeOverlay || 'precip') !== 'precip') return '';
+  const runs = hasRadar ? null : RainChance.runsAt(place.lat, place.lon, frame.timestampMs);
+  // Sind sich alle Läufe einig, ist hier nichts mehr offen
+  const isOpen = frame.minuteOffset >= VAGUE_FROM_MIN && runs !== 0 && runs !== ENSEMBLE_RUNS;
+  return [
+    runs === null ? '' : ` In ${runs} von ${ENSEMBLE_RUNS} Modellläufen regnet oder schneit es hier in dieser Stunde.`,
+    isOpen ? ' Wo genau ein Schauer fällt, ist noch offen.' : ''
+  ].join('');
+}
 
 /** Sagt in einem Satz, woher die Werte der Ortskarte stammen. */
 function describeSource(weather, frame) {
@@ -172,7 +190,7 @@ export function updatePointWeatherCard(spec = getActiveInterpolatedRadarSpec()) 
   setText('mpw-wind-val', `${kmh(weather.wind)}${direction && finite(weather.wind) ? ` ${direction.code}` : ''}`);
   setText('mpw-gust-val', kmh(weather.gusts));
   setText('mpw-elevation-chip', formatHeight(weather.elevation) || '–');
-  setText('mpw-source-val', describeSource(weather, spec.frame));
+  setText('mpw-source-val', describeSource(weather, spec.frame) + describeCertainty(weather, spec.frame));
   renderPollenRow(weather, spec);
 }
 

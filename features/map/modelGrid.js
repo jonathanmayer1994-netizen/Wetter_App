@@ -25,7 +25,20 @@ const BUDGET_KEY = 'bw_map_points_v1';
 /** Etwa ganz Europa. Weiter heraus reichten diese Punkte nicht mehr für den Ausschnitt. */
 export const MIN_MAP_ZOOM = 4;
 
-/** Werte eines Punktes; Mengen, Böen und Wettercode gelten für die Stunde, die zum Zeitstempel endet. */
+/**
+ * Regenrate zu einem Zeitpunkt. Eine Stundenmenge gilt für die Mitte ihrer Stunde, wie bei den Rastern in rainField.js.
+ * @param {{ times: number[], hourly: Record<string, any[]> }} point
+ * @param {number} end Eintrag, dessen Stunde `ms` enthält
+ * @param {number} ms
+ */
+function rateAt({ times, hourly }, end, ms) {
+  const amount = (i) => num(hourly.precipitation[i]);
+  const offset = (ms - (times[end] - HOUR / 2)) / HOUR;
+  const neighbor = amount(end + Math.sign(offset));
+  return Number.isNaN(neighbor) ? amount(end) : amount(end) * (1 - Math.abs(offset)) + neighbor * Math.abs(offset);
+}
+
+/** Werte eines Punktes; Böen, Schneemenge und Wettercode gelten für die Stunde, die zum Zeitstempel endet. */
 export function pointValuesAt(point, ms) {
   const { times, hourly } = point;
   const last = times.length - 1;
@@ -47,18 +60,18 @@ export function pointValuesAt(point, ms) {
   const temp = between('temperature_2m');
   const humidity = between('relative_humidity_2m');
   const elevation = num(point.elevation);
-  const rate = num(hourly.precipitation[after]);
+  const hourRate = num(hourly.precipitation[after]);
   const { code, snowCm } = precipAs(phaseDuring(point, after), hourly.weather_code[after], hourly.precipitation[after], hourly.snowfall[after]);
   let wetBulb = NaN;
   if (Number.isFinite(temp) && Number.isFinite(humidity)) {
     const pressure = 1013.25 * Math.pow(Math.max(0.2, 1 - 2.25577e-5 * (Number.isFinite(elevation) ? elevation : 0)), 5.25588);
     wetBulb = computeWetBulbTemp(temp, humidity, pressure);
     // Nennt das Modell die Niederschlagsart, gilt sie an diesem Punkt; das Gelände verschiebt sie nur mit der Höhe
-    const phase = rate >= 0.1 ? phaseFromCode(code, { precipMm: rate, snowCm }) : null;
+    const phase = hourRate >= 0.1 ? phaseFromCode(code, { precipMm: hourRate, snowCm }) : null;
     if (phase) wetBulb = wetBulbForPhase(phase, wetBulb);
   }
   return {
-    lat: point.lat, lon: point.lon, elevation, temp, humidity, rate, snowCm: num(snowCm), code: code ?? null,
+    lat: point.lat, lon: point.lon, elevation, temp, humidity, rate: rateAt(point, after, ms), snowCm: num(snowCm), code: code ?? null,
     clouds: between('cloud_cover'), lowClouds: between('cloud_cover_low'), pressure: between('pressure_msl'),
     u: u0 * (1 - share) + u1 * share, v: v0 * (1 - share) + v1 * share, speed: between('wind_speed_10m'),
     gusts: num(hourly.wind_gusts_10m[after]), cape: between('cape'),

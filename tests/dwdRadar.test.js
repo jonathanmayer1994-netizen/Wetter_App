@@ -12,7 +12,9 @@ import { installStorage, mockFetch } from './helpers/browser.js';
 
 installStorage();
 const { carrySampler, carryShare, isCarryFrame, radarCarryAt } = await import('../features/map/radarCarry.js');
-const { rainSampler } = await import('../features/map/rainField.js');
+const { buildRainMoment } = await import('../features/map/rainField.js');
+const { PACK_D2 } = await import('../features/map/rainPackSource.js');
+const { rainSampler } = await import('../features/map/rainSampler.js');
 const { ICON_D2 } = await import('../features/map/rainSources.js');
 
 test('das eigene Entpacken liefert dasselbe wie zlib und erkennt kaputte Daten', () => {
@@ -116,11 +118,24 @@ test('nach dem Ende der Radar-Vorhersage zieht ihr letztes Bild weiter und verli
 
   // Das Raster des Modells ist trocken: Der Regen kommt allein aus dem Radarbild
   const { rows, cols } = ICON_D2.raster;
-  const dry = { source: ICON_D2, now: { row0: 0, col0: 0, rows, cols, values: new Uint16Array(rows * cols) }, next: null };
-  const sampler = rainSampler({ part: 0, layers: [dry], motion: null, carry }, [51], [10.2]);
+  const dry = { source: ICON_D2, now: { row0: 0, col0: 0, rows, cols, values: new Uint16Array(rows * cols) }, next: null, part: 0, startMs: endMs + HOUR };
+  const sampler = rainSampler({ layers: [dry], motion: null, carry }, [51], [10.2]);
   assert.ok(Math.abs(sampler.rateAt(0, 0) - 6 * carry.share) < 0.05 && sampler.hasRadar);
-  const alone = rainSampler({ part: 0, layers: [], motion: null, carry }, [51], [10.2]);
+  const alone = rainSampler({ layers: [], motion: null, carry }, [51], [10.2]);
   assert.ok(Math.abs(alone.rateAt(0, 0) - 6) < 0.05 && alone.coverage === carry.share, 'solange die Raster laden, steht nicht nichts da');
+
+  // Mit den 15-Minuten-Läufen behält der Schauer seine Stärke, solange das Radarbild überwiegt, und er steht nicht zweimal da
+  const early = radarCarryAt(endMs + 0.5 * HOUR);
+  const shower = { ...dry.now, values: new Uint16Array(rows * cols) };
+  const [row, col] = [Math.round((52.2 - ICON_D2.raster.lat0) / 0.02), Math.round((10.8 - ICON_D2.raster.lon0) / 0.03)];
+  for (let r = row - 2; r <= row + 2; r++) shower.values.fill(300, r * cols + col - 2, r * cols + col + 3);
+  const area = { south: 50.5, north: 52.5, west: 9, east: 11 };
+  const layer = { source: PACK_D2, now: shower, next: null, part: 0, startMs: endMs + 0.375 * HOUR };
+  const sharp = rainSampler(buildRainMoment([layer], area, early), [51, 52.2], [9.9, 10.8]);
+  assert.ok(sharp.rateAt(0, 0) > 5.4, `statt ${6 * early.share}: ${sharp.rateAt(0, 0)}`);
+  const sum = sharp.rateAt(1, 1);
+  assert.ok(sum >= 0 && sum <= 3.2, `ein Schauer nur im Modell wird nie stärker als dort: ${sum}`);
+
   DwdRadarStore.setFrames([]);
   assert.equal(radarCarryAt(endMs + HOUR), null, 'nach einem Ausfall des Radars');
 });

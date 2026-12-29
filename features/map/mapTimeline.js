@@ -1,8 +1,9 @@
 /**
  * BEST WEATHER — Zeitleiste der Karte
  *
- * Eine Stunde Rückblick und 48 Stunden Vorhersage. Radarbilder gehören zu ihrer Messzeit, Modellwerte zur vollen Stunde;
- * jede Minute rückt die Leiste auf jetzt. Alle Uhrzeiten sind Ortszeiten des gewählten Ortes.
+ * Eine Stunde Rückblick und bis zu 48 Stunden Vorhersage; der Regen endet mit dem letzten Lauf von ICON-D2 etwas früher.
+ * Radarbilder gehören zu ihrer Messzeit, Modellwerte zur vollen Stunde; jede Minute rückt die Leiste auf jetzt. Alle Uhrzeiten sind
+ * Ortszeiten des gewählten Ortes.
  */
 
 import { formatRate } from '../../core/conditions.js';
@@ -52,9 +53,11 @@ const setText = (id, text) => {
 /**
  * Zeitschritte der Leiste: Rückblick und die nächsten drei Stunden in Minuten ab jetzt, danach volle Stunden.
  * @param {ReturnType<typeof parseRadarResponse>} radarFrames
+ * @param {number} nowMs
+ * @param {number} [reachMs] Ende der Vorhersage, falls sie keine 48 Stunden reicht
  * @returns {MapFrame[]}
  */
-export function buildFrames(radarFrames, nowMs) {
+export function buildFrames(radarFrames, nowMs, reachMs = Infinity) {
   const measured = radarFrames.filter((f) => !f.isNowcast);
   const nowcast = radarFrames.filter((f) => f.isNowcast);
   const frame = (ms, source, kind, extra = {}) => ({
@@ -71,7 +74,7 @@ export function buildFrames(radarFrames, nowMs) {
     const ms = nowMs + minutes * MINUTE;
     frames.push(frame(ms, closestRadarFrame(nowcast, ms), 'nowcast'));
   }
-  const last = nowMs + LAST_HOUR * HOUR;
+  const last = Math.min(nowMs + LAST_HOUR * HOUR, reachMs);
   for (let ms = Math.ceil((nowMs + 195 * MINUTE) / HOUR) * HOUR; ms <= last; ms += HOUR) frames.push(frame(ms, null, 'model', { isFullHour: true }));
   return frames;
 }
@@ -134,10 +137,20 @@ let loading = null;
 let minuteTimer = null;
 let isScrubbing = false;
 
+const isRainShown = () => (state.map.activeOverlay || 'precip') === 'precip' && Boolean(state.map.instance);
+const currentReach = () => (isRainShown() ? RainField.reachMs(mapBounds()) : Infinity);
+let shownReach = Infinity;
+
+/** Passt das Ende der Leiste an, wenn ein neuer Lauf, ein anderer Ausschnitt oder eine andere Ebene weiter oder kürzer reicht. */
+export function syncTimelineReach() {
+  if (state.map.unifiedRadarFrames.length && currentReach() !== shownReach) realignRadarTimelineTimestamps();
+}
+
 /** Rückt die Leiste auf jetzt. Steht sie auf „Jetzt“, bleibt sie dort, sonst auf derselben Uhrzeit. */
 export function realignRadarTimelineTimestamps(nowMs = Date.now()) {
   const current = getActiveInterpolatedRadarSpec();
-  const frames = buildFrames(radarFrames, nowMs);
+  shownReach = currentReach();
+  const frames = buildFrames(radarFrames, nowMs, shownReach);
   const liveIndex = frames.findIndex((f) => f.isLive);
   state.map.unifiedRadarFrames = frames;
   state.map.liveRadarIndex = liveIndex;
@@ -254,6 +267,7 @@ function positionMapAxisTicks() {
     const tick = /** @type {HTMLElement | null} */ (box.querySelector(`[data-tick="${name}"]`));
     if (!tick) continue;
     tick.hidden = false;
+    if (name === '48') tick.textContent = `+${Math.round(frames.at(-1).minuteOffset / 60)} h`;
     const width = tick.offsetWidth;
     const middle = shareOf(name === 'now' ? state.map.liveRadarIndex : nearestTo(Number(name) * 60)) * box.clientWidth;
     const left = Math.max(0, Math.min(box.clientWidth - width, middle - width / 2));
@@ -276,7 +290,7 @@ export function showUnifiedRadarFrame(index, options = {}) {
   refreshScrubberHud(spec);
   if (state.map.instance) {
     if (!options.isFast) ModelGrid.request(mapBounds(), 120);
-    if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(mapBounds(), spec.frame.timestampMs, 120);
+    if (isRainShown()) RainField.request(mapBounds(), spec.frame.timestampMs, 120);
   }
   renderFrame(spec, options);
 }
@@ -316,10 +330,10 @@ function placeScrubberHud(position) {
   el.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
   byId('rfh-arrow')?.style.setProperty('left', `${Math.max(14, Math.min(el.offsetWidth - 14, middle - left)).toFixed(1)}px`);
 
-  // Kurzes Tippen an „Jetzt“ und nach einem und zwei Tagen
+  // Kurzes Tippen an „Jetzt“, nach einem Tag und am Ende
   const nearest = Math.round(position);
   const minutes = frames[nearest].minuteOffset;
-  const milestone = nearest === state.map.liveRadarIndex ? 'now' : [1440, 2880].find((m) => Math.abs(minutes - m) < 30) || null;
+  const milestone = nearest === state.map.liveRadarIndex ? 'now' : [1440, frames.at(-1).minuteOffset].find((m) => Math.abs(minutes - m) < 30) || null;
   if (milestone && milestone !== lastMilestone) navigator.vibrate?.(8);
   lastMilestone = milestone;
 }

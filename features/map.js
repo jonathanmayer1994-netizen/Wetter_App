@@ -21,7 +21,7 @@ import { clearMapLabels, updateMapLabels } from './map/mapLabels.js';
 import { updateMapLegend } from './map/mapLegend.js';
 import {
   ensureFreshMapRadar, getActiveInterpolatedRadarSpec, getInterpolatedRadarSpec, realignRadarTimelineTimestamps, setTimelineRenderer,
-  setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, toggleRadarPlay, updateKindChip
+  setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, syncTimelineReach, toggleRadarPlay, updateKindChip
 } from './map/mapTimeline.js';
 import { weatherMapStyle } from './map/mapStyle.js';
 import { hideRoute, focusRoute, isRouteShown, START_ZOOM, syncRoute } from './map/mapRoute.js';
@@ -98,7 +98,15 @@ function requestMapData() {
 setTimelineRenderer(renderMap);
 ModelGrid.onChange = refreshMap;
 PollenGrid.onChange = refreshMap;
+let shownSources = '';
 RainField.setOnChange(() => {
+  if (state.map.instance) {
+    // Mit der Antwort des Dienstes stehen Ende und Quellen der Vorhersage fest
+    syncTimelineReach();
+    const sources = RainField.sourcesFor(mapBounds()).join();
+    if (sources !== shownSources) syncMapHudControls();
+    shownSources = sources;
+  }
   updateKindChip();
   refreshMap();
 });
@@ -213,6 +221,7 @@ function setupMapMovement(map) {
     syncMapHudControls();
     if (!isMapVisible() || state.map._suppressNextMoveEndRender) return;
     syncTopReliefVisibility();
+    syncTimelineReach();
     requestMapData();
     refreshMap();
   });
@@ -302,6 +311,7 @@ function updateWeatherOverlay() {
   syncMapHudControls();
   syncRoute();
   if (state.activeTab !== 'tab-map') return;
+  syncTimelineReach();
   requestMapData();
   ensureFreshMapRadar();
 }

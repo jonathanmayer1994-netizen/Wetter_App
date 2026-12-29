@@ -14,7 +14,7 @@ Ort ─┬─ Vorhersage ........ core/forecast.js          Open-Meteo → DWD (
 Jeder Abruf: httpClient.js → Arbeitsspeicher → Gerätespeicher → core/apiBudget.js (zählen, notfalls zurückhalten) → Netz
 ```
 
-Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver.
+Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Regenkarte liest Dateien, die ein Ablauf auf GitHub stündlich aus den offenen Daten des DWD umrechnet (`services/rain-map/`).
 
 ## Welche Modelle zählen
 
@@ -66,15 +66,31 @@ Widget und Siri der iOS-App laden selbst, deshalb ist das Lernen im iOS-Bau aus 
 | --- | --- | --- |
 | Rückblick bis +2 Stunden | Radar des DWD, danach dessen Vorhersage | 1 km |
 | +2 bis gut +4½ Stunden | letztes Radarbild auf seiner Zugbahn, geht in die Raster darunter über (`radarCarry.js`) | 1 km |
-| bis +48 Stunden | Alpenraum: GeoSphere Austria und ICON-D2 je zur Hälfte | 1 und 2 km |
-| | Deutschland und Nachbarn: Ensemble ICON-D2 mit 20 Läufen | 2 km |
-| | übriges Europa und ab etwa +42 Stunden: ICON-EU | 7 km |
+| bis etwa +25 Stunden | Deutschland und Nachbarn: ICON-D2-RUC, stündlich neu, je halbe Stunde ein Bild | 2 km |
+| bis etwa +45 Stunden | dort danach ICON-D2, alle drei Stunden neu, je halbe Stunde ein Bild; hier endet die Leiste | 2 km |
+| bis +48 Stunden | übriges Europa: ICON-EU, in Ungarn und der Slowakei auch GeoSphere Austria | 7 und 1 km |
 | | außerhalb Europas: Punktgitter von Open-Meteo | grob, je nach Stufe |
 
-- **Aus 20 Läufen wird ein Bild.** Das Mittel allein verwischt Schauer zu Flächen. `rainPattern.js` stellt mit der Regenwahrscheinlichkeit die nasse Fläche und die Spitzen wieder her, die Menge bleibt.
-- **Zwischen zwei Stunden zieht der Regen weiter** (`rainMotion.js`), statt an zwei Stellen halb zu erscheinen.
+- **Ein einzelner Lauf statt eines Mittels.** Er sieht aus wie ein Radarbild, weil Schauer Schauer bleiben. Wo genau einer fällt, weiß er nicht. Deshalb nennt die Karte am gewählten Punkt, in wie vielen der 20 Läufe des Ensembles es regnet.
+- **Übergänge bleiben scharf** (`rainBlend.js`). Vom Radar zu ICON-D2-RUC und von dort zu ICON-D2 wird nicht überblendet: Die Mischung behält die nasse Fläche und die Stärke beider Quellen und wird nirgends stärker als die stärkere.
+- **Eine Menge gilt für die Mitte ihres Zeitraums.** Die Summe von 14 bis 15 Uhr zeigt den Regen von 14:30 Uhr.
+- **Sparsam:** Ein Bild je halbe Stunde und Mengen in Stufen von 19 % brauchen ein Fünfzehntel der ursprünglichen Daten. Das weggelassene Bild dazwischen trifft die Zugbahn im Umkreis von 10 km zu 98 %, geprüft an 17 Zeitpunkten.
+- **Ersatz:** Fehlt der Ablauf oder ist sein Lauf zu alt, gelten stündliche Raster: im Alpenraum GeoSphere Austria und das Ensemble ICON-D2 je zur Hälfte, sonst das Ensemble allein, ab etwa +42 Stunden ICON-EU.
+- **Aus 20 Läufen wird ein Bild,** wenn das Ensemble zeichnet. Das Mittel allein verwischt Schauer zu Flächen. `rainPattern.js` stellt mit der Regenwahrscheinlichkeit die nasse Fläche und die Spitzen wieder her, die Menge bleibt.
+- **Zwischen zwei Zeitschritten zieht der Regen weiter** (`rainMotion.js`), statt an zwei Stellen halb zu erscheinen.
 - **Grenze:** Auch das feinste Raster ist eine Vorhersage. Wo genau ein einzelner Schauer in zehn Stunden fällt, weiß kein Modell.
-- Geprüft wurde an Radarbildern vom 27. und 28. Dezember 2026, also an einer einzigen Wetterlage. Für Sommergewitter fehlt die Prüfung noch.
+- Geprüft wurde an Radarbildern vom 27. bis 29. Dezember 2026, also an einer einzigen Wetterlage und bis +23 Stunden. Für Sommergewitter und die Stunden danach fehlt die Prüfung noch; der tägliche Vergleich in `services/rain-map/check.py` liefert sie nach.
+
+Trefferquote (Fractions Skill Score im Umkreis von rund 24 km, 1 wäre perfekt) aus 38 Vergleichen:
+
+| Vorlauf | Regen ab | stündliche Raster | ICON-D2 | ICON-D2-RUC |
+| --- | --- | --- | --- | --- |
+| 3 bis 8 Stunden | 0,3 mm/h | 0,29 | 0,32 | 0,34 |
+| | 1 mm/h | 0,07 | 0,20 | 0,24 |
+| 9 bis 16 Stunden | 0,3 mm/h | 0,08 | 0,12 | 0,17 |
+| | 1 mm/h | 0,01 | 0,02 | 0,05 |
+| 17 bis 23 Stunden | 0,3 mm/h | 0,11 | 0,13 | 0,16 |
+| | 1 mm/h | 0,00 | 0,14 | 0,21 |
 
 ## Grenzen der kostenlosen Dienste
 
@@ -86,6 +102,7 @@ Widget und Siri der iOS-App laden selbst, deshalb ist das Lernen im iOS-Bau aus 
 | GeoSphere Austria | 240 je Stunde | 180 | ja, CC BY 4.0 |
 | Bright Sky (DWD) | keine Zahl | 120 je Minute, 3.000 am Tag | ja, CC BY 4.0 |
 | Geodienst des DWD (Karte) | keine Zahl | 300 je Minute, 8.000 am Tag | ja, CC BY 4.0 |
+| Eigene Regenkarte (GitHub Pages) | 100 GB im Monat für alle Geräte zusammen | 1.500 je Minute, 6.000 je Stunde, 20.000 am Tag | ja, Daten des DWD unter CC BY 4.0 |
 | MET Norway | 20 je Sekunde und Anwendung | 20 je Minute, 400 am Tag | ja, CC BY 4.0; die Anwendung muss erkennbar sein (im Browser über die Herkunftsadresse) |
 | Iowa Environmental Mesonet | 1 je Sekunde | 10 je Minute, 300 am Tag | ja, mit Nennung |
 

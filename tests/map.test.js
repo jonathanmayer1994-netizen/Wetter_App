@@ -45,6 +45,8 @@ test('die Zeitleiste sagt, woher jeder Zeitpunkt stammt', () => {
 });
 
 test('ohne oder mit veraltetem Radar heißt es Wettermodell, nie Messung', () => {
+  const short = buildFrames([], NOW, NOW + 44.4 * 60 * MINUTE);
+  assert.ok(short.at(-1).timestampMs <= NOW + 44.4 * 60 * MINUTE && short.at(-1).minuteOffset > 43 * 60, 'reicht die Vorhersage kürzer, endet die Leiste dort');
   assert.ok(buildFrames([], NOW).every((f) => f.kind === 'model' && f.radarPath === '' && f.measuredAtMs === null));
   const old = buildFrames(radar, NOW + 45 * MINUTE);
   assert.equal(old.find((f) => f.isLive).kind, 'model', 'eine 45 Minuten alte Messung ist nicht „Jetzt“');
@@ -87,11 +89,12 @@ const point = (hourly = {}, elevation = 0) => ({
 });
 const T = (clock) => Date.parse(`2026-07-01T${clock}:00Z`);
 
-test('Zustände werden gemittelt, Mengen, Böen und Wettercode gelten für ihre Stunde', () => {
+test('Zustände werden gemittelt, Böen und Wettercode gelten für ihre Stunde, eine Menge für deren Mitte', () => {
   const half = pointValuesAt(point(), T('12:30'));
   assert.deepEqual([half.temp, half.clouds, half.rate, half.gusts, half.code], [15, 50, 0, 25, 1]);
   const full = pointValuesAt(point(), T('13:00'));
-  assert.deepEqual([full.temp, full.rate, full.gusts, full.code], [20, 3, 80, 63], 'um 13 Uhr beginnt die Stunde, die bei 14 Uhr steht');
+  assert.deepEqual([full.temp, full.gusts, full.code], [20, 80, 63], 'um 13 Uhr beginnt die Stunde, die bei 14 Uhr steht');
+  assert.deepEqual(['13:00', '13:15', '13:30'].map((clock) => pointValuesAt(point(), T(clock)).rate), [1.5, 2.25, 3], 'ihre 3 mm gelten für 13:30 Uhr');
   near(Math.atan2(half.u, half.v), Math.PI, 0.01, 'zwischen 350° und 10° weht Nordwind nach Süden');
   assert.equal(pointValuesAt(point(), T('20:00')), null);
 });
@@ -104,7 +107,7 @@ test('Temperatur auf Meereshöhe, damit die Karte sie an das Gelände anpassen k
 
 test('ein Gitterpunkt auf einem kalten Berg meldet Schnee statt Regen', () => {
   const cold = { temperature_2m: [-2, -2, -2, -2], relative_humidity_2m: [95, 95, 95, 95] };
-  const summit = pointValuesAt(point(cold, 2900), T('13:00'));
+  const summit = pointValuesAt(point(cold, 2900), T('13:30'));
   assert.deepEqual([summit.code, summit.rate, summit.snowCm], [73, 3, 2.1]);
   const fallsAt = (z) => phaseFromSnowShare(snowShareFromWetBulb(summit.seaWetBulb - z * WET_BULB_LAPSE_RATE));
   assert.deepEqual([fallsAt(2900), fallsAt(1500)], ['snow', 'rain'], 'im Tal daneben zeichnet die Karte Regen');

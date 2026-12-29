@@ -42,6 +42,7 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 | `docs/` | [Woher die Wetterwerte kommen](docs/wetterdaten.md): Ablauf, Gewichtung, Abrufgrenzen |
 | `vendor/` | Leaflet, Protomaps und ihre Lizenzen |
 | `services/push-relay/` | Cloudflare Worker für Mitteilungen der Web-App |
+| `services/rain-map/` | Bereitet die feine Regenvorhersage des DWD für die Karte auf: stündlicher Ablauf auf GitHub, Ablage auf GitHub Pages |
 | `tests/` | Tests; Browser-Tests in `tests/e2e/` |
 
 `core/pageStart.js` läuft vor dem ersten Bild und setzt Design, Schriftgröße und Fensterhöhe. `sw.js` hält eine vollständige Version der App vor und wechselt erst nach Zustimmung auf die nächste.

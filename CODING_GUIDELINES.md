@@ -95,6 +95,7 @@ python3 tests/e2e/visual_matrix.py      # alle Zielgeräte
 | `data/` | feste Listen: Beispieltouren, Webcams, Quellen | reine Helfer aus `core/`, etwa `domUtils.js` |
 | `styles/` | CSS | nur CSS |
 | `services/push-relay/` | Cloudflare Worker | reine Rechenmodule aus `core/` |
+| `services/rain-map/` | Aufbereitung der Regenkarte (Python) | nur eigene Dateien |
 | `tests/` | Tests | allen |
 
 **Richtung der Abhängigkeiten:** `features` → `engines` → `core`.
@@ -591,6 +592,14 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 - Ein Gerät gilt erst als benachrichtigt, wenn der Versand geklappt hat. Bei 404 und 410 wird es entfernt.
 - Gespeichert wird nur, was `services/push-relay/README.md` und `privacy.html` nennen.
 - Veröffentlicht wird immer zuerst nach `staging` und nur mit ausdrücklicher Freigabe.
+
+### Regenkarte (`services/rain-map/`)
+
+- Das Dateiformat steht in `rainpack.py` und `features/map/rainPack.js`. Wer es ändert, ändert beide, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster, statt etwas Falsches zu zeigen.
+- Der Ablauf rechnet um, er deutet nicht: keine Glättung, keine ergänzten Einzelheiten. Alles Weitere entscheidet die App.
+- Python-Pakete stehen mit fester Version in `requirements.txt`. Tests: `python -m unittest` im Ordner.
+- Der Ablauf im Repository `regenkarte` holt sich den Code stündlich von `main`. Eine Änderung hier gilt also ohne weiteres Veröffentlichen.
+- Dort und hier gibt es dafür keine Schlüssel, kein weiteres Konto und keine Kosten. Das bleibt so.
 
 ---
 

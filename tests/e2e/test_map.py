@@ -3,7 +3,7 @@
 import json
 
 from app import DESKTOP, PHONE, main
-from services import Services
+from services import RAIN_MAP, Services
 
 TIME = "radar-time-display"
 
@@ -147,12 +147,14 @@ def test_timeline(t):
         "2026-11-24T15:05": ("Heute, 15:05 Uhr", "Radar-Vorhersage", "1,2 mm/h"),
         "2026-11-24T16:00": ("Heute, 16:00 Uhr", "Wettermodell", "0,8 mm/h"),
         "2026-11-25T14:00": ("Morgen, 14:00 Uhr", "Wettermodell", "4,0 mm/h"),
-        "2026-11-26T13:00": ("Do, 26.11., 13:00 Uhr", "Wettermodell", "0,0 mm/h"),
+        "2026-11-26T09:00": ("Do, 26.11., 09:00 Uhr", "Wettermodell", "0,0 mm/h"),
     }
     app.click("#mpw-mobile-toggle-btn")
     for clock, (time, source, rain) in expected.items():
         go_to(app, clock)
         t.equal([app.text(f"#{TIME}"), app.text("#radar-mode-chip"), app.text("#mpw-rain-val")], [time, source, rain], f"{time}: {source}, {rain}")
+    end = app.js("() => new Date(window.state.map.unifiedRadarFrames.at(-1).timestampMs + 3600000).toISOString().slice(0, 16)")
+    t.check("2026-11-26T09:30" <= end <= "2026-11-26T10:00", "die Leiste endet mit der feinen Vorhersage", end)
     go_to(app, "2026-11-25T14:00")
     t.check("Gewitter" in app.text("#mpw-condition-label"), "Mittwoch 14 Uhr Gewitter", app.text("#mpw-condition-label"))
 
@@ -310,47 +312,100 @@ def test_steady_picture(t):
         t.close(app)
 
 
+def tap(app):
+    app.page.mouse.click(120, 300)
+    app.wait("() => window.state.map.inspectedPoint")
+
+
 def test_fine_forecast(t):
-    app = t.open(PHONE)
+    services = Services()
+    services.rain_chance = 60
+    app = t.open(PHONE, services=services)
     open_map(app)
-    t.section("Vorhersage im 1-km-Raster")
+    t.section("Vorhersage aus der Regenkarte")
+    files = lambda: [url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin")]  # noqa: E731
+    app.pause(800)
+    first = len(files())
+    t.check(1 <= first <= 24, "beim Öffnen nur die nächsten Stunden", first)
+    tap(app)
+    go_to(app, "2026-11-25T14:30")
+    app.pause(1200)
+    parts = files()
+    asked = [url for url in app.services.requests if "nwp-v2-1h-1km" in url or ("maps.dwd.de" in url and "Probabilities" not in url)]
+    t.equal(asked, [], "die stündlichen Raster werden nicht geladen")
+    t.check(len(parts) == len(set(parts)) and first < len(parts) <= 60, "wer vorausblickt, bekommt den Rest, jede Datei einmal", len(parts))
+    t.check({url.split("/")[-2][:3] + url.split("/")[-1][0] for url in parts} == {"ruc0", "ruc4", "d2-4"}, "nichts für trockene und vergangene Stunden", parts)
+    t.equal(len([url for url in app.services.requests if url.endswith("latest.json")]), 1, "das Verzeichnis einmal")
+    t.check("DWD" in app.text("#ms-map-attribution") and "GeoSphere" not in app.text("#ms-map-attribution"), "nur der DWD genannt", app.text("#ms-map-attribution"))
+    # Bis kurz vor 18 Uhr zählt das letzte Radarbild (1,2 mm/h) noch mit
+    card = "#map-point-weather-card"
+    for clock, rain in (("2026-11-24T15:30", "1,2 mm/h"), ("2026-11-24T17:45", "0,0 mm/h"), ("2026-11-25T14:30", "3,8 mm/h"), ("2026-11-25T15:30", "0,0 mm/h")):
+        go_to(app, clock)
+        t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
+        t.check("2-km-Raster" in app.text(card), "  aus dem Raster von ICON-D2", app.text(card))
+    app.pause(800)
+    t.equal(len(files()), len(parts), "die Zeitleiste fragt nichts nach")
+
+    t.section("Wie sicher der Regen ist")
+    for clock, runs, is_vague in (("2026-11-24T17:45", 0, False), ("2026-11-25T14:30", 12, True), ("2026-11-25T18:30", 0, False)):
+        go_to(app, clock)
+        app.until(f"() => document.getElementById('mpw-source-val').textContent.includes('In {runs} von 20')")
+        text = app.text("#mpw-source-val")
+        t.check(f"In {runs} von 20 Modellläufen" in text, f"{runs} von 20 Läufen zeigen Regen", text)
+        t.equal("noch offen" in text, is_vague, "  Hinweis auf die offene Lage nur, wenn sich die Läufe nicht einig sind")
+    t.close(app)
+
+
+def test_without_rain_map(t):
+    t.section("Ersatz: Vorhersage aus den stündlichen Rastern")
+    services = Services()
+    services.down.add(RAIN_MAP)
+    app = t.open(PHONE, services=services)
+    app.allowed_logs = [r"status of 503"]
+    open_map(app)
     asked = lambda: [url for url in app.services.requests if "nwp-v2-1h-1km" in url]  # noqa: E731
     app.until("() => document.getElementById('ms-map-attribution').textContent.includes('GeoSphere Austria')")
     t.check("GeoSphere Austria" in app.text("#ms-map-attribution") and "© DWD" in app.text("#ms-map-attribution"), "beide Quellen genannt", app.text("#ms-map-attribution"))
-    app.page.mouse.click(120, 300)
-    app.wait("() => window.state.map.inspectedPoint")
+    tap(app)
     app.pause(1200)
     loaded = len(asked())
     t.check(1 <= loaded <= 2, "alle Stunden mit höchstens zwei Abrufen", asked())
-    # Bis kurz vor 18 Uhr zählt das letzte Radarbild (1,2 mm/h) noch mit, um 16 Uhr zu etwa zwei Dritteln
-    for clock, rain in (("2026-11-24T16:00", "1,1 mm/h"), ("2026-11-24T16:20", "0,8 mm/h"), ("2026-11-24T18:00", "0,0 mm/h"), ("2026-11-25T14:00", "4,0 mm/h"), ("2026-11-25T15:00", "0,0 mm/h")):
+    # Eine Stundensumme gilt für die Mitte ihrer Stunde, zur vollen Stunde liegt der Wert zwischen beiden
+    for clock, rain in (("2026-11-24T15:30", "1,2 mm/h"), ("2026-11-24T18:30", "0,0 mm/h"), ("2026-11-25T14:00", "2,0 mm/h"), ("2026-11-25T14:30", "4,0 mm/h"),
+                        ("2026-11-25T15:30", "0,0 mm/h")):
         go_to(app, clock)
         t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
         t.check("1-km-Raster" in app.text("#map-point-weather-card"), "  aus dem feinen Raster", app.text("#map-point-weather-card"))
     app.pause(800)
     t.equal(len(asked()), loaded, "die Zeitleiste fragt nichts nach")
+    end = app.js("() => (window.state.map.unifiedRadarFrames.at(-1).timestampMs - Date.now()) / 3600000")
+    t.check(end > 47, "die Leiste reicht 48 Stunden weit", end)
     t.close(app)
 
     dwd = [url for url in app.services.requests if "maps.dwd.de" in url]
     t.check(len(dwd) == len(set(dwd)) and len(dwd) <= 130, "jede Datei des DWD höchstens einmal", len(dwd))
 
+
+def test_failures(t):
+    t.section("Ausfälle")
+    geosphere, dwd = "dataset.api.hub.geosphere.at", "maps.dwd.de"
     failures = (
-        ({"dataset.api.hub.geosphere.at"}, "2-km-Raster", "ohne das 1-km-Modell zählt das 2-km-Raster"),
-        ({"maps.dwd.de"}, "1-km-Raster", "ohne den DWD zählt das 1-km-Modell"),
-        ({"dataset.api.hub.geosphere.at", "maps.dwd.de"}, "Zwischen den Modellpunkten", "fallen beide aus, gilt das Modellgitter"),
+        ({RAIN_MAP, geosphere}, "2-km-Raster", "4,0", "ohne die Regenkarte und das 1-km-Modell zählt das Ensemble"),
+        ({RAIN_MAP, dwd}, "1-km-Raster", "4,0", "ohne die Regenkarte und den DWD zählt das 1-km-Modell"),
+        ({RAIN_MAP, geosphere, dwd}, "Zwischen den Modellpunkten", "4,0", "fallen alle aus, gilt das Modellgitter"),
+        ({geosphere, dwd}, "2-km-Raster", "3,8", "die Regenkarte braucht die anderen nicht"),
     )
-    for down, source, name in failures:
+    for down, source, rain, name in failures:
         services = Services()
         services.down.update(down)
         app = t.open(PHONE, services=services)
         app.allowed_logs = [r"status of 503"]
         open_map(app)
-        app.page.mouse.click(120, 300)
-        app.wait("() => window.state.map.inspectedPoint")
-        go_to(app, "2026-11-25T14:00")
+        tap(app)
+        go_to(app, "2026-11-25T14:30")
         app.until(f"() => document.getElementById('map-point-weather-card').textContent.includes({json.dumps(source)})")
         t.check(source in app.text("#map-point-weather-card"), name, app.text("#map-point-weather-card"))
-        t.equal(app.text("#mpw-rain-val"), "4,0 mm/h", "  mit derselben Menge")
+        t.equal(app.text("#mpw-rain-val"), f"{rain} mm/h", "  mit derselben Menge")
         t.equal(app.text("#radar-mode-chip"), "Wettermodell", "  und die Leiste meldet kein Laden mehr")
         t.close(app)
 
@@ -393,6 +448,8 @@ def run(t):
     test_desktop(t)
     test_steady_picture(t)
     test_fine_forecast(t)
+    test_without_rain_map(t)
+    test_failures(t)
     test_no_selection(t)
 
 

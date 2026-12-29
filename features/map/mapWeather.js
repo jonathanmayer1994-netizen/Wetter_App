@@ -13,9 +13,11 @@ import { state } from '../../core/state.js';
 import { ModelGrid } from './modelGrid.js';
 import { nearestPoint, sampleLayer } from './pointGrid.js';
 import { precipitationAt } from './precipLayer.js';
-import { RainField, rainSampler } from './rainField.js';
+import { RainField } from './rainField.js';
+import { rainSampler } from './rainSampler.js';
 import { surfaceHeight } from './terrainView.js';
 
+const HALF_HOUR = 30 * 60 * 1000;
 /** Umkreis in Grad, in dem die eigene Vorhersage des gewählten Ortes in das Gitter einfließt. */
 const HOME_RADIUS = { inRaster: 0.015, min: 0.03, max: 0.25, share: 0.35 };
 
@@ -27,6 +29,13 @@ export function mapBounds() {
 
 /** Werte des Wettermodells für den sichtbaren Ausschnitt oder null. */
 export const modelField = (ms) => (state.map.instance ? ModelGrid.fieldAt(ms, mapBounds()) : null);
+
+/** Rate am Ort ohne Sprung zur vollen Stunde, denn ohne Raster färbt er einen großen Umkreis. */
+function smoothRate(ms, rate) {
+  const share = (((ms - HALF_HOUR) / (2 * HALF_HOUR)) % 1 + 1) % 1;
+  const [before, after] = [ms - HALF_HOUR, ms + HALF_HOUR].map((at) => weatherAt(state.weatherData, at)?.rate);
+  return finite(before) && finite(after) ? before * (1 - share) + after * share : rate;
+}
 
 /**
  * Eigene Vorhersage des gewählten Ortes als zusätzlicher Stützpunkt im Gitter des Niederschlagsbilds. `wetBulbShift` passt
@@ -44,24 +53,23 @@ function homeSupport(ms, field, rain) {
   // Die Raster sind rund um den Ort genauer als ein weiter Übergang
   const isInRaster = rain && !Number.isNaN(rainSampler(rain, [place.lat], [place.lon]).rateAt(0, 0));
   const radius = isInRaster ? HOME_RADIUS.inRaster : Math.max(HOME_RADIUS.min, Math.min(HOME_RADIUS.max, field.lattice.step * HOME_RADIUS.share));
-  return { lat: place.lat, lon: place.lon, rate: own.rate, wetBulbShift, radius };
-}
-
-function precipMoment(frame, rain) {
-  const field = modelField(frame.timestampMs);
-  return { radarPath: frame.radarPath, field, home: homeSupport(frame.timestampMs, field, rain) };
+  return { lat: place.lat, lon: place.lon, rate: isInRaster ? own.rate : smoothRate(ms, own.rate), wetBulbShift, radius };
 }
 
 /**
- * Niederschlag der beiden Zeitschritte, zwischen denen die Zeitleiste steht. Die Raster gelten für den Zeitpunkt selbst, damit der
- * Regen auch zwischen zwei Schritten weiterzieht.
+ * Niederschlag zur Zeit der Leiste. Vorhersagen gelten für den Zeitpunkt selbst, damit der Regen auch zwischen zwei Schritten
+ * weiterzieht; nur Radarbilder gibt es bloß zu den Schritten davor und danach.
  */
 export function precipMoments({ frame, frameA, frameB, morphAlpha }) {
   const bounds = state.map.instance ? mapBounds() : null;
-  const rain = bounds && RainField.momentAt(frame.timestampMs, bounds);
+  const ms = frame.timestampMs;
+  const rain = bounds && RainField.momentAt(ms, bounds);
+  const field = modelField(ms);
+  const home = homeSupport(ms, field, rain);
+  const hasRadar = Boolean(frameA.radarPath || frameB?.radarPath);
   return {
-    a: precipMoment(frameA, rain), b: frameB ? precipMoment(frameB, rain) : null, alpha: morphAlpha,
-    rain, isRainPending: Boolean(bounds) && RainField.isPending(frame.timestampMs, bounds)
+    a: { radarPath: frameA.radarPath, field, home }, b: frameB && hasRadar ? { radarPath: frameB.radarPath, field, home } : null, alpha: morphAlpha,
+    rain, isRainPending: Boolean(bounds) && RainField.isPending(ms, bounds)
   };
 }
 
