@@ -2,7 +2,9 @@
 
 Aufruf: python check.py ORDNER ZIEL
 
-Im Ordner liegen die Läufe, die build.py unverändert aufgehoben hat. Spät am Tag (UTC) werden sie einmal verglichen. Ins Ziel kommen:
+Im Ordner liegen die Läufe, die build.py unverändert aufgehoben hat. Mit dem Radar werden
+sie einmal am Tag verglichen, mit den Regenmessern alle paar Stunden, weil deren Dateien nur den laufenden Tag enthalten und niemand weiß,
+welcher Start des Ablaufs der letzte des Tages ist. Ins Ziel kommen:
 
     verlauf.csv     Aussehen und Lage gegenüber dem Radar, für Menschen
     lernen.jsonl    je Tag und Modell die Häufigkeit jeder Regenstärke, vorhergesagt und an den Regenmessern gemessen, dazu die Probe
@@ -30,8 +32,8 @@ from radar import COLS, ROWS, Radar
 from rainpack import MISSING, STEP_MINUTES, decode_rates, encode_rates
 
 HEADER = "datum;modell;vorlauf_h;vergleiche;detail;treffer"
-#: Vorher fehlt den Regenmessern zu viel vom Tag. Drei stündliche Läufe bleiben als Versuche.
-FROM_HOUR = 21
+#: So oft wird der Eintrag des laufenden Tages erneuert; jedes Mal werden rund 1300 kleine Dateien geladen.
+LEARN_EVERY = dt.timedelta(hours=3)
 STEP = dt.timedelta(minutes=STEP_MINUTES)
 EVERY_HOURS = 3
 BANDS = ((0, 6), (7, 12), (13, 24), (25, 47))
@@ -162,7 +164,7 @@ def learn_from(runs, gauges, records, day):
     return found
 
 
-def decide(records, day, before):
+def decide(records, day, before, now):
     """Stand für korrektur.json. Beurteilt wird mit dem heutigen Tag, die Tabelle gilt ab dem nächsten Lauf."""
     tomorrow = f"{dt.date.fromisoformat(day) + dt.timedelta(days=1)}"
     models = {}
@@ -171,7 +173,7 @@ def decide(records, day, before):
         table = learn.learn_table(known, tomorrow)
         state = learn.judge(known, tomorrow, before.get(model, {}).get("active", False))
         models[model] = {**state, "active": state["active"] and table is not None, "modelToGauges": learn.ratios(known, tomorrow), "table": table}
-    return {"updated": day, "models": models}
+    return {"updated": f"{now:%Y-%m-%dT%H:%M}Z", "models": models}
 
 
 def read_json(path, fallback):
@@ -194,14 +196,27 @@ def update_history(path, runs, now, day):
         print(f"::warning title=Regenkarte::{text}")
 
 
-def update_learning(target, runs, day):
+def is_due(state, now):
+    """Neuer Tag oder lange genug her? Ohne lesbaren Stand immer."""
+    try:
+        updated = dt.datetime.strptime(state["updated"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=UTC)
+    except (KeyError, TypeError, ValueError):
+        return True
+    return updated.date() != now.date() or now - updated >= LEARN_EVERY
+
+
+def update_learning(target, runs, now, day):
+    """Erneuert den Eintrag des Tages mit allen Stunden, die schon gemessen sind."""
     path, state_path = target / "lernen.jsonl", target / "korrektur.json"
-    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-    if any(record["day"] == day for record in records):
+    state = read_json(state_path, {})
+    if not is_due(state, now):
         return
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
     oldest = f"{dt.date.fromisoformat(day) - dt.timedelta(days=KEPT_DAYS)}"
-    records = [record for record in records if record["day"] > oldest] + learn_from(runs, Gauges(), records, day)
-    state = decide(records, day, read_json(state_path, {}).get("models", {}))
+    found = learn_from(runs, Gauges(), records, day)
+    renewed = {(record["day"], record["model"]) for record in found}
+    records = [record for record in records if record["day"] > oldest and (record["day"], record["model"]) not in renewed] + found
+    state = decide(records, day, state.get("models", {}), now)
     path.write_text("".join(json.dumps(record, separators=(",", ":")) + "\n" for record in records))
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
     for model, entry in state["models"].items():
@@ -212,13 +227,10 @@ def main():
     parser = argparse.ArgumentParser(description="Regenkarten mit den Messungen vergleichen und daraus lernen")
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("target", type=pathlib.Path)
-    parser.add_argument("--now", action="store_true", help="auch vor dem späten Abend")
     options, now = parser.parse_args(), dt.datetime.now(UTC)
-    if now.hour < FROM_HOUR and not options.now:
-        return
     day, runs, failed = f"{now:%Y-%m-%d}", load_runs(options.folder / "archive"), False
     # Fällt eine der beiden Messungen aus, zählt die andere trotzdem
-    for update in (lambda: update_history(options.target / "verlauf.csv", runs, now, day), lambda: update_learning(options.target, runs, day)):
+    for update in (lambda: update_history(options.target / "verlauf.csv", runs, now, day), lambda: update_learning(options.target, runs, now, day)):
         try:
             update()
         except (OSError, RuntimeError, ValueError) as err:

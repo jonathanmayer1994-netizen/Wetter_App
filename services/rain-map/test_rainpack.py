@@ -77,14 +77,15 @@ class Build(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in (root / "site").glob("d2-*")), ["d2-2026121207", "d2-2026121208"])
             self.assertEqual(json.loads((root / "site/latest.json").read_text())["models"]["ruc"]["run"], "2026-12-12T08:00Z")
 
-    def test_only_midnight_and_noon_are_archived_and_not_forever(self):
+    def test_the_archive_keeps_a_run_every_ten_hours_whenever_they_come(self):
         with tempfile.TemporaryDirectory() as name:
-            root = pathlib.Path(name)
-            for hour in (0, 3, 12):
-                self.run_build(root, FIXTURE_RUN.replace(hour=hour))
-            self.assertEqual(sorted(path.name for path in (root / "archive").glob("d2*")), ["d2-2026121200.npz", "d2-2026121212.npz"])
-            self.run_build(root, FIXTURE_RUN.replace(day=15, hour=1), FIXTURE_RUN.replace(day=15, hour=2))
-            self.assertEqual([path.name for path in (root / "archive").glob("d2*")], ["d2-2026121212.npz"])
+            root, first = pathlib.Path(name), FIXTURE_RUN.replace(hour=3)
+            kept = lambda: sorted(path.stem for path in (root / "archive").glob("d2*"))
+            for hours in (0, 5, 9, 11, 18, 21):
+                self.run_build(root, first + dt.timedelta(hours=hours), first + dt.timedelta(hours=hours + 1))
+            self.assertEqual(kept(), ["d2-2026121203", "d2-2026121214", "d2-2026121300"])
+            self.run_build(root, first + dt.timedelta(hours=73), first + dt.timedelta(hours=74))
+            self.assertEqual(kept(), ["d2-2026121214", "d2-2026121300", "d2-2026121504"])
 
     def test_an_outage_keeps_the_old_runs_until_the_app_would_not_use_them(self):
         with tempfile.TemporaryDirectory() as name:

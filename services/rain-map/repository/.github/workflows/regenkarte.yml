@@ -4,7 +4,9 @@ name: Regenkarte
 # einmal am Tag mit Radar und Regenmessern, um daraus zu lernen. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
 on:
   schedule:
-    - cron: "50 * * * *"
+    # GitHub lässt viele geplante Starts aus: Am 29. und 30.12.2026 kamen von dreizehn stündlichen nur zwei. Deshalb viermal in der
+    # Stunde und neben den vollen Zeiten; ohne neuen Lauf ist ein Start nach einer halben Minute fertig.
+    - cron: "7,22,37,52 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
@@ -88,7 +90,7 @@ jobs:
       # Die täglichen Zeilen sind das Protokoll der Güte. Ohne sie gälte das Repository nach 60 Tagen als verlassen, und GitHub
       # schaltete den Zeitplan ab.
       # Der Vergleich läuft auch, wenn das Veröffentlichen scheitert.
-      - name: Compare with radar and gauges once a day
+      - name: Compare with radar and gauges
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python app/services/rain-map/check.py work .

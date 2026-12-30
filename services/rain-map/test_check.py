@@ -81,16 +81,19 @@ class Day(unittest.TestCase):
         some = learn_day([(self.start, self.frames(1))], self.gauges(1.0, missing=0.25), self.start, None)
         self.assertEqual(sum(some["measured"]), 46 * 48)
 
-    def test_a_day_is_written_once_and_the_state_is_readable(self):
+    def test_a_day_is_renewed_every_few_hours_but_stays_one_entry(self):
         with (tempfile.TemporaryDirectory() as name, contextlib.redirect_stdout(None),
               mock.patch.object(check, "Gauges", return_value=self.gauges(1.0)) as service):
             target = pathlib.Path(name)
-            for _ in range(2):
-                check.update_learning(target, [("d2", self.start, self.frames(1))], "2026-12-29")
-            self.assertEqual(service.call_count, 1)
-            self.assertEqual([json.loads(line)["model"] for line in (target / "lernen.jsonl").read_text().splitlines()], ["d2"])
+            runs = [("d2", self.start, self.frames(1))]
+            for hour, calls in ((6, 1), (8, 1), (9, 2), (23, 3)):
+                check.update_learning(target, runs, self.start + dt.timedelta(hours=hour), "2026-12-29")
+                self.assertEqual(service.call_count, calls, f"{hour} Uhr")
+            self.assertEqual([json.loads(line)["day"] for line in (target / "lernen.jsonl").read_text().splitlines()], ["2026-12-29"])
+            check.update_learning(target, runs, self.start + dt.timedelta(hours=24.5), "2026-12-30")
+            self.assertEqual([json.loads(line)["day"] for line in (target / "lernen.jsonl").read_text().splitlines()], ["2026-12-29", "2026-12-30"])
             states = json.loads((target / "korrektur.json").read_text())["models"]
-            self.assertEqual((states["d2"]["active"], states["d2"]["reason"]), (False, "sammelt: 1 von 12 Regentagen"))
+            self.assertEqual((states["d2"]["active"], states["d2"]["reason"]), (False, "sammelt: 2 von 12 Regentagen"))
 
 
 class Station(unittest.TestCase):

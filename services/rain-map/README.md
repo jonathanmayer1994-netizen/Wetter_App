@@ -41,7 +41,7 @@ Wer die Karte nur kurz öffnet, lädt die nächsten Stunden. Erst wer vorausblic
 ## Grenzen
 
 - **GitHub Pages:** 100 GB im Monat (weiche Grenze), 1 GB Größe. Belegt sind rund 20 MB; 100 GB reichen für gut 100.000 Kartenaufrufe im Monat, auch wenn alle die ganze Leiste ansehen. Pages ist nicht für Handel und kostenpflichtige Dienste gedacht. Wird aus der App ein Geschäft, muss die Ablage umziehen; dafür genügt `RAIN_MAP_URL` in `features/map/rainPackSource.js` samt Sicherheitsregel, Datenschutz und `core/apiBudget.js`.
-- **GitHub Actions:** kostenlos, solange beide Repositorys öffentlich sind. Zeitpläne starten manchmal später oder fallen aus; jeder Lauf reicht aber 27 oder 48 Stunden.
+- **GitHub Actions:** kostenlos, solange beide Repositorys öffentlich sind. Zeitpläne starten oft später oder fallen aus, deshalb steht der Ablauf viermal in der Stunde im Plan. Jeder Lauf reicht 27 oder 48 Stunden; ist ICON-D2-RUC älter als sechs Stunden, zeichnet die Karte aus ICON-D2.
 - **Zeitplan:** GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung ab. Die täglichen Vergleiche verhindern das.
 - **Ausfall:** Ist der DWD nicht erreichbar, bleibt der letzte Stand online. Eine E-Mail von GitHub kommt erst, wenn beide Modelle für die App zu alt sind.
 
@@ -51,12 +51,12 @@ Wer die Karte nur kurz öffnet, lädt die nächsten Stunden. Erst wer vorausblic
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest                      # ohne Internet
 .venv/bin/python build.py out                     # beide Modelle, unter einer Minute
-.venv/bin/python check.py out out --now           # nur mit Läufen von 0 oder 12 Uhr UTC
+.venv/bin/python check.py out out
 ```
 
 ## Lernen aus Fehlern
 
-Einmal am Tag nach 21 Uhr UTC vergleicht `check.py` die aufgehobenen Läufe mit rund 1300 Regenmessern: Wie oft sagt das Modell eine Stärke voraus, wie oft wird sie gemessen? Daraus entsteht je Modell eine Tabelle, die eine vorhergesagte Stärke durch die ebenso häufig gemessene ersetzt.
+Alle paar Stunden vergleicht `check.py` die aufgehobenen Läufe mit rund 1300 Regenmessern: Wie oft sagt das Modell eine Stärke voraus, wie oft wird sie gemessen? Daraus entsteht je Modell eine Tabelle, die eine vorhergesagte Stärke durch die ebenso häufig gemessene ersetzt.
 
 1. **Sammeln:** 12 Regentage. Ein Regentag heißt, dass an mindestens 2 % der Messungen Regen fiel.
 2. **Probe:** Weitere 12 Regentage läuft die Tabelle mit, ohne die Karte zu ändern. Bewertet wird sie nur an Tagen, aus denen sie nichts gelernt hat.

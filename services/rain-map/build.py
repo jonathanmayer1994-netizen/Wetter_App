@@ -3,7 +3,7 @@
 Aufruf: python build.py ORDNER [--correction korrektur.json]
 
     ORDNER/site/     wird veröffentlicht: latest.json und je Modell die beiden jüngsten Läufe (Format: rainpack.py)
-    ORDNER/archive/  Läufe von 0 und 12 Uhr UTC aus drei Tagen für den Vergleich mit den Messungen (check.py), immer unverändert
+    ORDNER/archive/  Läufe aus drei Tagen, mindestens zehn Stunden auseinander, für den Vergleich mit den Messungen (check.py), immer unverändert
 
 Hat check.py eine Korrektur freigegeben, wird sie auf die veröffentlichten Läufe angewendet (learn.py).
 
@@ -32,7 +32,8 @@ MAX_AGE = {"ruc": dt.timedelta(hours=6), "d2": dt.timedelta(hours=12)}
 #: So viele Läufe werden zurückgegangen, bis einer vollständig ist.
 MAX_RUNS_BACK = 4
 KEPT_RUNS = 2
-ARCHIVE_HOURS = (0, 12)
+#: Keine festen Uhrzeiten: GitHub lässt geplante Starts oft aus, ein bestimmter Lauf würde meist verpasst.
+ARCHIVE_EVERY = dt.timedelta(hours=10)
 ARCHIVE_AGE = dt.timedelta(hours=73)
 LAYOUT = {"format": FORMAT, "grid": GRID, "tile": TILE, "stepMinutes": STEP_MINUTES, "rateMinutes": RATE_MINUTES, "blockSteps": BLOCK_STEPS}
 SOURCE = "Datenbasis: Deutscher Wetterdienst (CC BY 4.0), auf ein anderes Raster gebracht und gerundet"
@@ -107,7 +108,7 @@ def build(root, now, tables=None):
             shown = np.stack([learn.correct(frame, table, share) for frame in frames])
         folder = site / f"{name}-{stamp_of(run)}"
         models[name] = {"run": run_text, "steps": len(frames), "blocks": write_run(folder, shown), "corrected": bool(table)}
-        if run.hour in ARCHIVE_HOURS:
+        if all(abs(run - run_of(path)) >= ARCHIVE_EVERY for path in archive.glob(f"{name}-*.npz")):
             np.savez_compressed(archive / f"{folder.name}.npz", frames=frames)
         has_changed = True
         files = list(folder.iterdir())
