@@ -87,6 +87,12 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
+      # Vor dem Sichern, weil die Messungen des laufenden Tages im Arbeitsordner liegen
+      - name: Collect temperatures
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python app/services/rain-map/temperature.py work .
+
       # Nur nach einem neuen Lauf, sonst füllten gleiche Stände den Speicher
       - name: Keep the runs
         if: ${{ !cancelled() && steps.build.outputs.changed == 'true' }}
@@ -109,7 +115,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for file in verlauf.csv lernen.jsonl korrektur.json; do if [ -f "$file" ]; then git add "$file"; fi; done
-          git diff --cached --quiet || { git commit --quiet -m "Vergleich mit den Messungen"; git push --quiet; }
+          if [ -d temperatur ]; then git add --all temperatur; fi
+          git diff --cached --quiet || { git commit --quiet -m "Messungen und Vergleich"; git push --quiet; }
 
       # Erst jetzt, damit alles Übrige trotzdem erscheint. Bei Läufen aus dem Zeitplan schickt GitHub dazu eine E-Mail.
       - name: Report outdated data

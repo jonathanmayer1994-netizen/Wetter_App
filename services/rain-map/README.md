@@ -14,6 +14,7 @@ Fällt der Ablauf aus, zeichnet die App von selbst weiter: den Regen aus den st�
 | `valuepack.py` | Dateiformat dieser Werte; Gegenstück in der App: `features/map/valuePack.js` |
 | `check.py`, `radar.py`, `gauges.py` | Täglicher Vergleich mit Radar und Regenmessern |
 | `learn.py` | Lernt daraus eine Korrektur der Regenstärke und entscheidet, ob sie gilt |
+| `temperature.py`, `stations.csv` | Sammelt jeden Tag Temperaturvorhersagen und Messungen an 598 Stationen in Europa |
 | `repository/` | Inhalt des eigenen Repositorys `regenkarte`: Ablauf und Beschreibung |
 
 Der Ablauf liegt in einem eigenen Repository, damit ein stündliches Veröffentlichen die Web-App nie berührt. Den Code holt er sich bei jedem Lauf von hier, Änderungen auf `main` gelten also nach spätestens einer halben Stunde. Vorher laufen die Tests; sind sie rot, bleibt der letzte Stand online.
@@ -79,6 +80,17 @@ Alle paar Stunden vergleicht `check.py` die aufgehobenen Läufe mit rund 1300 Re
 - **Nachgespielt mit 2026:** Stundenwerte von ICON-D2 an 35 Stationen über 360 Tage. Die Häufigkeit der Stärken lag meist 15 % um die Messung, die Tabelle brachte nichts, und die Sperre gab sie an keinem Tag frei. Mit künstlich halbierten Mengen kam die Freigabe nach 24 Regentagen, mit 13 bis 19 % weniger Fehlern ab 0,3 und 1 mm/h; als der Fehler verschwand, war sie nach 17 Tagen wieder weg.
 
 Den Stand nennt `korrektur.json` im Repository `regenkarte` in Worten. `lernen.jsonl` hält 400 Tage.
+
+## Temperaturen sammeln
+
+Heute lernt jedes Gerät die Temperatur selbst und braucht dafür Abrufe bei Open-Meteo. Das soll einmal für alle geschehen, aus Daten des DWD: ICON-D2, ICON-EU und dem KI-Modell AICON. Für AICON gibt es keine älteren Läufe zum Nachrechnen, und der DWD hebt nur einen Tag auf. Deshalb sammelt `temperature.py` schon jetzt mit.
+
+- **Vorhersage:** jeden Tag der Lauf von 0 Uhr UTC, bis 120 Stunden voraus, rund 120 kB
+- **Messung:** alle Stunden eines Tages aus den Meldungen des DWD, rund 20 kB. Etwa zwei Drittel der Stationen melden stündlich, die übrigen alle drei oder sechs Stunden.
+- **Ablage:** `temperatur/` im Repository `regenkarte`, 75 Tage lang. Die App liest nichts davon.
+- **Wie abgelesen wird:** an den Punkten des Kartengitters und auf die Höhe der Station umgerechnet, also so, wie es auch die App könnte.
+
+`stations.csv` stammt aus dem MOSMIX-Stationskatalog und der Stationsliste des DWD (CC BY 4.0). Der Katalog nennt Grad und Minuten, hier stehen Dezimalgrad.
 
 ## Verlauf
 
