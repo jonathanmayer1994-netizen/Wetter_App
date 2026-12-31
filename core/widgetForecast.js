@@ -3,6 +3,7 @@
  *
  * `npm run build:ios` bündelt dieses Modul als `native/widget.js`. Swift lädt die Daten und führt es ohne WebView aus
  * (JavaScriptCore). Dadurch gelten überall dieselben Regeln und Texte wie in der App. Kein DOM, kein Netzwerk.
+ * Die Vorhersage behält Swift einige Stunden, das Radar kommt jedes Mal neu.
  */
 
 import { describeConditions, formatRate, hourAt, weatherAt } from './conditions.js';
@@ -34,6 +35,12 @@ export function widgetUrls({ lat, lon, elevation = null }, nowMs) {
   if (!finite(lat) || !finite(lon)) return null;
   const radar = rainRadarUrl({ lat, lon }, nowMs);
   return { forecast: buildForecastUrl({ lat, lon, elevation }, { isWidget: true }), ...(radar ? { radar } : {}) };
+}
+
+/** „Jetzt“ ist die laufende Viertelstunde, auch wenn die Vorhersage schon Stunden alt ist. */
+function withRunningQuarter(forecast, nowMs) {
+  const time = (forecast?.minutely_15?.time || []).filter((t) => locationTimeMs(t, forecast.utc_offset_seconds) <= nowMs).pop();
+  return !time || time === forecast.current?.time ? forecast : { ...forecast, current: { time, interval: 15 * 60 } };
 }
 
 /** Regen der nächsten zwei Stunden aus dem Radar, sonst aus dem Wettermodell. */
@@ -110,11 +117,12 @@ function speak(place, view) {
 
 /**
  * Ansichten für die nächsten Stunden; iOS blendet sie zur jeweiligen Zeit ein.
- * @param {{ place: { name: string }, unit?: string, forecast: any, radar?: any, nowMs: number }} input Antworten der Dienste
+ * @param {{ place: { name: string }, unit?: string, forecast: any, radar?: any, nowMs: number, loadedMs?: number }} input Antworten der
+ *   Dienste; loadedMs: wann die Vorhersage geladen wurde
  * @returns {{ place: string, asOf: string, credit: string, entries: any[], spoken: { weather: string, rain: string } } | null} null ohne brauchbare Vorhersage
  */
-export function buildWidget({ place, unit = 'celsius', forecast, radar = null, nowMs }) {
-  const weather = prepareForecast(forecast);
+export function buildWidget({ place, unit = 'celsius', forecast, radar = null, nowMs, loadedMs = nowMs }) {
+  const weather = prepareForecast(withRunningQuarter(forecast, nowMs));
   const running = weather ? runningTimeIndex(weather.hourly.time, weather.utc_offset_seconds, nowMs) : -1;
   if (running < 0) return null;
   const rain = radar ? parsePointRadar(radar, nowMs) : null;
@@ -127,7 +135,7 @@ export function buildWidget({ place, unit = 'celsius', forecast, radar = null, n
   if (!entries.length) return null;
   return {
     place: place.name,
-    asOf: `${toLocationClockHM(nowMs, weather.utc_offset_seconds)} Uhr`,
+    asOf: `${toLocationClockHM(loadedMs, weather.utc_offset_seconds)} Uhr`,
     credit: rain ? 'Open-Meteo · DWD' : 'Open-Meteo',
     entries,
     spoken: speak(place.name, entries[0])

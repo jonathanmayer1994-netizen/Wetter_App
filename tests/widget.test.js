@@ -61,7 +61,22 @@ test('Widget: die aktuellen Werte kommen aus der Viertelstunde mit demselben Ste
   assert.equal(slim.label, 'Regen', '0,8 mm in 15 Minuten sind 3,2 mm je Stunde');
   assert.deepEqual(slim, now({ time: '2026-07-01T14:15', interval: 900, is_day: 1, temperature_2m: 22, precipitation: 0.8, weather_code: 63 }), 'wie mit abgefragten Werten');
   assert.equal(now({ time: '2026-07-01T14:15', interval: 900, is_day: 1, temperature_2m: 19 }).temp, '19°', 'gelieferte Werte gehen vor');
-  assert.equal(now({ time: '2026-07-01T13:45', interval: 900, is_day: 1 }).temp, '18°', 'ohne passende Viertelstunde gilt die Vorhersage der Stunde');
+});
+
+test('Widget: eine Stunden alte Vorhersage zeigt trotzdem die Werte von jetzt und nennt ihren eigenen Stand', () => {
+  const kept = {
+    ...withRain([]), current: { time: '2026-07-01T12:00', interval: 900, is_day: 1, temperature_2m: 12, precipitation: 0, weather_code: 1 },
+    minutely_15: {
+      time: ['2026-07-01T12:00', '2026-07-01T14:00', '2026-07-01T14:15', '2026-07-01T14:30'],
+      temperature_2m: [12, 21, 22, 26], precipitation: [0, 0, 0.8, 0], weather_code: [1, 1, 63, 1]
+    }
+  };
+  const widget = buildWidget({ place, forecast: kept, nowMs: NOW, loadedMs: at('2026-07-01T12:03') });
+  assert.equal(widget.asOf, '12:03 Uhr', 'der Stand ist der wirkliche Abruf');
+  assert.equal(widget.entries[0].temp, '22°');
+  assert.equal(widget.entries[0].label, 'Regen');
+  const later = buildWidget({ place, forecast: kept, nowMs: at('2026-07-01T17:40'), loadedMs: at('2026-07-01T12:03') });
+  assert.equal(later.entries[0].temp, '18°', 'reichen die Viertelstunden nicht mehr, gilt die Stunde');
 });
 
 test('Widget: jetzt, Tageswerte und die nächsten Stunden', () => {
