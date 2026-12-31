@@ -2,9 +2,11 @@
  * BEST WEATHER — Abrufgrenzen der kostenlosen Dienste
  *
  * Jeder Abruf wird hier gezählt, bevor er das Gerät verlässt. Ist die eigene Grenze erreicht, geht nichts mehr hinaus;
- * httpClient.js nimmt dann gespeicherte Werte, forecast.js einen anderen Dienst. Die eigenen Grenzen liegen unter denen
- * der Anbieter, weil sich mehrere Geräte im selben Netz eine IP-Adresse teilen können. Ganz ausschließen lässt sich eine
- * Überschreitung dort nicht: Dafür gibt es die Pause nach der Antwort 429 in httpClient.js.
+ * httpClient.js nimmt dann gespeicherte Werte, forecast.js einen anderen Dienst.
+ *
+ * Bei Open-Meteo gilt die Grenze für die App als Ganzes, also für alle Geräte zusammen (Auskunft des Anbieters, Dezember 2026). Ein
+ * einzelnes Gerät kennt die übrigen nicht. Die eigene Grenze sorgt nur dafür, dass keines einen großen Teil allein verbraucht; damit
+ * die Summe reicht, muss jedes Gerät wenig abrufen. Nach der Antwort 429 macht httpClient.js eine Pause.
  */
 
 const MINUTE = 60 * 1000;
@@ -31,15 +33,16 @@ const WINDOWS = Object.freeze({
 export const API_SERVICES = [
   {
     id: 'open-meteo', name: 'Open-Meteo', hosts: /(^|\.)open-meteo\.com$/,
-    official: { minute: 600, hour: 5000, day: 10000, month: 300000 }, own: { minute: 480, hour: 3000, day: 6000, month: 120000 }
+    official: { minute: 600, hour: 5000, day: 10000, month: 300000 }, own: { minute: 480, hour: 1200, day: 2500, month: 30000 }
   },
   { id: 'geosphere', name: 'GeoSphere Austria', hosts: /^dataset\.api\.hub\.geosphere\.at$/, official: { hour: 240 }, own: { minute: 60, hour: 180, day: 1500 } },
   // Ohne veröffentlichte Zahl gilt eine Menge, die ein Mensch beim Benutzen nicht erreicht
   { id: 'brightsky', name: 'Bright Sky (DWD)', hosts: /^api\.brightsky\.dev$/, official: {}, own: { minute: 120, hour: 900, day: 3000 } },
   // Die Karte lädt je Stunde der Zeitleiste eine kleine Datei
   { id: 'dwd', name: 'Deutscher Wetterdienst (Karte)', hosts: /^maps\.dwd\.de$/, official: {}, own: { minute: 300, hour: 2000, day: 8000 } },
-  // Aufbereitete Dateien des DWD auf GitHub Pages; je sechs Stunden braucht das Handy rund 10 kleine Dateien, ein großer Bildschirm bis 80
-  { id: 'rain-map', name: 'Regenkarte (GitHub Pages)', hosts: /^jonathanmayer1994-netizen\.github\.io$/, official: {}, own: { minute: 1500, hour: 6000, day: 20000 } },
+  // Aufbereitete Dateien des DWD auf GitHub Pages: Regen je sechs, übrige Werte je zwölf Stunden. Das Handy braucht dafür rund 10 kleine
+  // Dateien, ein großer Bildschirm bis 80
+  { id: 'rain-map', name: 'Eigene Kartendaten (GitHub Pages)', hosts: /^jonathanmayer1994-netizen\.github\.io$/, official: {}, own: { minute: 1500, hour: 6000, day: 20000 } },
   { id: 'met-norway', name: 'MET Norway', hosts: /^api\.met\.no$/, official: { minute: 1200 }, own: { minute: 20, hour: 100, day: 400 } },
   { id: 'iem', name: 'Iowa Environmental Mesonet', hosts: /^mesonet\.agron\.iastate\.edu$/, official: { minute: 60 }, own: { minute: 10, hour: 60, day: 300 } }
 ];

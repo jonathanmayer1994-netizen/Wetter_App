@@ -18,7 +18,7 @@ import { selectExactLocation } from '../search.js';
 import { OVERLAYS } from './mapLegend.js';
 import { describeFrameTime, formatMapTemp, getActiveInterpolatedRadarSpec } from './mapTimeline.js';
 import { mapBounds, modelField, pointWeather } from './mapWeather.js';
-import { ModelGrid } from './modelGrid.js';
+import { ModelGrid, usesOwnFiles } from './modelGrid.js';
 import { nearestPoint } from './pointGrid.js';
 import { PollenGrid, pollenAt } from './pollenGrid.js';
 import { ENSEMBLE_RUNS, RainChance } from './rainChance.js';
@@ -73,7 +73,7 @@ function updateMapAttribution() {
   renderAttributionLinks(el, [
     ...base.attribution,
     // Gilt für das Radar und alle Raster des DWD
-    ...(overlay === 'precip' ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
+    ...(overlay === 'precip' || usesOwnFiles(mapBounds()) ? [{ text: RADAR_ATTRIBUTION, url: 'https://www.dwd.de/copyright' }] : []),
     ...(rainSources.includes('geosphere') ? [{ text: 'GeoSphere Austria', url: 'https://data.hub.geosphere.at/dataset/nwp-v2-1h-1km' }] : []),
     { text: 'Open-Meteo', url: 'https://open-meteo.com/' },
     ...(overlay === 'pollen' ? [{ text: 'Pollen: Copernicus CAMS', url: 'https://atmosphere.copernicus.eu/' }] : []),

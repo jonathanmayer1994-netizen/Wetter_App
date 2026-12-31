@@ -1,12 +1,13 @@
 name: Regenkarte
 
-# Jede Stunde, sobald der neue Lauf von ICON-D2-RUC da ist. Rechnet ihn um, veröffentlicht ihn auf GitHub Pages und vergleicht
-# einmal am Tag mit Radar und Regenmessern, um daraus zu lernen. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
+# Rechnet die neuen Läufe des DWD um, veröffentlicht sie auf GitHub Pages und vergleicht den Regen mit Radar und Regenmessern, um daraus
+# zu lernen. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
+#
+# Jeder Lauf startet den nächsten selbst (Auftrag "next"). Auf den Zeitplan ist kein Verlass: Am 30.12.2026 kam von 48 geplanten Starts
+# einer. Er setzt die Kette nur wieder in Gang, falls sie einmal reißt.
 on:
   schedule:
-    # GitHub lässt viele geplante Starts aus: Am 29. und 30.12.2026 kamen von dreizehn stündlichen nur zwei. Deshalb viermal in der
-    # Stunde und neben den vollen Zeiten; ohne neuen Lauf ist ein Start nach einer halben Minute fertig.
-    - cron: "7,22,37,52 * * * *"
+    - cron: "7,37 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
@@ -16,14 +17,13 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: regenkarte
-  cancel-in-progress: false
-
 jobs:
   regenkarte:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    concurrency:
+      group: regenkarte
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
@@ -55,7 +55,7 @@ jobs:
 
       # Frühere Läufe; fehlen sie, entsteht alles neu
       - name: Restore earlier runs
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: work
           key: runs-${{ github.run_id }}-${{ github.run_attempt }}
@@ -87,6 +87,14 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
+      # Nur nach einem neuen Lauf, sonst füllten gleiche Stände den Speicher
+      - name: Keep the runs
+        if: ${{ !cancelled() && steps.build.outputs.changed == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: work
+          key: runs-${{ github.run_id }}-${{ github.run_attempt }}
+
       # Die täglichen Zeilen sind das Protokoll der Güte. Ohne sie gälte das Repository nach 60 Tagen als verlassen, und GitHub
       # schaltete den Zeitplan ab.
       # Der Vergleich läuft auch, wenn das Veröffentlichen scheitert.
@@ -102,3 +110,44 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for file in verlauf.csv lernen.jsonl korrektur.json; do if [ -f "$file" ]; then git add "$file"; fi; done
           git diff --cached --quiet || { git commit --quiet -m "Vergleich mit den Messungen"; git push --quiet; }
+
+      # Erst jetzt, damit alles Übrige trotzdem erscheint. Bei Läufen aus dem Zeitplan schickt GitHub dazu eine E-Mail.
+      - name: Report outdated data
+        if: ${{ !cancelled() && steps.build.outputs.stale != '' }}
+        env:
+          STALE: ${{ steps.build.outputs.stale }}
+        run: |
+          echo "::error title=Regenkarte::Zu alt für die App: $STALE"
+          exit 1
+
+  # Startet den nächsten Lauf, auch nach einem Fehler. Die Umgebung "pause" hält diesen Auftrag 25 Minuten zurück; dabei läuft kein Rechner.
+  # Gibt es schon einen neueren Lauf, übernimmt der, damit nie zwei Ketten nebeneinander laufen.
+  next:
+    needs: regenkarte
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pause
+    permissions:
+      actions: write
+    concurrency:
+      group: next
+      cancel-in-progress: true
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/regenkarte.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            echo "Ein neuerer Lauf führt die Kette weiter"
+            exit 0
+          fi
+          started=$(date -d "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)" +%s)
+          elapsed=$(( $(date +%s) - started ))
+          # Ohne eingerichtete Wartezeit liefe die Kette sonst im Kreis
+          if [ "$elapsed" -lt 600 ]; then
+            echo "::warning title=Regenkarte::Die Umgebung pause hat keine Wartezeit"
+            sleep $(( 600 - elapsed ))
+          fi
+          gh workflow run regenkarte.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

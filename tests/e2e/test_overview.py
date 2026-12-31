@@ -392,7 +392,7 @@ def test_local_temperature(t):
     t.check("Messungen der Station Kempten angepasst" in source and "Am stärksten gewichtet" in source, "Quellenseite erklärt die Gewichtung", source)
     app.click("#api-usage summary")
     usage = app.text("#api-usage-list")
-    t.check("Open-Meteo" in usage and "6.000" in usage, "Zähler der Abrufe mit eigener Grenze", usage)
+    t.check("Open-Meteo" in usage and "2.500" in usage, "Zähler der Abrufe mit eigener Grenze", usage)
     t.equal(cut_texts(app, ["#api-usage-list th", "#api-usage-list td"]), [], "Tabelle passt auf das iPhone")
 
     t.section("Neu laden von Hand")

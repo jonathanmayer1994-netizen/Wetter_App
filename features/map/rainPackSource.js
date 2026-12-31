@@ -6,36 +6,21 @@
  * alt, zeichnet die Karte aus den Rastern in rainSources.js.
  */
 
+import { MapFiles, runFolder } from './mapFiles.js';
 import { BLOCK_STEPS, PACK_TILE, PACK_VALUES, tileCount, wetTiles } from './rainPack.js';
-import { fetchRain, readRain } from './rainReader.js';
+import { readRain } from './rainReader.js';
 import { D2_RASTER, ICON_D2 } from './rainSources.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-export const RAIN_MAP_URL = 'https://jonathanmayer1994-netizen.github.io/regenkarte/';
 const FORMAT = 2;
 export const PACK_STEP_MS = 30 * MINUTE;
 /** Jedes Bild zeigt die Rate der ersten Viertelstunde seines Zeitschritts. */
 const RATE_MS = 15 * MINUTE;
-/** So oft wird nach einem neuen Lauf gefragt, nach einem Ausfall ebenso. */
-const CHECK_MS = 10 * MINUTE;
-const RETRY_MS = 2 * MINUTE;
-/** So lange sagt eine Antwort noch etwas aus, während die nächste unterwegs ist. */
-const ANSWER_VALID_MS = HOUR;
-const MANIFEST_TIMEOUT_MS = 4 * 1000;
-const FILE_TIMEOUT_MS = 15 * 1000;
 /** Älter als ein paar ausgefallene Läufe darf eine Vorhersage nicht sein. */
 const MAX_AGE = Object.freeze({ ruc: 6 * HOUR, d2: 12 * HOUR });
 
 /** @typedef {{ runMs: number, endMs: number, folder: string, steps: number, blocks: string[] }} PackRun */
-/** @type {Partial<Record<'ruc' | 'd2', PackRun>>} */
-let runs = {};
-let checkedAt = 0;
-let hasFailed = false;
-let answeredAt = 0;
-/** @type {Promise<void> | null} */
-let checking = null;
-
 /**
  * Prüft das Verzeichnis. Passt Format oder Raster nicht zur App, gilt es als nicht vorhanden.
  * @param {any} json
@@ -54,58 +39,48 @@ export function parseManifest(json) {
     const runMs = Date.parse(run);
     if (!Number.isFinite(runMs) || !(steps > 0) || !Array.isArray(blocks) || blocks.length !== Math.ceil(steps / BLOCK_STEPS)) continue;
     if (blocks.some((states) => typeof states !== 'string' || states.length !== tileRows * tileCols)) continue;
-    const stamp = new Date(runMs).toISOString().slice(0, 13).replace(/\D/g, '');
-    parsed[id] = { runMs, endMs: runMs + steps * PACK_STEP_MS, folder: `${id}-${stamp}`, steps, blocks };
+    parsed[id] = { runMs, endMs: runMs + steps * PACK_STEP_MS, folder: runFolder(id, runMs), steps, blocks };
   }
   return parsed;
 }
 
-async function loadManifest() {
-  try {
-    const res = await fetchRain(`${RAIN_MAP_URL}latest.json`, MANIFEST_TIMEOUT_MS);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    runs = parseManifest(await res.json());
-    hasFailed = false;
-  } catch (err) {
-    hasFailed = true;
-    console.warn('[Karte] Regenkarte nicht erreichbar:', err?.message || err);
+/** @type {{ manifest: any, runs: Partial<Record<'ruc' | 'd2', PackRun>> }} */
+let known = { manifest: null, runs: {} };
+
+/** Läufe des zuletzt gelesenen Verzeichnisses. Passt es nicht zur App, gelten die davor. */
+function currentRuns() {
+  const { manifest } = MapFiles;
+  if (manifest !== known.manifest) {
+    known = { ...known, manifest };
+    try {
+      known.runs = parseManifest(manifest);
+    } catch (err) {
+      console.warn('[Karte]', err.message);
+    }
   }
-  answeredAt = Date.now();
+  return known.runs;
 }
 
 export const RainPacks = {
-  /** Fragt nach einem neuen Lauf, wenn die letzte Antwort alt genug ist. @returns {Promise<void> | null} null, wenn nichts zu tun ist */
-  check(nowMs = Date.now()) {
-    if (checking) return checking;
-    if (checkedAt && nowMs - checkedAt < (hasFailed ? RETRY_MS : CHECK_MS)) return null;
-    checkedAt = nowMs;
-    checking = loadManifest().finally(() => { checking = null; });
-    return checking;
-  },
+  /** Fragt nach einem neuen Lauf, wenn die letzte Antwort alt genug ist. */
+  check: MapFiles.check,
 
   /**
    * Steht fest, ob es einen Lauf gibt? Wer die App nach Stunden wieder öffnet, wartet auf die neue Antwort, statt solange die
    * viel größeren Ersatzraster zu laden.
    */
   isKnown(nowMs = Date.now()) {
-    if (!answeredAt) return false;
-    return !checking || nowMs - answeredAt < ANSWER_VALID_MS || Boolean(this.runOf('d2', nowMs) || this.runOf('ruc', nowMs));
+    return MapFiles.hasAnswer(nowMs) || Boolean(this.runOf('d2', nowMs) || this.runOf('ruc', nowMs));
   },
 
   /** Jüngster Lauf eines Modells, solange er nicht zu alt ist. @returns {PackRun | null} */
   runOf(id, nowMs = Date.now()) {
-    const run = runs[id];
+    const run = currentRuns()[id];
     return run && nowMs - run.runMs < MAX_AGE[id] && run.endMs > nowMs ? run : null;
   }
 };
 
-async function loadTile({ folder }, block, { row, col }) {
-  const res = await fetchRain(`${RAIN_MAP_URL}${folder}/${block}-${row}-${col}.bin`, FILE_TIMEOUT_MS);
-  // Ein älterer Lauf ist gelöscht: Beim nächsten Mal zuerst nach dem neuen fragen
-  if (res.status === 404) checkedAt = 0;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.arrayBuffer();
-}
+const loadTile = ({ folder }, block, { row, col }) => MapFiles.load(`${folder}/${block}-${row}-${col}.bin`);
 
 /** @param {'ruc' | 'd2'} id @returns {import('./rainSources.js').RainSource['load']} */
 const packLoader = (id) => async ({ area, startMs, endMs }, keep) => {

@@ -14,7 +14,7 @@ Ort ─┬─ Vorhersage ........ core/forecast.js          Open-Meteo → DWD (
 Jeder Abruf: httpClient.js → Arbeitsspeicher → Gerätespeicher → core/apiBudget.js (zählen, notfalls zurückhalten) → Netz
 ```
 
-Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Regenkarte liest Dateien, die ein Ablauf auf GitHub stündlich aus den offenen Daten des DWD umrechnet (`services/rain-map/`).
+Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Karte liest Dateien, die ein Ablauf auf GitHub aus den offenen Daten des DWD umrechnet (`services/rain-map/`).
 
 ## Welche Modelle zählen
 
@@ -93,26 +93,42 @@ Trefferquote (Fractions Skill Score im Umkreis von rund 24 km, 1 wäre perfekt) 
 | 17 bis 23 Stunden | 0,3 mm/h | 0,11 | 0,13 | 0,16 |
 | | 1 mm/h | 0,00 | 0,14 | 0,21 |
 
+## Übrige Kartenwerte
+
+Temperatur, Wind, Wolken, Luftdruck, Gewitterneigung und Schnee zeichnet die Karte aus Punkten.
+
+| Gebiet | Quelle | Punktabstand |
+| --- | --- | --- |
+| Deutschland und Nachbarn | ICON-D2, eigene Dateien, alle drei Stunden neu | 7 bis 28 km, je nach Zoomstufe |
+| übriges Europa, weit herausgezoomt auch Nordafrika und der Osten des Atlantiks | ICON-EU, eigene Dateien, alle sechs Stunden neu | 14 bis 220 km |
+| außerhalb Europas, bei einem Ausfall | Punktgitter von Open-Meteo | 14 km und gröber; ab 1.000 geladenen Punkten am Tag nur noch 45 je Ausschnitt |
+
+- **Kein Abruf bei Open-Meteo**, solange der Ausschnitt in Europa liegt. Vorher kostete die Karte dort rund die Hälfte aller Abrufe der App.
+- **Geprüft gegen ICON-D2 bei Open-Meteo:** An 249 Punkten und Stunden wich die Temperatur im Mittel um 0,44 °C ab, der Luftdruck um 0,16 hPa. Der Unterschied entsteht, weil die eigenen Dateien das Mittel um einen Punkt nennen und Open-Meteo die nächste Modellzelle.
+- **Alles auf einem Gitter:** Die Punkte liegen in den Dateien dort, wo auch das Punktgitter fragt. Fehlt am Rand ein Punkt, ergänzt ihn Open-Meteo ohne Naht (`valuePackSource.js`, `pointGrid.js`).
+- **Pollen** kommen weiter von Open-Meteo (CAMS).
+
 ## Grenzen der kostenlosen Dienste
 
 `core/apiBudget.js` zählt jeden Abruf vor dem Senden, in gleitenden Fenstern und so, wie der Anbieter zählt (bei Open-Meteo je Ort, je zehn Werte, je zwei Wochen).
 
 | Dienst | Grenze des Anbieters | Eigene Grenze je Gerät | Gewerblich erlaubt |
 | --- | --- | --- | --- |
-| Open-Meteo | 600 je Minute, 5.000 je Stunde, 10.000 am Tag, 300.000 im Monat | 480 / 3.000 / 6.000 / 120.000 | **nein**, auch nicht mit Werbung oder Abo |
+| Open-Meteo | 600 je Minute, 5.000 je Stunde, 10.000 am Tag, 300.000 im Monat, **für alle Geräte zusammen** | 480 / 1.200 / 2.500 / 30.000 | **nein**, auch nicht mit Werbung oder Abo |
 | GeoSphere Austria | 240 je Stunde | 180 | ja, CC BY 4.0 |
 | Bright Sky (DWD) | keine Zahl | 120 je Minute, 3.000 am Tag | ja, CC BY 4.0 |
 | Geodienst des DWD (Karte) | keine Zahl | 300 je Minute, 8.000 am Tag | ja, CC BY 4.0 |
-| Eigene Regenkarte (GitHub Pages) | 100 GB im Monat für alle Geräte zusammen | 1.500 je Minute, 6.000 je Stunde, 20.000 am Tag | ja, Daten des DWD unter CC BY 4.0 |
+| Eigene Kartendaten (GitHub Pages) | 100 GB im Monat für alle Geräte zusammen | 1.500 je Minute, 6.000 je Stunde, 20.000 am Tag | ja, Daten des DWD unter CC BY 4.0 |
 | MET Norway | 20 je Sekunde und Anwendung | 20 je Minute, 400 am Tag | ja, CC BY 4.0; die Anwendung muss erkennbar sein (im Browser über die Herkunftsadresse) |
 | Iowa Environmental Mesonet | 1 je Sekunde | 10 je Minute, 300 am Tag | ja, mit Nennung |
 
 - Ab 70 % der eigenen Grenze entfallen verzichtbare Abrufe: Karte, Modellvergleich, Lernen. Die Vorhersage behält den Rest.
 - Ist die Grenze erreicht, kommt der gespeicherte Stand (bis 3 Stunden), danach der Ersatzdienst.
-- Die Anbieter zählen je IP-Adresse. Mehrere Geräte in einem Netz teilen sich deshalb eine Grenze, die kein Gerät allein kennt. Antwortet ein Dienst mit 429, fragt die App ihn für die verlangte Zeit nicht mehr.
+- **Open-Meteo zählt die App als Ganzes**, nicht je Nutzer oder Anschluss (Auskunft vom Dezember 2026). Kein Gerät kennt den Verbrauch der anderen, die eigene Grenze verhindert nur Ausreißer. Entscheidend ist, wie viel ein Gerät im Schnitt braucht: geschätzt 140 Abrufe am Tag, also reicht der kostenlose Zugang für etwa 70 tägliche Nutzer. Mit den Kartenwerten von dort waren es rund 280 und 35.
+- Antwortet ein Dienst mit 429, fragt die App ihn für die verlangte Zeit nicht mehr.
 - Den Stand zeigt die App unter „Datenquellen“ › „Abrufe dieses Geräts“.
 
-Ein gemeinsamer Zwischenserver würde alle Nutzer auf **ein** Kontingent legen. Dienste mit geheimem Schlüssel (OpenWeatherMap, WeatherAPI.com, Visual Crossing, Pirate Weather) sind aus demselben Grund nicht eingebaut: Ihr Schlüssel wäre im Browser lesbar und das Kontingent für alle zusammen schnell verbraucht.
+Weniger Abrufe je Nutzer bringen nur Daten, die einmal für alle geladen werden, so wie die Kartendateien. Dienste mit geheimem Schlüssel (OpenWeatherMap, WeatherAPI.com, Visual Crossing, Pirate Weather) sind nicht eingebaut: Ihr Schlüssel wäre im Browser lesbar und das Kontingent für alle zusammen schnell verbraucht.
 
 ## Zwischenspeicher
 

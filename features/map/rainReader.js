@@ -62,7 +62,7 @@ export async function searchMotion(from, to, cellKm) {
  * @param {number} timeoutMs
  * @returns {Promise<Response>}
  */
-export async function fetchRain(url, timeoutMs) {
+export async function fetchMapFile(url, timeoutMs) {
   if (!spendRequest(url, { optional: true }).ok) throw new Error('eigene Abrufgrenze erreicht');
   return fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
 }

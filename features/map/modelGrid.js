@@ -1,26 +1,29 @@
 /**
- * BEST WEATHER — Wettermodell für den Kartenausschnitt (Open-Meteo)
- * Temperatur und Feuchte werden auf Meereshöhe umgerechnet, damit die Karte sie an die Geländehöhe anpassen kann.
+ * BEST WEATHER — Wettermodell für den Kartenausschnitt
+ *
+ * In Europa stammen die Werte aus den eigenen Dateien (valuePackSource.js), überall sonst und bei deren Ausfall von Open-Meteo. Temperatur und Feuchte werden auf Meereshöhe umgerechnet, damit die Karte sie an die Geländehöhe anpassen kann.
  */
 
 import { computeWetBulbTemp } from '../../core/alpinePhysics.js';
 import { LAPSE_RATE, WET_BULB_LAPSE_RATE, phaseFromCode, wetBulbForPhase } from '../../core/physics/precipAndComfort.js';
 import { phaseDuring, precipAs } from '../../core/physics/snowAtHeight.js';
+import { state } from '../../core/state.js';
 import { AlpineStorage } from '../../storage.js';
 import { PointGrid, num } from './pointGrid.js';
 import { hasRainRaster } from './rainField.js';
+import { ValuePacks } from './valuePackSource.js';
 
 const HOUR = 60 * 60 * 1000;
 /**
- * Punkte je Ausschnitt. In den Rastern von rainField.js braucht der Regen das Gitter nicht, sonst zeichnet es ihn allein.
- * Ist das Budget verbraucht, reichen `few`.
+ * Punkte je Ausschnitt, die Open-Meteo liefern soll. In den Rastern von rainField.js braucht der Regen das Gitter nicht, sonst zeichnet
+ * es ihn allein. Ist das Budget verbraucht, reichen `few`. Eigene Dateien kosten keine Abrufe, dort begrenzt `packed` nur die Rechenzeit.
  */
-export const VIEW_POINTS = Object.freeze({ few: 45, usual: 100, rain: 240 });
+export const VIEW_POINTS = Object.freeze({ few: 45, usual: 100, rain: 240, packed: 1000 });
 /**
- * Open-Meteo erlaubt je Anschluss 5.000 Abfragen in der Stunde und 10.000 am Tag, je Punkt fallen 1,2 an. Die Karte nimmt
- * höchstens ein Drittel davon, damit die Vorhersage der App nie gesperrt wird.
+ * Open-Meteo erlaubt 10.000 Abfragen am Tag für alle Geräte zusammen, je Punkt fallen 1,2 an. Mehr als vier feine Ausschnitte am Tag
+ * nimmt die Karte eines Geräts deshalb nicht; danach genügen wenige Punkte.
  */
-const BUDGET = Object.freeze({ hour: 1400, day: 2800 });
+const BUDGET = Object.freeze({ hour: 500, day: 1000 });
 const BUDGET_KEY = 'bw_map_points_v1';
 /** Etwa ganz Europa. Weiter heraus reichten diese Punkte nicht mehr für den Ausschnitt. */
 export const MIN_MAP_ZOOM = 4;
@@ -108,6 +111,18 @@ export function viewPoints(bounds, nowMs = Date.now()) {
   return hasRainRaster(bounds) ? VIEW_POINTS.usual : VIEW_POINTS.rain;
 }
 
+/** Welche Gruppen von Größen eine Ebene zeichnet. @type {Record<string, import('./valuePack.js').ValueGroup[]>} */
+const OVERLAY_GROUPS = {
+  precip: ['surface'], temp: ['surface'], wind: ['wind'], clouds: ['sky'], pressure: ['sky'], lightning: ['surface', 'wind', 'sky'], pollen: ['wind']
+};
+
+/** Größen der gezeigten Ebene und der angetippte Punkt, dessen Karte alle Größen nennt. */
+export function neededValues() {
+  const { activeOverlay = 'precip', showLightningOverlay, inspectedPoint } = state.map;
+  const hasStorms = activeOverlay === 'precip' && showLightningOverlay;
+  return { groups: OVERLAY_GROUPS[hasStorms ? 'lightning' : activeOverlay] ?? OVERLAY_GROUPS.precip, place: inspectedPoint ?? null };
+}
+
 export const ModelGrid = new PointGrid({
   label: 'Wettermodell',
   endpoint: 'https://api.open-meteo.com/v1/forecast',
@@ -122,5 +137,12 @@ export const ModelGrid = new PointGrid({
   // Die Modelle rechnen höchstens stündlich neu
   ttlMs: HOUR,
   staleMs: 6 * HOUR,
-  valuesAt: pointValuesAt
+  valuesAt: pointValuesAt,
+  packs: { source: ValuePacks, maxPoints: VIEW_POINTS.packed, needs: neededValues }
 });
+
+/** Stammen Werte des Ausschnitts aus den Dateien des Deutschen Wetterdienstes? Dann nennt ihn die Karte. */
+export function usesOwnFiles(bounds, ms = Date.now()) {
+  const lattice = ModelGrid.latticeFor(bounds, ms);
+  return ValuePacks.openPoints(lattice, ms) < lattice.rows * lattice.cols;
+}

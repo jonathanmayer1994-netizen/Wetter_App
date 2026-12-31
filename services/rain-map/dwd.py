@@ -1,11 +1,12 @@
 """BEST WEATHER — Zugriff auf die offenen Daten des Deutschen Wetterdienstes (CC BY 4.0)"""
 
 import datetime as dt
+import http.client
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import eccodes
@@ -25,11 +26,33 @@ TRIES = 3
 UTC = dt.timezone.utc
 
 
+#: Eine Datei kommt sonst in unter einer Sekunde; wer länger schweigt, wird neu gefragt.
+TIMEOUT_S = 20
+_open = threading.local()
+
+
+def _fetch(url):
+    """Ein Lauf besteht aus über tausend kleinen Dateien. Jeder Faden behält deshalb seine Verbindung, das ist doppelt so schnell."""
+    parts = urllib.parse.urlsplit(url)
+    if getattr(_open, "host", None) != parts.netloc:
+        _open.host, _open.connection = parts.netloc, http.client.HTTPSConnection(parts.netloc, timeout=TIMEOUT_S)
+    try:
+        _open.connection.request("GET", parts.path)
+        response = _open.connection.getresponse()
+        data = response.read()
+    except (OSError, http.client.HTTPException) as err:
+        # Beim nächsten Versuch öffnet sich die Verbindung neu
+        _open.connection.close()
+        raise OSError(f"{url}: {err!r}") from err
+    if response.status != 200:
+        raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
+    return data
+
+
 def download(url):
     for left in range(TRIES - 1, -1, -1):
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:
-                return response.read()
+            return _fetch(url)
         except urllib.error.HTTPError as err:
             if err.code == 404 or not left:
                 raise
@@ -64,17 +87,22 @@ def newest_runs(model):
     return sorted((dt.datetime.strptime(name, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC) for name in names), reverse=True)
 
 
-def has_step(model, run, minutes):
-    url = field_url(model, "TOT_PREC", run, minutes)
+def has_step(model, run, minutes, name="TOT_PREC"):
+    url = field_url(model, name, run, minutes)
     return url.rsplit("/", 1)[1] in names_in(f"{url.rsplit('/', 1)[0]}/")
+
+
+def cell_places(model):
+    """Breite, Länge und Geländehöhe aller Modellzellen."""
+    run = max(dt.datetime.strptime(name.strip("/"), "%Y-%m-%dT%H:%M") for name in names_in(f"{MODELS}/{model}/p/CLAT/r/"))
+    return tuple(read_grib(download(field_url(model, name, run, 0))) for name in ("CLAT", "CLON", "HSURF"))
 
 
 class Regridder:
     """Bringt die Dreieckszellen des Modells auf das Raster der App. Jede Rasterzelle übernimmt unverändert die nächste Modellzelle."""
 
     def __init__(self, model="icon-d2"):
-        run = max(dt.datetime.strptime(name.strip("/"), "%Y-%m-%dT%H:%M") for name in names_in(f"{MODELS}/{model}/p/CLAT/r/"))
-        lat, lon = (read_grib(download(field_url(model, name, run, 0))) for name in ("CLAT", "CLON"))
+        lat, lon, _ = cell_places(model)
         rows = GRID["lat0"] + GRID["latStep"] * np.arange(GRID["rows"])
         cols = GRID["lon0"] + GRID["lonStep"] * np.arange(GRID["cols"])
         grid_lon, grid_lat = np.meshgrid(cols, rows)

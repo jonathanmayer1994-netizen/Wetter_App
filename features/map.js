@@ -26,7 +26,7 @@ import {
 import { weatherMapStyle } from './map/mapStyle.js';
 import { hideRoute, focusRoute, isRouteShown, START_ZOOM, syncRoute } from './map/mapRoute.js';
 import { mapBounds } from './map/mapWeather.js';
-import { MIN_MAP_ZOOM, ModelGrid } from './map/modelGrid.js';
+import { MIN_MAP_ZOOM, ModelGrid, usesOwnFiles } from './map/modelGrid.js';
 import { PollenGrid } from './map/pollenGrid.js';
 import { isCarryFrame } from './map/radarCarry.js';
 import { RainField } from './map/rainField.js';
@@ -89,23 +89,32 @@ function requestMapData() {
   const map = state.map.instance;
   if (!map || !isMapVisible()) return;
   const bounds = mapBounds();
-  ModelGrid.request(bounds);
-  if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(bounds, getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now());
-  if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds, 280);
+  const ms = getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now();
+  ModelGrid.request(bounds, { ms });
+  if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(bounds, ms);
+  if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds, { delayMs: 280 });
   if (['precip', 'temp'].includes(state.map.activeOverlay)) updateTerrainView(bounds, map.getZoom(), refreshMap);
 }
 
 setTimelineRenderer(renderMap);
-ModelGrid.onChange = refreshMap;
 PollenGrid.onChange = refreshMap;
 let shownSources = '';
+/** Welche Quellen der Ausschnitt nutzt, steht erst mit der Antwort des Dienstes fest. */
+function syncSources() {
+  const sources = [...RainField.sourcesFor(mapBounds()), usesOwnFiles(mapBounds())].join();
+  if (sources !== shownSources) syncMapHudControls();
+  shownSources = sources;
+}
+ModelGrid.onChange = () => {
+  if (state.map.instance) syncSources();
+  // Liegt der Regen inzwischen vor, nennt die Punktkarte ihn gleich; das Feld der Leiste soll dann nicht mehr „Wird geladen“ sagen
+  updateKindChip();
+  refreshMap();
+};
 RainField.setOnChange(() => {
   if (state.map.instance) {
-    // Mit der Antwort des Dienstes stehen Ende und Quellen der Vorhersage fest
     syncTimelineReach();
-    const sources = RainField.sourcesFor(mapBounds()).join();
-    if (sources !== shownSources) syncMapHudControls();
-    shownSources = sources;
+    syncSources();
   }
   updateKindChip();
   refreshMap();

@@ -323,7 +323,7 @@ def test_fine_forecast(t):
     app = t.open(PHONE, services=services)
     open_map(app)
     t.section("Vorhersage aus der Regenkarte")
-    files = lambda: [url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin")]  # noqa: E731
+    files = lambda: [url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin") and "/values-" not in url]  # noqa: E731
     app.pause(800)
     first = len(files())
     t.check(1 <= first <= 24, "beim Öffnen nur die nächsten Stunden", first)
@@ -353,6 +353,52 @@ def test_fine_forecast(t):
         text = app.text("#mpw-source-val")
         t.check(f"In {runs} von 20 Modellläufen" in text, f"{runs} von 20 Läufen zeigen Regen", text)
         t.equal("noch offen" in text, is_vague, "  Hinweis auf die offene Lage nur, wenn sich die Läufe nicht einig sind")
+    t.close(app)
+
+
+def asked_open_meteo(app):
+    """Abrufe des Punktgitters: viele Orte auf einmal. Die Abfrage der Modelle für den gewählten Ort und seine Station zählt nicht."""
+    return [url for url in app.services.requests if "api.open-meteo.com/v1/forecast" in url and "models=" not in url and url.split("latitude=")[1].split("&")[0].count(",") > 1]
+
+
+def test_own_values(t):
+    app = t.open(PHONE)
+    open_map(app)
+    t.section("Kartenwerte aus eigenen Dateien")
+    files = lambda: [url.split("/values-")[1] for url in app.services.requests if "/values-" in url]  # noqa: E731
+    app.pause(600)
+    first = files()
+    t.check(1 <= len(first) <= 24 and {name.split("-")[0] for name in first} == {"d2"}, "beim Öffnen nur wenige Dateien von ICON-D2", first)
+    tap(app)
+    temps = {}
+    for overlay in ("temp", "wind", "clouds", "pressure", "lightning"):
+        choose(app, "overlay", overlay)
+        for clock in ("2026-11-24T15:30", "2026-11-25T14:30", "2026-11-26T09:00"):
+            go_to(app, clock)
+            app.pause(500)
+            temps[clock] = app.text("#mpw-temp-val")
+        t.check("DWD" in app.text("#ms-map-attribution") and "Open-Meteo" in app.text("#ms-map-attribution"), f"{app.text('#mlp-text')}: Quellen genannt", app.text("#ms-map-attribution"))
+    t.check(len(set(temps.values())) == 3, "jede Zeit hat ihre eigene Temperatur", temps)
+    t.equal(asked_open_meteo(app), [], "kein einziger Abruf bei Open-Meteo für die Karte")
+    names = files()
+    t.check(len(names) == len(set(names)), "jede Datei nur einmal", len(names))
+    t.equal(len([url for url in app.services.requests if url.endswith("latest.json")]), 1, "das Verzeichnis einmal")
+    app.js("() => window.state.map.instance.setZoom(4)")
+    app.pause(1500)
+    t.check(any(name.startswith("eu") for name in files()), "beim Herauszoomen kommt ICON-EU dazu")
+    t.close(app)
+
+    services = Services()
+    services.down.add(RAIN_MAP)
+    app = t.open(PHONE, services=services)
+    app.allowed_logs = [r"status of 503"]
+    open_map(app)
+    tap(app)
+    for clock, temp in temps.items():
+        go_to(app, clock)
+        app.pause(500)
+        t.equal(app.text("#mpw-temp-val"), temp, f"ohne die Dateien nennt Open-Meteo dieselbe Temperatur, {clock[8:].replace('T', '., ')} Uhr")
+    t.check(1 <= len(asked_open_meteo(app)) <= 3, "  mit wenigen Abrufen", len(asked_open_meteo(app)))
     t.close(app)
 
 
@@ -448,6 +494,7 @@ def run(t):
     test_desktop(t)
     test_steady_picture(t)
     test_fine_forecast(t)
+    test_own_values(t)
     test_without_rain_map(t)
     test_failures(t)
     test_no_selection(t)

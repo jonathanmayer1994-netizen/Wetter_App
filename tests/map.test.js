@@ -193,10 +193,19 @@ test('geladen wird nur, was fehlt; nach einem Ausfall wartet die Karte', async (
 
 test('Luftdruck: Linienabstand und Kerne nur im großen Maßstab', () => {
   assert.deepEqual([5, 12, 30, 60].map(isobarStep), [1, 2, 4, 8]);
-  const values = [1010, 1010, 1010, 1010, 1022, 1010, 1010, 1010, 1010];
-  const grid = (step) => ({ lattice: { step, lonStep: step * 1.5, row0: 10, col0: 2, rows: 3, cols: 3 }, layers: { pressure: Float32Array.from(values) } });
-  assert.deepEqual(pressureCenters(grid(4)), [{ lat: 44, lon: 18, pressure: 1022, isHigh: true }]);
-  assert.deepEqual(pressureCenters(grid(0.5)), []);
+  // Überall 1010 hPa, außer an den genannten Punkten (Zeile, Spalte im Ausschnitt)
+  const grid = (step, size, row0, col0, peaks) => {
+    const pressure = new Float32Array(size * size).fill(1010);
+    for (const [row, col, value] of peaks) pressure[row * size + col] = value;
+    return { lattice: { step, lonStep: step * 1.5, row0, col0, rows: size, cols: size }, layers: { pressure } };
+  };
+  assert.deepEqual(pressureCenters(grid(4, 5, 10, 2, [[2, 2, 1022]])), [{ lat: 48, lon: 24, pressure: 1022, isHigh: true }]);
+  assert.deepEqual(pressureCenters(grid(0.5, 5, 90, 10, [[2, 2, 1022]])), [], 'ein kleiner Ausschnitt zeigt keine Kerne');
+  // Auf dem feinen Gitter zählt nur jeder vierte Punkt; eine einzelne Zacke dazwischen ist kein Hoch
+  const fine = [[8, 8, 1022], [5, 5, 1040], [12, 13, 990]];
+  assert.deepEqual(pressureCenters(grid(0.5, 20, 88, 8, fine)), [{ lat: 48, lon: 12, pressure: 1022, isHigh: true }]);
+  // Beim Verschieben um einen Punkt bleibt der Kern derselbe
+  assert.deepEqual(pressureCenters(grid(0.5, 20, 89, 9, fine.map(([row, col, value]) => [row - 1, col - 1, value]))), [{ lat: 48, lon: 12, pressure: 1022, isHigh: true }]);
 });
 
 test('Pollen an einer Stelle: stärkste Art zuerst, ohne Daten keine Angabe', () => {

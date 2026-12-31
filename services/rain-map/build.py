@@ -1,4 +1,4 @@
-"""BEST WEATHER — bereitet die Regenvorhersage des DWD für die Karte auf
+"""BEST WEATHER — bereitet die Vorhersagen des DWD für die Karte auf: hier den Regen, in values.py alle übrigen Werte
 
 Aufruf: python build.py ORDNER [--correction korrektur.json]
 
@@ -8,8 +8,8 @@ Aufruf: python build.py ORDNER [--correction korrektur.json]
 Hat check.py eine Korrektur freigegeben, wird sie auf die veröffentlichten Läufe angewendet (learn.py).
 
 Der Ordner bleibt zwischen zwei Aufrufen erhalten; was schon da ist, wird nicht neu gerechnet. Der Lauf davor bleibt liegen, weil offene
-Apps ihn noch benutzen. Ist der DWD nicht erreichbar, bleibt alles, wie es ist. Erst wenn beide Modelle zu alt für die App sind, meldet
-das Skript einen Fehler.
+Apps ihn noch benutzen. Ist der DWD nicht erreichbar, bleibt alles, wie es ist. Was für die App zu alt ist, steht unter `stale` im Ergebnis;
+der Ablauf meldet es erst nach dem Veröffentlichen als Fehler, damit alles Übrige trotzdem erscheint.
 """
 
 import argparse
@@ -21,6 +21,7 @@ import shutil
 import numpy as np
 
 import learn
+import values
 from dwd import UTC, Regridder, has_step, load_rates, newest_runs
 from radar import learned_share
 from rainpack import BLOCK_STEPS, FORMAT, GRID, RATE_MINUTES, STEP_MINUTES, TILE, encode_rates, write_run
@@ -61,6 +62,14 @@ def read_known(site):
     try:
         known = json.loads((site / "latest.json").read_text())
         return known["models"] if all(known[key] == value for key, value in LAYOUT.items()) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def read_values(site):
+    """Eintrag der Kartenwerte, den values.py ins Verzeichnis geschrieben hat; er bleibt unverändert stehen."""
+    try:
+        return {"values": json.loads((site / "latest.json").read_text())["values"]}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
 
@@ -116,7 +125,8 @@ def build(root, now, tables=None):
         print(f"{model}: Lauf {run_text}, {len(files)} Dateien, {size:.1f} MB{', angepasst' if table else ''}")
     if has_changed:
         source = SOURCE + (CORRECTED if any(entry.get("corrected") for entry in models.values()) else "")
-        (site / "latest.json").write_text(json.dumps({**LAYOUT, "source": source, "builtAt": f"{now:%Y-%m-%dT%H:%M}Z", "models": models}))
+        manifest = {**LAYOUT, "source": source, "builtAt": f"{now:%Y-%m-%dT%H:%M}Z", "models": models, **read_values(site)}
+        (site / "latest.json").write_text(json.dumps(manifest))
     prune(root, now)
     return has_changed, models
 
@@ -134,8 +144,10 @@ if __name__ == "__main__":
     options = parser.parse_args()
     started = dt.datetime.now(UTC)
     changed, current = build(options.folder, started, read_tables(options.correction))
+    values_changed, values_current = values.build(options.folder)
+    stale = " und ".join(name for name, usable in (("Regen", is_usable(current, started)), ("Kartenwerte", values.is_usable(values_current, started))) if not usable)
+    if stale:
+        print(f"Zu alt für die App: {stale}")
     if options.output:
         with options.output.open("a") as output:
-            output.write(f"changed={str(changed).lower()}\n")
-    if not is_usable(current, started):
-        raise SystemExit("Beide Modelle sind zu alt: Die App zeigt jetzt die stündlichen Raster")
+            output.write(f"changed={str(changed or values_changed).lower()}\nstale={stale}\n")

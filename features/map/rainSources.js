@@ -13,7 +13,7 @@
 
 import { RAIN_RASTER } from './rainFile.js';
 import { withPatternMargin } from './rainPattern.js';
-import { fetchRain, readRain } from './rainReader.js';
+import { fetchMapFile, readRain } from './rainReader.js';
 
 const HOUR = 60 * 60 * 1000;
 const GEOSPHERE_URL = 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/nwp-v2-1h-1km';
@@ -61,7 +61,7 @@ export function geosphereUrl({ row0, row1, col0, col1 }, startMs, endMs) {
 
 /** @type {RainSource['load']} */
 async function loadGeosphere({ area, startMs, endMs }, keep) {
-  const res = await fetchRain(geosphereUrl(area, startMs, endMs), GEOSPHERE_TIMEOUT_MS);
+  const res = await fetchMapFile(geosphereUrl(area, startMs, endMs), GEOSPHERE_TIMEOUT_MS);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const file = await readRain([await res.arrayBuffer()]);
   for (let ms = startMs; ms < endMs; ms += HOUR) keep(ms, file);
@@ -99,7 +99,7 @@ function dwdLoader(model) {
   /** Eine Datei oder null, wenn der Lauf sie nicht enthält; das meldet der Dienst als Text statt als Bild. */
   async function loadFile(url, triesLeft = 1) {
     try {
-      const res = await fetchRain(url, DWD_TIMEOUT_MS);
+      const res = await fetchMapFile(url, DWD_TIMEOUT_MS);
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       return res.ok && (res.headers.get('content-type') || '').startsWith('image/tiff') ? await res.arrayBuffer() : null;
     } catch (err) {

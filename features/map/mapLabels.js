@@ -1,6 +1,6 @@
 /**
  * BEST WEATHER — Zahlen auf der Karte
- * Werte des Wettermodells genau an seinen Gitterpunkten, nichts dazwischen. Zu dicht liegende Punkte fallen weg.
+ * Werte genau an den Punkten des Kartengitters, nichts dazwischen. Zu dicht liegende Punkte fallen weg.
  */
 
 import { convertTemp } from '../../core/forecastIndex.js';

@@ -95,7 +95,7 @@ python3 tests/e2e/visual_matrix.py      # alle Zielgeräte
 | `data/` | feste Listen: Beispieltouren, Webcams, Quellen | reine Helfer aus `core/`, etwa `domUtils.js` |
 | `styles/` | CSS | nur CSS |
 | `services/push-relay/` | Cloudflare Worker | reine Rechenmodule aus `core/` |
-| `services/rain-map/` | Aufbereitung der Regenkarte (Python) | nur eigene Dateien |
+| `services/rain-map/` | Aufbereitung der Kartendaten (Python) | nur eigene Dateien |
 | `tests/` | Tests | allen |
 
 **Richtung der Abhängigkeiten:** `features` → `engines` → `core`.
@@ -595,11 +595,12 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 
 ### Regenkarte (`services/rain-map/`)
 
-- Das Dateiformat steht in `rainpack.py` und `features/map/rainPack.js`. Wer es ändert, ändert beide, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster, statt etwas Falsches zu zeigen.
-- Der Ablauf rechnet um, er deutet nicht: keine Glättung, keine ergänzten Einzelheiten. Alles Weitere entscheidet die App.
+- Es gibt zwei Dateiformate: für den Regen `rainpack.py` und `features/map/rainPack.js`, für alle übrigen Kartenwerte `valuepack.py` und `features/map/valuePack.js`. Wer eines ändert, ändert beide Seiten, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster und das Punktgitter, statt etwas Falsches zu zeigen.
+- Der Ablauf rechnet um, er deutet nicht: Regen übernimmt die nächste Modellzelle, die übrigen Werte sind das Mittel der Zellen um ihren Punkt. Keine weitere Glättung, keine ergänzten Einzelheiten. Alles Weitere entscheidet die App.
 - Einzige Ausnahme ist die gelernte Regenstärke (`learn.py`). Sie gilt nur, wenn die Probe an fremden Tagen einen klaren Vorteil zeigt. Die Schwellen dafür werden nicht gelockert, damit sie öfter gilt. Gelernt wird nur aus Regenmessern und unveränderten Läufen.
+- Kartenwerte in Europa kommen nie von Open-Meteo, solange die eigenen Dateien da sind. Eine neue Ebene bekommt ihre Größe in `valuepack.py`, keinen weiteren Abruf.
 - Python-Pakete stehen mit fester Version in `requirements.txt`. Tests: `python -m unittest` im Ordner.
-- Der Ablauf im Repository `regenkarte` holt sich den Code stündlich von `main`. Eine Änderung hier gilt also ohne weiteres Veröffentlichen.
+- Der Ablauf im Repository `regenkarte` holt sich den Code bei jedem Lauf von `main`, etwa alle halbe Stunde. Eine Änderung hier gilt also ohne weiteres Veröffentlichen.
 - Dort und hier gibt es dafür keine Schlüssel, kein weiteres Konto und keine Kosten. Das bleibt so.
 
 ---

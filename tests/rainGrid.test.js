@@ -343,9 +343,15 @@ test('das Modellgitter wird gröber, wenn das Budget der freien Abrufe verbrauch
   const [inside, outside] = [bounds, { south: 6, north: 8, west: 80, east: 82 }];
   localStorage.clear();
   assert.deepEqual([viewPoints(inside, now), viewPoints(outside, now)], [VIEW_POINTS.usual, VIEW_POINTS.rain], 'in Europa zeichnen die Raster den Regen');
-  for (let i = 0; i < 6; i++) rememberLoad(240, now);
+  const load = (times, atMs) => { for (let i = 0; i < times; i++) rememberLoad(240, atMs); };
+  load(2, now);
+  assert.equal(viewPoints(outside, now), VIEW_POINTS.rain, 'unter der Grenze bleibt es fein');
+  load(1, now);
   assert.equal(viewPoints(outside, now), VIEW_POINTS.few);
   assert.equal(viewPoints(outside, now + 1.1 * HOUR), VIEW_POINTS.rain, 'nach einer Stunde wieder fein');
+  load(2, now + 1.1 * HOUR);
+  assert.equal(viewPoints(outside, now + 3 * HOUR), VIEW_POINTS.few, 'auch der ganze Tag hat eine Grenze');
+  assert.equal(viewPoints(outside, now + 26 * HOUR), VIEW_POINTS.rain);
   localStorage.setItem('bw_map_points_v1', '{"kaputt":');
   assert.equal(viewPoints(outside, now + 3 * HOUR), VIEW_POINTS.rain, 'ein kaputter Speicher stört nicht');
   localStorage.clear();

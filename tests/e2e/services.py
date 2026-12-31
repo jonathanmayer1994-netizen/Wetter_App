@@ -23,6 +23,14 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 CET = timezone(timedelta(hours=1))
 RAIN_MAP = "jonathanmayer1994-netizen.github.io"
+#: Kartenwerte wie in services/rain-map/values.py: Beginn des Laufs, Stunden, Ausschnitt (Süd, Nord, West, Ost), Punktabstände
+MAP_VALUES = {"d2": (10, 48, (43.25, 58, -3.75, 20.25), (0.0625, 0.125, 0.25)), "eu": (7, 60, (34.5, 70.4, -12, 35.25), (0.125, 0.25, 0.5, 1, 2))}
+VALUE_GROUPS = {
+    "surface": {"temperature_2m": 0.2, "relative_humidity_2m": 1, "precipitation": 0.1, "snowfall": 0.1, "weather_code": 1, "cloud_cover_low": 4},
+    "wind": {"wind_speed_10m": 1, "wind_direction_10m": 4, "wind_gusts_10m": 1},
+    "sky": {"cloud_cover": 2, "pressure_msl": 0.2, "cape": 20},
+}
+VALUES_AS_DIFFERENCE = {"temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "pressure_msl"}
 MAP_TILE = Path(__file__).parent.parent / "fixtures/map-14.pbf"
 NOW = datetime(2026, 11, 24, 13, 20, tzinfo=CET)
 TODAY = NOW.replace(hour=0, minute=0)
@@ -436,12 +444,37 @@ class Services:
             models = {model: {"run": f"{run:%Y-%m-%dT%H:%MZ}", "steps": sum(map(len, blocks)), "blocks": [("1" if any(block) else "0") * 100 for block in blocks]}
                       for model, (run, blocks) in runs.items()}
             return 200, {"format": 2, "grid": {"lat0": 43.2, "lon0": -3.8, "latStep": 0.02, "lonStep": 0.03, "rows": 740, "cols": 800},
-                         "tile": 80, "stepMinutes": 30, "rateMinutes": 15, "blockSteps": 12, "models": models}, "application/json"
+                         "tile": 80, "stepMinutes": 30, "rateMinutes": 15, "blockSteps": 12, "models": models, "values": self.value_runs()}, "application/json"
+        if path.startswith("values-"):
+            return self.value_tile(path)
         model, stamp, block, row = re.fullmatch(r"(\w+)-(\d{10})/(\d)-(\d)-\d\.bin", path).groups()
         run, blocks = runs[model]
         if stamp != f"{run:%Y%m%d%H}":
             return 404, {}, "application/json"
         return 200, rain_tile(blocks[int(block)], 20 if row == "9" else 80), "application/octet-stream"
+
+    def value_runs(self):
+        """Verzeichnis der Kartenwerte; in jedem Ausschnitt gibt es überall Werte."""
+        models = {}
+        for model, (start, hours, (south, north, west, east), steps) in MAP_VALUES.items():
+            levels = []
+            for step in steps:
+                row0, col0 = math.ceil(south / step), math.ceil(west / step / 1.5)
+                rows, cols = math.floor(north / step) - row0 + 1, math.floor(east / step / 1.5) - col0 + 1
+                levels.append({"step": step, "row0": row0, "col0": col0, "rows": rows, "cols": cols, "tiles": "1" * (-(-rows // 24) * -(-cols // 24))})
+            run = NOW.replace(hour=start, minute=0).astimezone(timezone.utc)
+            models[model] = {"run": f"{run:%Y-%m-%dT%H:%MZ}", "hours": hours, "levels": levels}
+        return {"format": 1, "tile": 24, "blockHours": 12, "lonFactor": 1.5, "models": models}
+
+    def value_tile(self, path):
+        """Ein Feld der Kartenwerte mit überall denselben Werten, für 700 m Höhe wie das Punktgitter."""
+        model, stamp, group, block = re.fullmatch(r"values-(\w+)-(\d{10})/[\d.]+/(\w+)-(\d)-\d+-\d+\.bin", path).groups()
+        start, hours, *_ = MAP_VALUES[model]
+        run, first = NOW.replace(hour=start, minute=0), 12 * int(block)
+        if stamp != f"{run.astimezone(timezone.utc):%Y%m%d%H}" or first >= hours:
+            return 404, {}, "application/json"
+        rows = [self.hour_values(run + hour * HOUR, 700) for hour in range(first, min(first + 12, hours) + 1)]
+        return 200, value_file(group, tuple(tuple(row[name] for name in VALUE_GROUPS[group]) for row in rows)), "application/octet-stream"
 
     # --- Verteiler -------------------------------------------------------------------------------------------------
 
@@ -572,6 +605,26 @@ def rain_tiff(south, west, north, east, amount):
 def rain_tile(rates, rows):
     """Ein Feld der Regenkarte (services/rain-map/rainpack.py) mit überall derselben Rate je Bild."""
     return zlib.compress(b"".join(bytes([round(math.log2(rate / 0.1) * 4) + 1 if rate else 0]) * (80 * rows) for rate in rates))
+
+
+@lru_cache(maxsize=64)
+def value_file(group, hours):
+    """Ein Feld der Kartenwerte (services/rain-map/valuepack.py); `hours`: je Stunde die Werte der Gruppe."""
+    cells = 24 * 24
+    out = struct.pack("<h", 700) + bytes(2 * (cells - 1)) if group == "surface" else b""
+    for values, (name, step) in zip(zip(*hours), VALUE_GROUPS[group].items()):
+        numbers = [round(value / step) for value in values]
+        while max(numbers) - min(numbers) >= 255:
+            step *= 2
+            numbers = [round(value / step) for value in values]
+        codes = [number - min(numbers) for number in numbers]
+        out += struct.pack("<ff", min(numbers) * step, step)
+        if name in VALUES_AS_DIFFERENCE:
+            # Überall gleich: Nur der erste Punkt jeder Stunde unterscheidet sich, und zwar von der Stunde davor
+            out += b"".join(bytes([(code - before) % 256]) + bytes(cells - 1) for before, code in zip([0, *codes], codes))
+        else:
+            out += b"".join(bytes([code]) * cells for code in codes)
+    return zlib.compress(out)
 
 
 @lru_cache(maxsize=8)

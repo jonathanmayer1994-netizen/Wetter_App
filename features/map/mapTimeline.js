@@ -289,7 +289,7 @@ export function showUnifiedRadarFrame(index, options = {}) {
   updateMapSolarTransition(spec.frame.timestampMs);
   refreshScrubberHud(spec);
   if (state.map.instance) {
-    if (!options.isFast) ModelGrid.request(mapBounds(), 120);
+    ModelGrid.request(mapBounds(), { ms: spec.frame.timestampMs, delayMs: 120, isFast: options.isFast });
     if (isRainShown()) RainField.request(mapBounds(), spec.frame.timestampMs, 120);
   }
   renderFrame(spec, options);

@@ -2,17 +2,17 @@
  * BEST WEATHER — Gitter aus Vorhersagepunkten für die Karte
  *
  * Ein festes, weltweites Gitter: Beim Verschieben der Karte werden nur fehlende Punkte geladen. Zwischen den Punkten
- * wird gemittelt; wo ein Wert fehlt, bleibt er NaN und die Karte leer.
+ * wird gemittelt; wo ein Wert fehlt, bleibt er NaN und die Karte leer. Punkte aus eigenen Dateien (`packs`) gehen vor, abgefragt wird
+ * nur der Rest.
  */
 
 import { resilientFetch } from '../../httpClient.js';
+import { LON_FACTOR } from './valuePackSource.js';
 
 const RETRY_MS = 60 * 1000;
 const MAX_STORED = 1500;
 /** Zwischenstufen je Gitterzelle für runde Übergänge */
 const FINE = 6;
-/** Nach Osten ist der Punktabstand größer als nach Norden, weil die Längenkreise zusammenlaufen. */
-const LON_FACTOR = 1.5;
 const MAX_LAT = 84;
 
 /** @typedef {{ south: number, north: number, west: number, east: number }} Bounds */
@@ -129,7 +129,9 @@ export function nearestPoint(field, lat, lon) {
 export class PointGrid {
   /**
    * @param {{ label: string, endpoint: string, hourly: string[], layers: string[], steps: number[], maxPoints: number | ((bounds: Bounds) => number), onLoad?: (points: number) => void, ttlMs: number, staleMs: number,
-   *   valuesAt: (point: any, ms: number) => Record<string, any> | null }} config `layers` sind die Zahlenwerte aus `valuesAt`, aus denen gezeichnet wird
+   *   valuesAt: (point: any, ms: number) => Record<string, any> | null,
+   *   packs?: { source: typeof import('./valuePackSource.js').ValuePacks, maxPoints: number, needs: () => { groups: import('./valuePack.js').ValueGroup[], place: { lat: number, lon: number } | null } } }} config
+   *   `layers` sind die Zahlenwerte aus `valuesAt`, aus denen gezeichnet wird; `packs` nennt eigene Dateien und was davon gerade gebraucht wird
    */
   constructor(config) {
     this.config = config;
@@ -140,11 +142,19 @@ export class PointGrid {
     this.version = 0;
     this.isLoading = false;
     this.failedAt = 0;
-    /** @type {Bounds | null} */
-    this.next = null;
+    /** @type {{ bounds: Bounds, ms: number } | null} Ausschnitt und Zeit, für die zuletzt Werte gebraucht wurden */
+    this.wanted = null;
+    this.isOutdated = false;
     this.timer = null;
     /** @type {null | (() => void)} */
     this.onChange = null;
+    /** @type {{ key: string, lattice: Lattice } | null} */
+    this.chosen = null;
+    config.packs?.source.setOnChange(() => {
+      this.announce();
+      // Fallen die eigenen Dateien aus, springt der Dienst ein
+      if (config.packs.source.hasFailed && this.wanted) this.load();
+    });
   }
 
   /** true, wenn der letzte Abruf fehlschlug */
@@ -157,16 +167,37 @@ export class PointGrid {
     return typeof maxPoints === 'function' ? maxPoints(bounds) : maxPoints;
   }
 
-  latticeFor(bounds) {
-    return latticeFor(bounds, this.config.steps, this.maxPoints(bounds));
+  /**
+   * Gitter des Ausschnitts: das feinste, das ganz in eigenen Dateien steht, sonst eines, für das nur wenige Punkte abzufragen sind.
+   * @param {Bounds} bounds
+   * @returns {Lattice}
+   */
+  latticeFor(bounds, ms = Date.now()) {
+    const { steps, packs } = this.config;
+    const limit = this.maxPoints(bounds);
+    const packSteps = packs ? packs.source.stepsAt(ms) : [];
+    const key = [bounds.south, bounds.north, bounds.west, bounds.east, limit, ...packSteps].join('|');
+    if (this.chosen?.key === key) return this.chosen.lattice;
+    const own = packSteps.map((step) => latticeWithStep(bounds, step)).filter((lattice) => sizeOf(lattice) <= packs.maxPoints)
+      .map((lattice) => ({ lattice, open: packs.source.openPoints(lattice, ms) }));
+    const best = own.find(({ open }) => open === 0)
+      ?? own.find(({ lattice, open }) => lattice.step >= steps[0] && open <= limit && open < sizeOf(lattice));
+    this.chosen = { key, lattice: best?.lattice ?? latticeFor(bounds, steps, limit) };
+    return this.chosen.lattice;
   }
 
-  /** Lädt fehlende oder abgelaufene Punkte des Ausschnitts, sobald die Karte ruht. */
-  request(bounds, delayMs = 450) {
+  /**
+   * Lädt, was dem Ausschnitt fehlt oder abgelaufen ist, sobald die Karte ruht. Beim Abspielen und Ziehen (`isFast`) ruht sie nie, dann
+   * wird in festem Takt geladen.
+   * @param {Bounds} bounds
+   */
+  request(bounds, { ms = Date.now(), delayMs = 450, isFast = false } = {}) {
+    this.wanted = { bounds, ms };
+    if (isFast && this.timer) return;
     this.cancelRequest();
     this.timer = setTimeout(() => {
       this.timer = null;
-      this.load(bounds);
+      this.load();
     }, delayMs);
   }
 
@@ -175,7 +206,9 @@ export class PointGrid {
     this.timer = null;
   }
 
-  missingPoints(lattice) {
+  /** Punkte, die der Dienst liefern muss. */
+  missingPoints(lattice, ms) {
+    const { packs, ttlMs } = this.config;
     const list = [];
     for (let r = 0; r < lattice.rows; r++) {
       for (let c = 0; c < lattice.cols; c++) {
@@ -184,7 +217,8 @@ export class PointGrid {
         const lat = row * lattice.step;
         if (Math.abs(lat) > 90) continue;
         const known = this.points.get(key);
-        if (!known || Date.now() - known.fetchedAt > this.config.ttlMs) list.push({ key, lat, lon: col * lattice.lonStep });
+        if (known && Date.now() - known.fetchedAt <= ttlMs) continue;
+        if (!packs?.source.covers(lattice.step, row, col, ms)) list.push({ key, lat, lon: col * lattice.lonStep });
       }
     }
     return list;
@@ -204,15 +238,36 @@ export class PointGrid {
     return read;
   }
 
-  async load(bounds) {
+  announce() {
+    this.version++;
+    this.fields.clear();
+    this.onChange?.();
+  }
+
+  /** @param {Bounds} [bounds] ohne Angabe gilt, was zuletzt gewünscht war */
+  async load(bounds, ms = Date.now()) {
+    if (bounds) this.wanted = { bounds, ms };
     if (this.isLoading) {
-      this.next = bounds;
+      this.isOutdated = true;
       return;
     }
-    if (Date.now() - this.failedAt < RETRY_MS) return;
-    const wanted = this.missingPoints(this.latticeFor(bounds));
-    if (!wanted.length) return;
     this.isLoading = true;
+    try {
+      const { packs } = this.config;
+      await packs?.source.check();
+      const now = this.wanted;
+      this.isOutdated = false;
+      const lattice = this.latticeFor(now.bounds, now.ms);
+      packs?.source.request({ lattice, ms: now.ms, ...packs.needs() });
+      await this.loadPoints(this.missingPoints(lattice, now.ms));
+    } finally {
+      this.isLoading = false;
+      if (this.isOutdated) this.load();
+    }
+  }
+
+  async loadPoints(wanted) {
+    if (!wanted.length || Date.now() - this.failedAt < RETRY_MS) return;
     this.config.onLoad?.(wanted.length);
     try {
       const url = `${this.config.endpoint}?latitude=${wanted.map((p) => rounded(p.lat)).join(',')}&longitude=${wanted.map((p) => rounded(wrapLon(p.lon))).join(',')}` +
@@ -227,25 +282,21 @@ export class PointGrid {
     } catch (err) {
       this.failedAt = Date.now();
       console.warn(`[Karte] ${this.config.label} nicht erreichbar:`, err?.message || err);
-    } finally {
-      this.isLoading = false;
-      this.version++;
-      this.fields.clear();
-      this.onChange?.();
-      const next = this.next;
-      this.next = null;
-      if (next) this.request(next, 0);
     }
+    this.announce();
   }
 
   /** Punkte eines Gitterausschnitts, soweit vorhanden. */
-  collect(lattice) {
+  collect(lattice, ms) {
+    const { packs } = this.config;
+    const readPack = packs?.source.reader(lattice.step, ms, packs.needs().groups);
     const found = [];
     let count = 0;
     for (let r = 0; r < lattice.rows; r++) {
       for (let c = 0; c < lattice.cols; c++) {
-        const point = this.points.get(pointKey(lattice.step, lattice.row0 + r, lattice.col0 + c));
-        const isUsable = Boolean(point && Date.now() - point.fetchedAt <= this.config.staleMs);
+        const own = readPack?.(lattice.row0 + r, lattice.col0 + c);
+        const point = own ?? this.points.get(pointKey(lattice.step, lattice.row0 + r, lattice.col0 + c));
+        const isUsable = Boolean(own || (point && Date.now() - point.fetchedAt <= this.config.staleMs));
         if (isUsable) count++;
         found.push(isUsable ? point : null);
       }
@@ -260,18 +311,18 @@ export class PointGrid {
    * @returns {ModelField | null}
    */
   fieldAt(ms, bounds) {
-    const { steps, valuesAt, layers } = this.config;
-    const best = this.latticeFor(bounds);
-    const key = `${this.version}|${best.step}:${best.row0}:${best.col0}:${best.rows}:${best.cols}|${Math.round(ms / 1000)}`;
+    const { steps, valuesAt, layers, packs } = this.config;
+    const best = this.latticeFor(bounds, ms);
+    const key = `${this.version}|${packs?.needs().groups ?? ''}|${best.step}:${best.row0}:${best.col0}:${best.rows}:${best.cols}|${Math.round(ms / 1000)}`;
     const known = this.fields.get(key);
     if (known !== undefined) return known;
 
-    let chosen = { lattice: best, ...this.collect(best) };
+    let chosen = { lattice: best, ...this.collect(best, ms) };
     if (chosen.share < 1) {
-      for (const step of steps) {
+      for (const step of new Set([...(packs?.source.stepsAt(ms) ?? []), ...steps])) {
         const lattice = latticeWithStep(bounds, step);
         if (step === best.step || sizeOf(lattice) > MAX_STORED) continue;
-        const other = this.collect(lattice);
+        const other = this.collect(lattice, ms);
         if (other.share > chosen.share) chosen = { lattice, ...other };
       }
     }

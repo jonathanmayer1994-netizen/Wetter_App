@@ -171,21 +171,30 @@ export function isobarStep(range) {
   return range < 8 ? 1 : (range < 20 ? 2 : (range < 45 ? 4 : 8));
 }
 
-/** Hoch- und Tiefdruckkerne: Gitterpunkte, die alle Nachbarn über- oder unterbieten. Nur im großen Maßstab, sonst täuscht das Gebirge welche vor. */
+/** Abstand der Punkte, unter denen ein Kern gesucht wird, in Grad Breite. Enger täuscht das Gebirge welche vor. */
+const CENTER_STEP = 2;
+/** Mit weniger Reihen oder Spalten ist der Ausschnitt zu klein für ein Hoch oder Tief. */
+const CENTER_MIN_POINTS = 5;
+
+/** Hoch- und Tiefdruckkerne: Punkte, die alle Nachbarn über- oder unterbieten. Nur im großen Maßstab. */
 export function pressureCenters({ lattice, layers: { pressure } }) {
   const { rows, cols, step, lonStep, row0, col0 } = lattice;
-  if (step < 2) return [];
+  const every = Math.max(1, Math.round(CENTER_STEP / step));
+  // Nur Gitterpunkte, die auch das gröbere Gitter hätte: Beim Verschieben bleibt die Auswahl dieselbe
+  const pick = (first, count) => Array.from({ length: count }, (_, i) => i).filter((i) => (first + i) % every === 0);
+  const [pickedRows, pickedCols] = [pick(row0, rows), pick(col0, cols)];
+  if (pickedRows.length < CENTER_MIN_POINTS || pickedCols.length < CENTER_MIN_POINTS) return [];
   const centers = [];
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const value = pressure[r * cols + c];
+  for (let r = 1; r < pickedRows.length - 1; r++) {
+    for (let c = 1; c < pickedCols.length - 1; c++) {
+      const value = pressure[pickedRows[r] * cols + pickedCols[c]];
       const around = [];
-      for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y !== r || x !== c) around.push(pressure[y * cols + x]);
+      for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y !== r || x !== c) around.push(pressure[pickedRows[y] * cols + pickedCols[x]]);
       if (Number.isNaN(value) || around.some(Number.isNaN)) continue;
       const mean = around.reduce((a, b) => a + b, 0) / around.length;
       const isHigh = around.every((v) => v < value);
       if ((isHigh || around.every((v) => v > value)) && Math.abs(value - mean) >= 1) {
-        centers.push({ lat: (row0 + r) * step, lon: (col0 + c) * lonStep, pressure: value, isHigh });
+        centers.push({ lat: (row0 + pickedRows[r]) * step, lon: (col0 + pickedCols[c]) * lonStep, pressure: value, isHigh });
       }
     }
   }
