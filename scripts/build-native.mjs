@@ -1,6 +1,6 @@
 /**
  * Bündelt den Teil der App, der auf dem iPhone ohne WebView läuft, als klassische Skripte für JavaScriptCore
- * (dist-ios/native/): Pollen-Alarm sowie Widgets, Sperrbildschirm und Siri.
+ * (dist-ios/native/): Pollen-Alarm, CarPlay sowie Widgets, Sperrbildschirm und Siri.
  */
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -8,7 +8,8 @@ import { build } from 'vite';
 
 const SCRIPTS = [
   { file: 'pollenAlarm.js', entry: 'core/pollenAlarmPlan.js', name: 'BWPollenAlarm', check: 'pollenAlarmUrls({ lat: 47, lon: 10 })' },
-  { file: 'widget.js', entry: 'core/widgetForecast.js', name: 'BWWidget', check: 'widgetUrls({ lat: 47, lon: 10 }, 0)' }
+  { file: 'widget.js', entry: 'core/widgetForecast.js', name: 'BWWidget', check: 'widgetUrls({ lat: 47, lon: 10 }, 0)' },
+  { file: 'carplay.js', entry: 'core/driveWeather.js', name: 'BWDrive', check: 'drive({ nowMs: 0, place: { name: "Ort", lat: 47, lon: 10 } })' }
 ];
 
 for (const { file, entry, name, check } of SCRIPTS) {

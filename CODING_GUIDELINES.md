@@ -633,7 +633,7 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 
 ### Skripte ohne WebView
 
-`core/widgetForecast.js` und `core/pollenAlarmPlan.js` laufen in JavaScriptCore. Dort fehlen `fetch`, `URLSearchParams`, `localStorage`, `window` und `document`. Laden übernimmt Swift. `npm run build:ios` startet beide Skripte in einer leeren Umgebung und bricht ab, wenn etwas fehlt.
+`core/widgetForecast.js`, `core/driveWeather.js` (CarPlay) und `core/pollenAlarmPlan.js` laufen in JavaScriptCore. Dort fehlen `fetch`, `URLSearchParams`, `localStorage`, `window` und `document`. Laden übernimmt Swift. `npm run build:ios` startet alle drei Skripte in einer leeren Umgebung und bricht ab, wenn etwas fehlt.
 
 ### Regeln von Apple
 

@@ -10,7 +10,7 @@ import { isInRadarCoverage, RADAR_STEP_MS } from './dwdRadar.js';
 
 const MINUTE = 60 * 1000;
 /** Älter darf die letzte Messung nicht sein, sonst gilt nur noch die Modellvorhersage. */
-const MAX_RUN_AGE_MS = 25 * MINUTE;
+export const RADAR_MAX_AGE_MS = 25 * MINUTE;
 
 export function parsePointRadar(json, nowMs = Date.now()) {
   const pos = json?.latlon_position;
@@ -28,7 +28,7 @@ export function parsePointRadar(json, nowMs = Date.now()) {
     // 0,01 mm je 5 Minuten → mm je Stunde
     steps.push({ ms, rate: Math.round(raw * 1.2) / 10, isForecast: ms > run });
   }
-  if (steps.length < 6 || nowMs - runMs > MAX_RUN_AGE_MS) return null;
+  if (steps.length < 6 || nowMs - runMs > RADAR_MAX_AGE_MS) return null;
   return { runMs, steps: steps.sort((a, b) => a.ms - b.ms) };
 }
 

@@ -6,6 +6,7 @@
  * Die Vorhersage behält Swift einige Stunden, das Radar kommt jedes Mal neu.
  */
 
+import { symbolOf } from './appleSymbols.js';
 import { describeConditions, formatRate, hourAt, weatherAt } from './conditions.js';
 import { formatTemp } from './domUtils.js';
 import { buildForecastUrl, prepareForecast } from './forecast.js';
@@ -21,14 +22,6 @@ const FINE_STEPS = 8;
 const LAST_HOUR = 12;
 const HOURS_AHEAD = 6;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
-
-/** Bildzeichen von Apple zu den Symbolen der App. */
-const SYMBOLS = {
-  '☀️': 'sun.max.fill', '🌤️': 'cloud.sun.fill', '⛅': 'cloud.sun.fill', '☁️': 'cloud.fill', '🌙': 'moon.stars.fill', '🌙☁️': 'cloud.moon.fill',
-  '🌦️': 'cloud.sun.rain.fill', '🌧️': 'cloud.rain.fill', '🌨️': 'cloud.snow.fill', '❄️': 'cloud.snow.fill', '🌫️': 'cloud.fog.fill',
-  '⛈️': 'cloud.bolt.rain.fill', '🧊': 'cloud.sleet.fill'
-};
-const symbolOf = ({ icon, phase }) => (phase === 'sleet' || phase === 'freezing_rain' ? 'cloud.sleet.fill' : SYMBOLS[icon] || 'cloud.fill');
 
 /** Adressen für einen Ort. Gebraucht werden der laufende Tag und die Stunden danach. */
 export function widgetUrls({ lat, lon, elevation = null }, nowMs) {
