@@ -125,6 +125,7 @@ Temperatur, Wind, Wolken, Luftdruck, Gewitterneigung und Schnee zeichnet die Kar
 - Ab 70 % der eigenen Grenze entfallen verzichtbare Abrufe: Karte, Modellvergleich, Lernen. Die Vorhersage behält den Rest.
 - Ist die Grenze erreicht, kommt der gespeicherte Stand (bis 3 Stunden), danach der Ersatzdienst.
 - **Open-Meteo zählt die App als Ganzes**, nicht je Nutzer oder Anschluss (Auskunft vom Dezember 2026). Kein Gerät kennt den Verbrauch der anderen, die eigene Grenze verhindert nur Ausreißer. Entscheidend ist, wie viel ein Gerät im Schnitt braucht: geschätzt 140 Abrufe am Tag, also reicht der kostenlose Zugang für etwa 70 tägliche Nutzer. Mit den Kartenwerten von dort waren es rund 280 und 35.
+- **Widget und Siri der iOS-App** laden zusätzlich, auch ohne geöffnete App, das Widget etwa stündlich. Sie fragen deshalb nur ab, was sie zeigen (`isWidget` in `core/forecast.js`): 2,1 statt 4,6 Abrufe, bei stündlichem Laden rund 50 statt 110 am Tag. Verglichen an 63 Orten vom Meer bis 2.290 m mit 7.182 Ansichten: kein Unterschied in Temperatur, Symbol, Text und Regen. Die Luftschichten bleiben dabei, denn ohne sie stimmte Regen oder Schnee in knapp 3 % der Stunden nicht mehr überein.
 - Antwortet ein Dienst mit 429, fragt die App ihn für die verlangte Zeit nicht mehr.
 - Den Stand zeigt die App unter „Datenquellen“ › „Abrufe dieses Geräts“.
 

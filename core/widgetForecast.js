@@ -33,7 +33,7 @@ const symbolOf = ({ icon, phase }) => (phase === 'sleet' || phase === 'freezing_
 export function widgetUrls({ lat, lon, elevation = null }, nowMs) {
   if (!finite(lat) || !finite(lon)) return null;
   const radar = rainRadarUrl({ lat, lon }, nowMs);
-  return { forecast: buildForecastUrl({ lat, lon, elevation }, { days: 3 }), ...(radar ? { radar } : {}) };
+  return { forecast: buildForecastUrl({ lat, lon, elevation }, { isWidget: true }), ...(radar ? { radar } : {}) };
 }
 
 /** Regen der nächsten zwei Stunden aus dem Radar, sonst aus dem Wettermodell. */

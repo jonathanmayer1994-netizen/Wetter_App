@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { requestWeight } from '../core/apiBudget.js';
+import { buildForecastUrl } from '../core/forecast.js';
 import { buildWidget, widgetUrls } from '../core/widgetForecast.js';
 import { at, during, forecast, series } from './helpers/weather.js';
 
@@ -34,6 +36,32 @@ test('Widget: Adressen nennen den Ort höchstens auf 100 m genau', () => {
   assert.match(urls.radar, /lat=47\.726&lon=10\.314&/);
   assert.equal(widgetUrls({ lat: 36.7, lon: -4.4 }, NOW).radar, undefined, 'außerhalb der Radarabdeckung');
   assert.equal(widgetUrls({ lat: NaN, lon: 1 }, NOW), null);
+});
+
+test('Widget: fragt nur ab, was es zeigt, und kostet höchstens halb so viel wie die App', () => {
+  const place = { lat: 47.726, lon: 10.314, elevation: 674 };
+  const url = widgetUrls(place, NOW).forecast;
+  assert.ok(requestWeight(url) <= requestWeight(buildForecastUrl(place)) / 2, `${requestWeight(url)} Abrufe`);
+  const fields = new URL(url).searchParams.get('hourly').split(',');
+  // Ohne diese Werte zeigte das Widget nachts Sonne oder im Gebirge Regen statt Schnee
+  for (const key of ['is_day', 'snowfall', 'sunshine_duration', 'relative_humidity_925hPa', 'geopotential_height_850hPa']) assert.ok(fields.includes(key), key);
+});
+
+test('Widget: die aktuellen Werte kommen aus der Viertelstunde mit demselben Stempel', () => {
+  const weather = (current) => ({
+    ...withRain([]), current,
+    minutely_15: {
+      time: ['2026-07-01T14:00', '2026-07-01T14:15', '2026-07-01T14:30', '2026-07-01T14:45', '2026-07-01T15:00'],
+      temperature_2m: [21, 22, 26, 26, 26], precipitation: [0, 0.8, 0, 0, 0], weather_code: [1, 63, 1, 1, 1]
+    }
+  });
+  const now = (current) => buildWidget({ place, forecast: weather(current), nowMs: NOW }).entries[0];
+  const slim = now({ time: '2026-07-01T14:15', interval: 900, is_day: 1 });
+  assert.equal(slim.temp, '22°');
+  assert.equal(slim.label, 'Regen', '0,8 mm in 15 Minuten sind 3,2 mm je Stunde');
+  assert.deepEqual(slim, now({ time: '2026-07-01T14:15', interval: 900, is_day: 1, temperature_2m: 22, precipitation: 0.8, weather_code: 63 }), 'wie mit abgefragten Werten');
+  assert.equal(now({ time: '2026-07-01T14:15', interval: 900, is_day: 1, temperature_2m: 19 }).temp, '19°', 'gelieferte Werte gehen vor');
+  assert.equal(now({ time: '2026-07-01T13:45', interval: 900, is_day: 1 }).temp, '18°', 'ohne passende Viertelstunde gilt die Vorhersage der Stunde');
 });
 
 test('Widget: jetzt, Tageswerte und die nächsten Stunden', () => {

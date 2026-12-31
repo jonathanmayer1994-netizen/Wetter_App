@@ -29,6 +29,7 @@ const STALE_BEFORE_FALLBACK_MS = 3 * HOUR;
 /** Ab diesem Alter nennt die App den Stand ausdrücklich. */
 export const STALE_NOTICE_MS = 60 * MINUTE;
 
+const FORECAST_DAYS = 10;
 const CURRENT = [
   'temperature_2m', 'relative_humidity_2m', 'apparent_temperature', 'is_day', 'precipitation', 'snowfall', 'weather_code',
   'cloud_cover', 'pressure_msl', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'uv_index'
@@ -44,13 +45,20 @@ const TOUR_HOURLY = [
   'temperature_2m', 'apparent_temperature', 'is_day', 'precipitation_probability', 'precipitation', 'weather_code', 'visibility', 'wind_speed_10m',
   'wind_direction_10m', 'wind_gusts_10m', 'uv_index', 'cloud_cover', 'cape', 'snowfall', 'snow_depth', 'freezing_level_height', 'sunshine_duration'
 ];
+/** Was Widget und Siri zeigen. Sie laden auch ohne geöffnete App, deshalb zählt hier jedes Feld besonders. */
+const WIDGET_HOURLY = [
+  'temperature_2m', 'is_day', 'precipitation_probability', 'precipitation', 'weather_code', 'cloud_cover', 'snowfall', 'sunshine_duration'
+];
+const WIDGET_DAYS = 3;
 
 /**
  * Adresse der Vorhersage. Jeder Ort braucht Temperatur und Feuchte dreier Luftschichten für die Schneefallgrenze, Touren
- * nur die Temperatur. Weitere Schichten, Höhenwind und Strahlung gibt es für Berge.
+ * nur die Temperatur. Weitere Schichten, Höhenwind und Strahlung gibt es für Berge. Das Widget fragt weniger als die Hälfte ab;
+ * die aktuellen Werte dafür ergänzt `prepareForecast`.
  */
-export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, isTour = false, days = 10 } = {}) {
-  const hourly = new Set(isTour ? TOUR_HOURLY : HOURLY);
+export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, isTour = false, isWidget = false } = {}) {
+  const days = isWidget ? WIDGET_DAYS : FORECAST_DAYS;
+  const hourly = new Set(isTour ? TOUR_HOURLY : (isWidget ? WIDGET_HOURLY : HOURLY));
   const addLayers = (levels, values) => levels.forEach((hpa) => values.forEach((v) => hourly.add(`${v}_${hpa}hPa`)));
   if (isTour) {
     addLayers(BASE_LEVELS, ['temperature']);
@@ -68,7 +76,7 @@ export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, 
     longitude: Number(lon).toFixed(3),
     hourly: [...hourly].join(','),
     // Höchst- und Tiefstwerte kommen aus dem Modell selbst; sie treffen auch Spitzen zwischen den vollen Stunden
-    daily: isTour ? 'sunrise,sunset' : 'sunrise,sunset,temperature_2m_max,temperature_2m_min',
+    daily: [...(isWidget ? [] : ['sunrise', 'sunset']), ...(isTour ? [] : ['temperature_2m_max', 'temperature_2m_min'])].join(','),
     // Ohne forecast_hours liefert Open-Meteo bei past_hours 16 statt 10 Tage. Mit 241 ist auch die letzte Stunde des zehnten Tages dabei.
     past_hours: '24',
     forecast_hours: String(days * 24 + 1),
@@ -78,13 +86,23 @@ export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, 
   // Ohne bekannte Höhe rechnet der Wetterdienst mit seinem eigenen Geländemodell
   if (finite(elevation)) params.elevation = String(Math.round(elevation));
   if (!isTour) {
-    params.current = CURRENT.join(',');
+    params.current = isWidget ? 'is_day' : CURRENT.join(',');
     params.minutely_15 = QUARTER_HOURLY.join(',');
     params.past_minutely_15 = '4';
     params.forecast_minutely_15 = '24';
   }
   // Auch das Widget der iOS-App baut diese Adresse. Dort fehlt URLSearchParams
   return `${FORECAST_URL}?${Object.entries(params).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`;
+}
+
+/**
+ * Aktuelle Werte, die nicht mit abgefragt wurden, aus der Viertelstunde mit demselben Stempel. Dort stehen dieselben Zahlen
+ * (verglichen an 63 Orten im Dezember 2026). Wolken und Schneeanteil nimmt `weatherAt` aus den Stundenwerten.
+ */
+function completeCurrent({ current, minutely_15: quarters }) {
+  const i = current && !finite(current.temperature_2m) ? (quarters?.time || []).indexOf(current.time) : -1;
+  if (i < 0) return current;
+  return { ...current, ...Object.fromEntries(QUARTER_HOURLY.map((key) => [key, quarters[key]?.[i]])) };
 }
 
 /**
@@ -96,7 +114,7 @@ export function prepareForecast(raw) {
   if (!raw?.daily?.time?.length || !raw.hourly?.time?.length) return null;
   const hourly = validateHourlyWeather(raw.hourly);
   if (!hourly) return null;
-  const current = validateCurrentWeather(raw.current);
+  const current = validateCurrentWeather(completeCurrent(raw));
 
   completeLayers(hourly);
   const quarters = snowInsteadOfRain({ elevation: raw.elevation, hourly, current, minutely_15: raw.minutely_15 });
