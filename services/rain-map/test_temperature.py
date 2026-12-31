@@ -38,6 +38,41 @@ class Reading(unittest.TestCase):
         read = t.Reader(places(), 0.125, None, np.array([45.0, 47.0, 47.0]), np.array([10.0, 20.0, 10.0]), np.zeros(3))
         self.assertEqual(np.isnan(read(np.full(len(places()[0]), 280.0))).tolist(), [True, True, False])
 
+    def test_a_slow_run_continues_where_it_stopped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            part = pathlib.Path(folder) / "2026-12-31-d2.npz"
+            loaded = []
+
+            def field(url):
+                loaded.append(int(url[-13:-10]))
+                return url
+
+            def load(clock, stations=STATIONS[1:]):
+                loaded.clear()
+                with mock.patch.multiple(t, PARALLEL=1, lead_hours=lambda *_: [0, 1, 2, 3], cell_places=lambda _: places(),
+                                         download=field, read_grib=lambda url: np.full(len(places()[0]), 270.0 + int(url[-13:-10]))):
+                    with mock.patch.object(t.time, "monotonic", side_effect=clock):
+                        return t.load_model("d2", NOW, stations, part, 100)
+
+            with self.assertRaisesRegex(TimeoutError, "2 von 4"):
+                load([0, 99, 100, 101])
+            hours, rows = load([0, 1])
+            self.assertEqual((loaded, hours.tolist()), ([2, 3], [0, 1, 2, 3]), "nur der Rest wird geladen")
+            self.assertEqual(np.diff(rows[:, 0]).tolist(), [10, 10, 10], "jede Stunde behält ihre eigenen Werte")
+            load([])
+            self.assertEqual(loaded, [], "was fertig ist, wird nicht neu geladen")
+            load([0] * 4, [np.append(values, values[0]) for values in STATIONS[1:]])
+            self.assertEqual(loaded, [0, 1, 2, 3], "mit einer neuen Station beginnt der Lauf neu")
+
+    def test_an_error_keeps_what_was_loaded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            part = pathlib.Path(folder) / "2026-12-31-d2.npz"
+            fields = [np.full(len(places()[0]), 270.0), OSError("Leitung")]
+            with mock.patch.multiple(t, PARALLEL=1, lead_hours=lambda *_: [0, 1], cell_places=lambda _: places(), download=lambda _: None):
+                with mock.patch.object(t, "read_grib", side_effect=fields), self.assertRaises(OSError):
+                    t.load_model("d2", NOW, STATIONS[1:], part, float("inf"))
+            self.assertEqual(list(t.read_part(part, 2)), [0])
+
     def test_tenths_keep_gaps(self):
         np.testing.assert_array_equal(t.from_tenths(t.to_tenths(np.array([-12.34, np.nan, 0]))), [-12.3, np.nan, 0])
 

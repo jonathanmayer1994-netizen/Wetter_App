@@ -85,7 +85,7 @@ Den Stand nennt `korrektur.json` im Repository `regenkarte` in Worten. `lernen.j
 
 Heute lernt jedes Gerät die Temperatur selbst und braucht dafür Abrufe bei Open-Meteo. Das soll einmal für alle geschehen, aus Daten des DWD: ICON-D2, ICON-EU und dem KI-Modell AICON. Für AICON gibt es keine älteren Läufe zum Nachrechnen, und der DWD hebt nur einen Tag auf. Deshalb sammelt `temperature.py` schon jetzt mit.
 
-- **Vorhersage:** jeden Tag der Lauf von 0 Uhr UTC, bis 120 Stunden voraus, rund 120 kB
+- **Vorhersage:** jeden Tag der Lauf von 0 Uhr UTC, bis 120 Stunden voraus, rund 120 kB. Geladen werden dafür rund 270 MB. Dauert das länger als sechs Minuten, geht es beim nächsten Ablauf dort weiter, damit die Regenkarte nicht wartet.
 - **Messung:** alle Stunden eines Tages aus den Meldungen des DWD, rund 20 kB. Etwa zwei Drittel der Stationen melden stündlich, die übrigen alle drei oder sechs Stunden.
 - **Ablage:** `temperatur/` im Repository `regenkarte`, 75 Tage lang. Die App liest nichts davon.
 - **Wie abgelesen wird:** an den Punkten des Kartengitters und auf die Höhe der Station umgerechnet, also so, wie es auch die App könnte.

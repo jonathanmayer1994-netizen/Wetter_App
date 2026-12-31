@@ -51,7 +51,8 @@ jobs:
         working-directory: app/services/rain-map
         run: |
           python -m pip install --quiet -r requirements.txt
-          python -m unittest
+          # Mit --buffer erscheinen Warnungen aus den Tests nicht als echte
+          python -m unittest --buffer
 
       # Frühere Läufe; fehlen sie, entsteht alles neu
       - name: Restore earlier runs
@@ -87,10 +88,12 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
-      # Vor dem Sichern, weil die Messungen des laufenden Tages im Arbeitsordner liegen
+      # Vor dem Sichern, weil die Messungen des laufenden Tages im Arbeitsordner liegen. Es hört nach sechs Minuten selbst
+      # auf; die Grenze hier schützt die Regenkarte, falls es doch hängt.
       - name: Collect temperatures
         if: ${{ !cancelled() }}
         continue-on-error: true
+        timeout-minutes: 8
         run: python app/services/rain-map/temperature.py work .
 
       # Nur nach einem neuen Lauf, sonst füllten gleiche Stände den Speicher

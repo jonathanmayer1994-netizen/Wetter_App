@@ -17,6 +17,7 @@ import csv
 import datetime as dt
 import pathlib
 import re
+import time
 import urllib.error
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -47,6 +48,9 @@ MIN_STATIONS = 300
 DAY_CLOSES_AFTER = dt.timedelta(minutes=45)
 #: Zuletzt gemeldete Stunden bleiben 25 Stunden abrufbar; öfter als nötig wird nicht gefragt.
 REPORTS_EVERY = dt.timedelta(hours=5)
+#: Ein Lauf sind rund 270 MB. Meist dauert das eine halbe Minute, bei langsamer Leitung zum DWD waren es 19. Danach geht es beim nächsten Mal
+#: weiter, denn der ganze Ablauf samt Regenkarte darf nur 20 Minuten dauern.
+FORECAST_LIMIT_S = 6 * 60
 LINE = re.compile(r"(\d\d)\.(\d\d)\.(\d\d);(\d\d):00$")
 COLUMN = "dry_bulb_temperature_at_2_meter_above_ground"
 
@@ -96,15 +100,44 @@ def lead_hours(model, run, last):
     return [hour for hour in found if hour <= last]
 
 
-def load_run(run, lat, lon, height):
+def read_part(path, count):
+    """Stunde → Zeile aus einem angefangenen Lauf; fehlt er oder passt er nicht zu den Stationen, beginnt er neu."""
+    try:
+        with np.load(path) as saved:
+            return dict(zip(saved["hours"].tolist(), saved["rows"])) if saved["rows"].shape[1:] == (count,) else {}
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
+        return {}
+
+
+def load_model(name, run, places, part, deadline):
+    """Vorhandene Stunden eines Modells. Was bis zur Frist oder bis zu einem Fehler da ist, bleibt in `part` für das nächste Mal."""
+    model, grid, last, step, box = SOURCES[name]
+    hours = lead_hours(model, run, last)
+    rows = read_part(part, len(places[0]))
+    missing = [hour for hour in hours if hour not in rows]
+    if missing:
+        read = Reader(cell_places(grid), step, box, *places)
+
+        def load(hour):
+            if time.monotonic() < deadline:
+                rows[hour] = to_tenths(read(read_grib(download(field_url(model, "T_2M", run, hour * 60)))))
+
+        try:
+            with ThreadPoolExecutor(PARALLEL) as pool:
+                list(pool.map(load, missing))
+        finally:
+            if rows:
+                np.savez_compressed(part, hours=np.array(list(rows)), rows=np.stack(list(rows.values())))
+    if any(hour not in rows for hour in hours):
+        raise TimeoutError(f"{model} vom {run:%d.%m.}: {len(rows)} von {len(hours)} Stunden, der Rest folgt beim nächsten Lauf")
+    return np.array(hours, dtype=np.int16), np.stack([rows[hour] for hour in hours])
+
+
+def load_run(run, places, work, deadline):
     """Alle Modelle eines Laufs. Fehlt eines, kommt der Lauf später noch einmal dran."""
     found = {}
-    for name, (model, grid, last, step, box) in SOURCES.items():
-        read = Reader(cell_places(grid), step, box, lat, lon, height)
-        hours = lead_hours(model, run, last)
-        with ThreadPoolExecutor(PARALLEL) as pool:
-            rows = list(pool.map(lambda hour: to_tenths(read(read_grib(download(field_url(model, "T_2M", run, hour * 60))))), hours))  # noqa: B023
-        found[f"{name}_hours"], found[name] = np.array(hours, dtype=np.int16), np.stack(rows)
+    for name in SOURCES:
+        found[f"{name}_hours"], found[name] = load_model(name, run, places, work / f"{run:%Y-%m-%d}-{name}.npz", deadline)
     return found
 
 
@@ -115,15 +148,17 @@ def is_complete(run):
         return False
 
 
-def collect_forecast(folder, now, stations):
+def collect_forecast(work, folder, now, stations):
     """Der Lauf von 0 Uhr, einmal am Tag. Bis zum nächsten Morgen hält ihn der DWD bereit."""
     ids, *places = stations
+    work.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + FORECAST_LIMIT_S
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for run in (midnight - dt.timedelta(days=1), midnight):
         path = folder / f"vorhersage-{run:%Y-%m-%d}.npz"
         if path.exists() or not is_complete(run):
             continue
-        np.savez_compressed(path, stations=np.array(ids), **load_run(run, *places))
+        np.savez_compressed(path, stations=np.array(ids), **load_run(run, places, work, deadline))
         print(f"Temperatur: Vorhersage vom {run:%d.%m.%Y}, {path.stat().st_size / 1000:.0f} kB")
 
 
@@ -202,8 +237,9 @@ def collect(root, target, now):
     folder = target / "temperatur"
     folder.mkdir(parents=True, exist_ok=True)
     stations = read_stations()
+    work = root / "messungen"
     # Fällt eines aus, läuft das andere trotzdem
-    for step in (lambda: collect_reports(root / "messungen", folder, now, stations), lambda: collect_forecast(folder, now, stations)):
+    for step in (lambda: collect_reports(work, folder, now, stations), lambda: collect_forecast(work, folder, now, stations)):
         try:
             step()
         except (OSError, RuntimeError, ValueError) as err:
