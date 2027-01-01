@@ -69,7 +69,7 @@ export const SOURCE_GROUPS = [
   {
     id: 'air', icon: '🌿', title: 'Luft, Pollen und UV', short: 'Luft, Pollen und UV',
     items: [
-      { name: 'Copernicus CAMS über Open-Meteo', text: 'Feinstaub, Ozon, Stickstoffdioxid und Pollen. Alle Werte sind Modellwerte und keine Messungen vor Ort. Pollen gibt es nur für Europa.', credit: `Generated using Copernicus Atmosphere Monitoring Service information ${new Date().getFullYear()}`, license: CC_BY, url: 'https://atmosphere.copernicus.eu/' },
+      { name: 'Copernicus CAMS über Open-Meteo', text: 'Feinstaub, Ozon, Stickstoffdioxid und Pollen. Alle Werte sind Modellwerte und keine Messungen vor Ort. Pollen gibt es nur für Europa. Dort werden die Werte auf ganze Zahlen gerundet und für die weite Karte gemittelt.', credit: `Generated using Copernicus Atmosphere Monitoring Service information ${new Date().getFullYear()}`, license: CC_BY, url: 'https://atmosphere.copernicus.eu/' },
       { name: 'Europäische Umweltagentur', text: 'Stufen des Europäischen Luftqualitätsindex.', credit: 'EEA', url: 'https://www.eea.europa.eu/en/topics/in-depth/air-pollution' },
       { name: 'MeteoSchweiz', text: 'Belastungsstufen für Erlen-, Birken-, Gräser-, Beifuß- und Ambrosiapollen.', credit: 'Quelle: MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/' },
       { name: 'WHO und Bundesamt für Strahlenschutz', text: 'Stufen des UV-Index und die Hinweise zum Sonnenschutz.', credit: 'WHO, BfS', url: 'https://www.bfs.de/DE/themen/opt/uv/uv-index/einfuehrung/einfuehrung_node.html' }

@@ -12,6 +12,8 @@ Fällt der Ablauf aus, zeichnet die App von selbst weiter: den Regen aus den st�
 | `rainpack.py` | Dateiformat des Regens; Gegenstück in der App: `features/map/rainPack.js` |
 | `values.py` | Temperatur, Wind, Wolken, Luftdruck, Gewitterneigung und Schnee aus ICON-D2 (48 Stunden) und ICON-EU (60 Stunden, ganz Europa) |
 | `valuepack.py` | Dateiformat dieser Werte; Gegenstück in der App: `features/map/valuePack.js` |
+| `air.py` | Luftwerte und Pollen aus CAMS für ganz Europa, einmal am Tag; Gegenstück in der App: `core/airFiles.js` |
+| `om-reader/` | Liest dafür die offenen Dateien von Open-Meteo. Eigenes Programm unter GPL 2.0 |
 | `check.py`, `radar.py`, `gauges.py` | Täglicher Vergleich mit Radar und Regenmessern |
 | `learn.py` | Lernt daraus eine Korrektur der Regenstärke und entscheidet, ob sie gilt |
 | `temperature.py`, `stations.csv` | Sammelt jeden Tag Temperaturvorhersagen und Messungen an 598 Stationen in Europa |
@@ -52,7 +54,7 @@ Die übrigen Kartenwerte brauchen am Handy 0,05 bis 0,1 MB für die ersten zwöl
 
 ## Grenzen
 
-- **GitHub Pages:** 100 GB im Monat (weiche Grenze), 1 GB Größe. Belegt sind rund 100 MB, weil von jedem Modell zwei Läufe liegen bleiben; 100 GB reichen für rund 70.000 Kartenaufrufe im Monat, auch wenn alle die ganze Leiste ansehen. Pages ist nicht für Handel und kostenpflichtige Dienste gedacht. Wird aus der App ein Geschäft, muss die Ablage umziehen; dafür genügt `RAIN_MAP_URL` in `features/map/mapFiles.js` samt Sicherheitsregel, Datenschutz und `core/apiBudget.js`.
+- **GitHub Pages:** 100 GB im Monat (weiche Grenze), 1 GB Größe. Belegt sind bis zu 200 MB, weil von jedem Modell zwei Läufe liegen bleiben und Luft und Pollen 55 MB brauchen, zur Birkenblüte gut 80; 100 GB reichen für rund 70.000 Kartenaufrufe im Monat, auch wenn alle die ganze Leiste ansehen. Pages ist nicht für Handel und kostenpflichtige Dienste gedacht. Wird aus der App ein Geschäft, muss die Ablage umziehen; dafür genügt `OWN_FILES_URL` in `core/airFiles.js` samt Sicherheitsregel, Datenschutz und `core/apiBudget.js`.
 - **GitHub Actions:** kostenlos, solange beide Repositorys öffentlich sind. Ist ICON-D2-RUC älter als sechs Stunden, zeichnet die Karte den Regen aus ICON-D2. Die übrigen Werte gelten bei ICON-D2 zwölf und bei ICON-EU zwanzig Stunden.
 - **Zeitplan:** GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung ab. Die täglichen Vergleiche verhindern das.
 - **Ausfall:** Ist der DWD nicht erreichbar, bleibt der letzte Stand online. Sind der Regen oder die übrigen Werte für die App zu alt, endet der Lauf mit einem Fehler. Eine E-Mail schickt GitHub dazu nur bei Läufen aus dem Zeitplan, sie kann also ein paar Stunden später kommen.
@@ -91,6 +93,19 @@ Heute lernt jedes Gerät die Temperatur selbst und braucht dafür Abrufe bei Ope
 - **Wie abgelesen wird:** an den Punkten des Kartengitters und auf die Höhe der Station umgerechnet, also so, wie es auch die App könnte.
 
 `stations.csv` stammt aus dem MOSMIX-Stationskatalog und der Stationsliste des DWD (CC BY 4.0). Der Katalog nennt Grad und Minuten, hier stehen Dezimalgrad.
+
+## Luft und Pollen
+
+Open-Meteo legt die Vorhersage von Copernicus CAMS als offene Dateien ab, ohne Schlüssel (CC BY 4.0). `om-reader/extract.py` liest daraus gegen Mittag den neuen Lauf, `air.py` rechnet den Luftqualitätsindex dazu und schreibt je Feld von 10 x 10 Zellen eine Datei mit allen Stunden.
+
+- **Ohne Verzeichnis:** Die Dateinamen bleiben gleich, den Lauf nennt der Kopf jeder Datei. Ist er älter als 48 Stunden, fragt die App Open-Meteo, und der Ablauf endet mit einem Fehler.
+- **Index:** höchster Teilindex der fünf Schadstoffe aus Stundenwerten, mit den Stufen der Europäischen Umweltagentur. Er stimmt mit dem von Open-Meteo überein, auch über 100.
+- **Ausfall:** Scheitert dieser Teil, läuft die Regenkarte weiter.
+
+```bash
+.venv/bin/pip install -r om-reader/requirements.txt
+.venv/bin/python om-reader/extract.py felder && .venv/bin/python air.py felder out/site
+```
 
 ## Verlauf
 

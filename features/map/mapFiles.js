@@ -5,11 +5,12 @@
  * einer Datei; Regen (rainPackSource.js) und übrige Werte (valuePackSource.js) lesen sie gemeinsam, abgerufen wird sie nur einmal.
  */
 
+import { OWN_FILES_URL } from '../../core/airFiles.js';
 import { fetchMapFile } from './rainReader.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-export const RAIN_MAP_URL = 'https://jonathanmayer1994-netizen.github.io/regenkarte/';
+export const RAIN_MAP_URL = OWN_FILES_URL;
 /** So oft wird nach einem neuen Lauf gefragt, nach einem Ausfall ebenso. */
 const CHECK_MS = 10 * MINUTE;
 const RETRY_MS = 2 * MINUTE;

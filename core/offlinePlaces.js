@@ -23,10 +23,11 @@ export function placesForOffline(current, favorites = []) {
 
 /** Speichert einen Ort; false, wenn der Wetterdienst keine frische Vorhersage liefert. */
 async function savePlace(place, pollenProfile) {
+  const forecast = loadPlaceForecast(place, { forceRefresh: true });
   const [{ terrain, weatherData: fromService }, alpine, airQuality, adjustment] = await Promise.all([
-    loadPlaceForecast(place, { forceRefresh: true }),
+    forecast,
     loadAlpineSources(place),
-    fetchAirQuality(place, { profile: pollenProfile }).catch(() => null),
+    fetchAirQuality(place, { profile: pollenProfile, forecast }).catch(() => null),
     // Dieselbe Temperatur wie beim Öffnen des Ortes mit Netz; Modelle und Vorhersage laden zusammen neu
     LEARNS_LOCAL_TEMPERATURE ? fetchNearbyMeasurement(place).then((measured) => loadLocalTemperature(place, measured, { forceRefresh: true })).catch(() => null) : null
   ]);

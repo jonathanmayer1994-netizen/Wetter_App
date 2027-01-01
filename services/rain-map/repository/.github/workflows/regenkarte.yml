@@ -1,6 +1,6 @@
 name: Regenkarte
 
-# Rechnet die neuen Läufe des DWD um, veröffentlicht sie auf GitHub Pages und vergleicht den Regen mit Radar und Regenmessern, um daraus
+# Rechnet die neuen Läufe des DWD und einmal am Tag Luft und Pollen um, veröffentlicht sie auf GitHub Pages und vergleicht den Regen mit Radar und Regenmessern, um daraus
 # zu lernen. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/rain-map.
 #
 # Jeder Lauf startet den nächsten selbst (Auftrag "next"). Auf den Zeitplan ist kein Verlass: Am 30.12.2026 kam von 48 geplanten Starts
@@ -66,8 +66,21 @@ jobs:
         id: build
         run: python app/services/rain-map/build.py work --correction korrektur.json --output "$GITHUB_OUTPUT"
 
+      # Einmal am Tag. Das Leseprogramm steht unter GPL und läuft deshalb für sich (om-reader/README.md).
+      - name: Update air and pollen
+        id: air
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python -m pip install --quiet -r app/services/rain-map/om-reader/requirements.txt
+          python app/services/rain-map/om-reader/extract.py air-fields --known "$(python app/services/rain-map/air.py --known work/site)"
+          if [ -f air-fields/meta.json ]; then
+            python app/services/rain-map/air.py air-fields work/site
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload the site
-        if: steps.build.outputs.changed == 'true'
+        if: steps.build.outputs.changed == 'true' || steps.air.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: work/site
@@ -75,7 +88,7 @@ jobs:
       # Manchmal findet GitHub das eben hochgeladene Paket noch nicht; nach einer Pause klappt es
       - name: Publish the site
         id: deployment
-        if: steps.build.outputs.changed == 'true'
+        if: steps.build.outputs.changed == 'true' || steps.air.outputs.changed == 'true'
         continue-on-error: true
         uses: actions/deploy-pages@v5
 
@@ -98,7 +111,7 @@ jobs:
 
       # Nur nach einem neuen Lauf, sonst füllten gleiche Stände den Speicher
       - name: Keep the runs
-        if: ${{ !cancelled() && steps.build.outputs.changed == 'true' }}
+        if: ${{ !cancelled() && (steps.build.outputs.changed == 'true' || steps.air.outputs.changed == 'true') }}
         uses: actions/cache/save@v5
         with:
           path: work
@@ -129,6 +142,10 @@ jobs:
         run: |
           echo "::error title=Regenkarte::Zu alt für die App: $STALE"
           exit 1
+
+      - name: Report outdated air and pollen
+        if: ${{ !cancelled() }}
+        run: python app/services/rain-map/air.py --check work/site
 
   # Startet den nächsten Lauf, auch nach einem Fehler. Die Umgebung "pause" hält diesen Auftrag 25 Minuten zurück; dabei läuft kein Rechner.
   # Gibt es schon einen neueren Lauf, übernimmt der, damit nie zwei Ketten nebeneinander laufen.

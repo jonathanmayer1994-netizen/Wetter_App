@@ -325,7 +325,7 @@ def test_fine_forecast(t):
     app = t.open(PHONE, services=services)
     open_map(app)
     t.section("Vorhersage aus der Regenkarte")
-    files = lambda: [url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin") and "/values-" not in url]  # noqa: E731
+    files = lambda: [url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin") and "/values-" not in url and "/air/" not in url]  # noqa: E731
     app.pause(800)
     first = len(files())
     t.check(1 <= first <= 24, "beim Öffnen nur die nächsten Stunden", first)

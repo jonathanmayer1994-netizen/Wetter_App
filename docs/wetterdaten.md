@@ -14,7 +14,7 @@ Ort ─┬─ Vorhersage ........ core/forecast.js          Open-Meteo → DWD (
 Jeder Abruf: httpClient.js → Arbeitsspeicher → Gerätespeicher → core/apiBudget.js (zählen, notfalls zurückhalten) → Netz
 ```
 
-Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Karte liest Dateien, die ein Ablauf auf GitHub aus den offenen Daten des DWD umrechnet (`services/rain-map/`).
+Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Karte liest Dateien, die ein Ablauf auf GitHub aus den offenen Daten des DWD umrechnet (`services/rain-map/`), und auf demselben Weg kommen Luft und Pollen für Europa.
 
 ## Welche Modelle zählen
 
@@ -106,7 +106,16 @@ Temperatur, Wind, Wolken, Luftdruck, Gewitterneigung und Schnee zeichnet die Kar
 - **Kein Abruf bei Open-Meteo**, solange der Ausschnitt in Europa liegt. Vorher kostete die Karte dort rund die Hälfte aller Abrufe der App.
 - **Geprüft gegen ICON-D2 bei Open-Meteo:** An 249 Punkten und Stunden wich die Temperatur im Mittel um 0,44 °C ab, der Luftdruck um 0,16 hPa. Der Unterschied entsteht, weil die eigenen Dateien das Mittel um einen Punkt nennen und Open-Meteo die nächste Modellzelle.
 - **Alles auf einem Gitter:** Die Punkte liegen in den Dateien dort, wo auch das Punktgitter fragt. Fehlt am Rand ein Punkt, ergänzt ihn Open-Meteo ohne Naht (`valuePackSource.js`, `pointGrid.js`).
-- **Pollen** kommen weiter von Open-Meteo (CAMS).
+- **Pollen** kommen aus eigenen Dateien, siehe „Luft und Pollen“.
+
+## Luft und Pollen
+
+Die Werte rechnet der Copernicus-Atmosphärendienst (CAMS) einmal am Tag aus mehreren europäischen Modellen, rund 10 km fein. Open-Meteo legt sie als offene Dateien ab (CC BY 4.0). Der Ablauf in `services/rain-map/` schneidet daraus kleine Dateien, die App liest sie mit `core/airFiles.js`.
+
+- **Dieselben Werte wie vorher:** Am 1. Januar 2027 stimmten an 50 Orten alle 36.000 Werte mit der Schnittstelle von Open-Meteo überein, auf ganze Zahlen gerundet. Liegt ein Ort genau zwischen zwei Zellen, nimmt die App manchmal die andere der beiden. Echte Pollentage vom April und Juni 2026 waren in den offenen Dateien identisch.
+- **Ein Ort** braucht rund 20 kB am Tag und in Europa keinen Abruf bei Open-Meteo mehr.
+- **Die Pollenkarte** zeigt nah die Zellen des Modells, weiter weg Mittel aus 2 x 2, 4 x 4 und 8 x 8 Zellen.
+- **Open-Meteo** wird gefragt: außerhalb Europas, bei einem Ausfall, wenn der Lauf älter als 48 Stunden ist, beim Pollen-Alarm der iOS-App und vom Push-Dienst.
 
 ## Grenzen der kostenlosen Dienste
 
@@ -118,7 +127,7 @@ Temperatur, Wind, Wolken, Luftdruck, Gewitterneigung und Schnee zeichnet die Kar
 | GeoSphere Austria | 240 je Stunde | 180 | ja, CC BY 4.0 |
 | Bright Sky (DWD) | keine Zahl | 120 je Minute, 3.000 am Tag | ja, CC BY 4.0 |
 | Geodienst des DWD (Karte) | keine Zahl | 300 je Minute, 8.000 am Tag | ja, CC BY 4.0 |
-| Eigene Kartendaten (GitHub Pages) | 100 GB im Monat für alle Geräte zusammen | 1.500 je Minute, 6.000 je Stunde, 20.000 am Tag | ja, Daten des DWD unter CC BY 4.0 |
+| Eigene Kartendaten (GitHub Pages) | 100 GB im Monat für alle Geräte zusammen | 1.500 je Minute, 6.000 je Stunde, 20.000 am Tag | ja, Daten des DWD und von Copernicus unter CC BY 4.0 |
 | MET Norway | 20 je Sekunde und Anwendung | 20 je Minute, 400 am Tag | ja, CC BY 4.0; die Anwendung muss erkennbar sein (im Browser über die Herkunftsadresse) |
 | Iowa Environmental Mesonet | 1 je Sekunde | 10 je Minute, 300 am Tag | ja, mit Nennung |
 

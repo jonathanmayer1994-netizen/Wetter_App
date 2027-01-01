@@ -194,8 +194,9 @@ export async function loadLocation(loc, { forceRefresh = false } = {}) {
     if (err?.name !== 'AbortError') console.warn('Temperatur nicht an Messungen angepasst:', err?.message || err);
     return null;
   }) : Promise.resolve(null);
+  const forecast = loadPlaceForecast(place, options);
   const extras = Promise.all([
-    fetchAirQuality(place, { ...options, profile: state.pollenProfile }).catch(() => null),
+    fetchAirQuality(place, { ...options, profile: state.pollenProfile, forecast }).catch(() => null),
     measuring,
     loadAlpineSources(place, options).catch(() => null)
   ]);
@@ -203,7 +204,7 @@ export async function loadLocation(loc, { forceRefresh = false } = {}) {
   const radar = refreshRainRadar({ signal: request.signal });
 
   try {
-    const { terrain, weatherData: fromService } = await loadPlaceForecast(place, options);
+    const { terrain, weatherData: fromService } = await forecast;
     // Ein gespeicherter Stand bleibt, wie er ist: Die Anpassung gehört zum heutigen Lauf der Modelle
     const canLearn = !fromService._stale && !fromService._provider;
     let weatherData = applyLocalTemperature(fromService, canLearn ? await within(learning, WAIT_FOR_LEARNING_MS) : null);

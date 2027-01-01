@@ -92,7 +92,7 @@ function requestMapData() {
   const ms = getActiveInterpolatedRadarSpec()?.frame.timestampMs ?? Date.now();
   ModelGrid.request(bounds, { ms });
   if ((state.map.activeOverlay || 'precip') === 'precip') RainField.request(bounds, ms);
-  if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds, { delayMs: 280 });
+  if (state.map.activeOverlay === 'pollen' && state.pollenProfile.enabled) PollenGrid.request(bounds);
   if (['precip', 'temp'].includes(state.map.activeOverlay)) updateTerrainView(bounds, map.getZoom(), refreshMap);
 }
 

@@ -1,11 +1,13 @@
 /**
  * BEST WEATHER — Luftqualität und Pollen
  *
- * Vorhersage des Copernicus-Atmosphärendienstes (CAMS) über Open-Meteo. Der Europäische
- * Luftqualitätsindex kommt fertig vom Dienst; hier wird nur die Stufe dazu benannt.
+ * Vorhersage des Copernicus-Atmosphärendienstes (CAMS). In Europa kommt sie aus den eigenen Dateien (airFiles.js), anderswo und bei
+ * deren Ausfall mit denselben Werten von Open-Meteo. Der Europäische Luftqualitätsindex ist schon berechnet; hier wird nur die Stufe
+ * dazu benannt.
  */
 
 import { resilientFetch } from '../httpClient.js';
+import { airFileFor, isCurrentRun, toPlaceTime } from './airFiles.js';
 import { RELOAD_AFTER_MS } from './apiBudget.js';
 import { analyzePollenSeries, POLLEN_SPECIES } from './pollenEngine.js';
 import { closestTimeIndex, locationTimeMs } from './timeUtils.js';
@@ -61,7 +63,29 @@ export function buildAirQualityUrl(lat, lon) {
     `&hourly=${keys.join(',')}&forecast_days=4&timezone=auto`;
 }
 
-export async function fetchAirQuality({ lat, lon }, /** @type {LoadOptions & { profile?: any, weatherHourly?: any }} */ { signal, forceRefresh = false, profile, weatherHourly, nowMs = Date.now() } = {}) {
-  const data = await resilientFetch(buildAirQualityUrl(lat, lon), { ttlMs: TTL_MS, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh });
+/** Werte aus der eigenen Datei; null, wenn es für den Ort keine gibt oder sie veraltet ist. */
+async function loadOwnFile({ lat, lon }, nowMs, options) {
+  const file = airFileFor(lat, lon);
+  if (!file) return null;
+  try {
+    const air = await resilientFetch(file.url, { ...options, cacheKey: file.cacheKey, asBytes: true, transformResponse: file.read });
+    return isCurrentRun(air.runMs, nowMs) ? air : null;
+  } catch (err) {
+    if (options.signal?.aborted) throw err;
+    console.warn('Luftwerte aus der eigenen Datei nicht verfügbar:', err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * @param {{ lat: number, lon: number }} place
+ * @param {LoadOptions & { profile?: any, weatherHourly?: any, forecast?: Promise<{ weatherData: any }> }} [options]
+ *   `forecast`: die Vorhersage für denselben Ort. Nur sie nennt den Abstand zur Weltzeit, ohne sie wird Open-Meteo gefragt.
+ */
+export async function fetchAirQuality({ lat, lon }, { signal, forceRefresh = false, profile, weatherHourly, forecast, nowMs = Date.now() } = {}) {
+  const options = { ttlMs: TTL_MS, minAgeMs: RELOAD_AFTER_MS, signal, forceRefresh };
+  const own = forecast ? await loadOwnFile({ lat, lon }, nowMs, options) : null;
+  const offset = own ? (await forecast).weatherData.utc_offset_seconds : null;
+  const data = Number.isInteger(offset) ? toPlaceTime(own, offset) : await resilientFetch(buildAirQualityUrl(lat, lon), options);
   return parseAirQuality(data, { nowMs, profile, weatherHourly });
 }

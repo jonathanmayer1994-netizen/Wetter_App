@@ -283,22 +283,22 @@ class Services:
         }
         return {"time": [f"{d:%Y-%m-%d}" for d in dates], **{name: known[name] for name in names}}
 
+    def air_value(self, name, t):
+        base = {"european_aqi": 32, "pm2_5": 8, "pm10": 14, "ozone": 52, "nitrogen_dioxide": 11}
+        return base[name] if name in base else self.pollen.get(name.replace("_pollen", ""), {}).get(day_of(t), 0)
+
     def air_quality(self, query):
         lats = query["latitude"].split(",")
-        base = {"european_aqi": 32, "pm2_5": 8, "pm10": 14, "ozone": 52, "nitrogen_dioxide": 11}
         if "forecast_days" in query:
             times = [TODAY + i * HOUR for i in range(24 * int(query["forecast_days"]))]
         else:
             past = int(query.get("past_hours", 0))
             times = [floor_hour(NOW) + (i - past) * HOUR for i in range(past + int(query["forecast_hours"]))]
         unix = query.get("timeformat") == "unixtime"
-
-        def value(name, t):
-            return base[name] if name in base else self.pollen.get(name.replace("_pollen", ""), {}).get(day_of(t), 0)
         answer = [{
             "latitude": float(lat), "longitude": float(lon), "utc_offset_seconds": 0 if query.get("timezone") == "GMT" else 3600, "timezone": "Europe/Berlin",
             "hourly": {"time": [int(t.timestamp()) if unix else f"{t:%Y-%m-%dT%H:%M}" for t in times],
-                       **{name: [value(name, t) for t in times] for name in query["hourly"].split(",")}},
+                       **{name: [self.air_value(name, t) for t in times] for name in query["hourly"].split(",")}},
         } for lat, lon in zip(lats, query["longitude"].split(","))]
         return answer if len(answer) > 1 else answer[0]
 
@@ -447,11 +447,27 @@ class Services:
                          "tile": 80, "stepMinutes": 30, "rateMinutes": 15, "blockSteps": 12, "models": models, "values": self.value_runs()}, "application/json"
         if path.startswith("values-"):
             return self.value_tile(path)
+        if path.startswith("air/"):
+            return 200, self.air_file(is_overview=not path.startswith("air/0/")), "application/octet-stream"
         model, stamp, block, row = re.fullmatch(r"(\w+)-(\d{10})/(\d)-(\d)-\d\.bin", path).groups()
         run, blocks = runs[model]
         if stamp != f"{run:%Y%m%d%H}":
             return 404, {}, "application/json"
         return 200, rain_tile(blocks[int(block)], 20 if row == "9" else 80), "application/octet-stream"
+
+    def air_file(self, is_overview):
+        """Luft und Pollen (services/rain-map/air.py), in jeder Zelle dieselben Werte wie bei Open-Meteo."""
+        run = NOW.astimezone(timezone.utc).replace(hour=0, minute=0)
+        times = [run + (i - 3) * HOUR for i in range(100)]
+        names = [f"{name}_pollen" for name in ("alder", "birch", "grass", "mugwort", "ragweed")]
+        names = names if is_overview else ["european_aqi", "pm2_5", "pm10", "ozone", "nitrogen_dioxide", *names]
+        body = b""
+        for name in names:
+            series = [self.air_value(name, t.astimezone(CET)) for t in times]
+            steps = [(b - a) % 65536 for a, b in zip([0, *series], series)]
+            body += bytes(s & 255 for s in steps) * 100 + bytes(s >> 8 for s in steps) * 100
+        hour = int(run.timestamp()) // 3600
+        return struct.pack("<BBHII", 1, len(names), len(times), hour - 3, hour) + zlib.compress(body)
 
     def value_runs(self):
         """Verzeichnis der Kartenwerte; in jedem Ausschnitt gibt es überall Werte."""

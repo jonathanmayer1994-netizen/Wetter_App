@@ -595,7 +595,7 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 
 ### Regenkarte (`services/rain-map/`)
 
-- Es gibt zwei Dateiformate: für den Regen `rainpack.py` und `features/map/rainPack.js`, für alle übrigen Kartenwerte `valuepack.py` und `features/map/valuePack.js`. Wer eines ändert, ändert beide Seiten, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster und das Punktgitter, statt etwas Falsches zu zeigen.
+- Es gibt drei Dateiformate: für den Regen `rainpack.py` und `features/map/rainPack.js`, für Luft und Pollen `air.py` und `core/airFiles.js`, für alle übrigen Kartenwerte `valuepack.py` und `features/map/valuePack.js`. Wer eines ändert, ändert beide Seiten, erhöht `FORMAT` und erneuert `tests/fixtures/rain-map/`. Ältere Apps wechseln dann auf die stündlichen Raster und das Punktgitter, statt etwas Falsches zu zeigen.
 - Der Ablauf rechnet um, er deutet nicht: Regen übernimmt die nächste Modellzelle, die übrigen Werte sind das Mittel der Zellen um ihren Punkt. Keine weitere Glättung, keine ergänzten Einzelheiten. Alles Weitere entscheidet die App.
 - Einzige Ausnahme ist die gelernte Regenstärke (`learn.py`). Sie gilt nur, wenn die Probe an fremden Tagen einen klaren Vorteil zeigt. Die Schwellen dafür werden nicht gelockert, damit sie öfter gilt. Gelernt wird nur aus Regenmessern und unveränderten Läufen.
 - Kartenwerte in Europa kommen nie von Open-Meteo, solange die eigenen Dateien da sind. Eine neue Ebene bekommt ihre Größe in `valuepack.py`, keinen weiteren Abruf.
@@ -711,6 +711,7 @@ fix(relay): device deletion no longer fails on D1's 50-byte LIKE limit
 
 - Neue Bibliotheken sind die Ausnahme. Erst prüfen, ob es in unter etwa 100 Zeilen selbst geht.
 - Eine Bibliothek muss gepflegt sein, Safari 16 unterstützen, ohne `eval` laufen und eine passende Lizenz haben (MIT, BSD, ISC, Apache 2.0). GPL und AGPL sind ausgeschlossen.
+- Einzige Ausnahme: `services/rain-map/om-reader/` steht unter GPL 2.0, weil die Bibliothek `omfiles` das verlangt. Es läuft nur im Ablauf auf GitHub, als eigener Prozess, und gibt nur Zahlen weiter. Nichts daraus kommt in die App, in `vendor/` oder in anderen Code. Weitere Ausnahmen entscheidet der Projektinhaber.
 - Was ausgeliefert wird, liegt mit Lizenztext in `vendor/` und steht in `vendor/LICENSES.txt`. Dateien darin werden nicht verändert.
 - Datenquellen, Karten, Bilder und Touren brauchen eine Erlaubnis für den geplanten Zweck. „Kostenlos“ heißt oft nur „nicht kommerziell“. Das gilt etwa für den freien Zugang von Open-Meteo und muss geklärt sein, bevor die App Geld kostet.
 - Jede Quelle steht in `data/sources.js` mit dem Wortlaut, den der Anbieter verlangt. Die Namensnennung auf den Karten bleibt immer sichtbar.
