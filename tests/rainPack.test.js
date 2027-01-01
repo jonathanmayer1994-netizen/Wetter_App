@@ -15,6 +15,9 @@ const { RainRaster } = await import('../features/map/rainGrid.js');
 const { RainField } = await import('../features/map/rainField.js');
 const { rainSampler } = await import('../features/map/rainSampler.js');
 const { RainChance } = await import('../features/map/rainChance.js');
+const { state } = await import('../core/state.js');
+
+state.map.rangeHours = 48;
 
 let net = null;
 afterEach(() => { net?.restore(); net = null; });
@@ -201,8 +204,20 @@ test('wer nur auf jetzt schaut, lädt keine zwei Tage', async (t) => {
   raster.request(bounds, now, 0);
   await settle(() => asked.length > 0);
   assert.deepEqual(asked, [Date.parse('2026-12-12T14:00:00Z')]);
-  raster.request(bounds, now + 2 * HOUR, 0);
+  // Im kurzen Zeitraum bleibt es auch beim Vorausblicken bei seinen Stunden
+  t.after(() => { state.map.rangeHours = 48; });
+  state.map.rangeHours = 3;
+  raster.request(bounds, now + 3 * HOUR, 0);
+  await settle(() => !raster.timer && !raster.isLoading);
+  assert.equal(Math.max(...asked), Date.parse('2026-12-12T14:00:00Z'), 'drei Stunden sind schon da, es fehlt höchstens der Rückblick');
+  state.map.rangeHours = 12;
+  raster.request(bounds, now + 3 * HOUR, 0);
   await settle(() => asked.length > 1);
+  assert.equal(Math.max(...asked), Date.parse('2026-12-12T23:00:00Z'), 'zwölf Stunden und das Bild danach');
+  const before = asked.length;
+  state.map.rangeHours = 48;
+  raster.request(bounds, now + 2 * HOUR, 0);
+  await settle(() => asked.length > before);
   assert.equal(Math.max(...asked), Date.parse('2026-12-14T10:00:00Z'), 'wer vorausblickt, bekommt alles, damit die Leiste nicht stockt');
 });
 

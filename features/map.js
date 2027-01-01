@@ -20,8 +20,8 @@ import {
 import { clearMapLabels, updateMapLabels } from './map/mapLabels.js';
 import { updateMapLegend } from './map/mapLegend.js';
 import {
-  ensureFreshMapRadar, getActiveInterpolatedRadarSpec, getInterpolatedRadarSpec, realignRadarTimelineTimestamps, setTimelineRenderer,
-  setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, syncTimelineReach, toggleRadarPlay, updateKindChip
+  ensureFreshMapRadar, followMap, getActiveInterpolatedRadarSpec, getInterpolatedRadarSpec, realignRadarTimelineTimestamps,
+  setTimelineRenderer, setupUnifiedRadarControls, showUnifiedRadarFrame, stepRadar, stopRadarAnimation, syncTimelineReach, toggleRadarPlay, updateKindChip
 } from './map/mapTimeline.js';
 import { weatherMapStyle } from './map/mapStyle.js';
 import { hideRoute, focusRoute, isRouteShown, START_ZOOM, syncRoute } from './map/mapRoute.js';
@@ -230,7 +230,7 @@ function setupMapMovement(map) {
     syncMapHudControls();
     if (!isMapVisible() || state.map._suppressNextMoveEndRender) return;
     syncTopReliefVisibility();
-    syncTimelineReach();
+    followMap();
     requestMapData();
     refreshMap();
   });

@@ -649,42 +649,69 @@ body.mobile-map-fullscreen-active .map-frame {
 
 .map-dock-body {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
 }
 
 .map-dock.is-collapsed .map-dock-body {
   display: none;
 }
 
-.map-play,
-.map-speed {
+.map-play {
   flex: none;
+  width: var(--tap);
   height: var(--tap);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--tile-strong);
-  font-size: var(--text-sm);
+  font-size: 1rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--text-1);
   cursor: pointer;
 }
 
-.map-play {
-  width: var(--tap);
-  font-size: 1rem;
+.map-tempo {
+  padding: 0;
+  font-size: var(--text-sm);
 }
 
-.map-speed {
-  min-width: var(--tap);
-  padding-inline: 0.5rem;
+.map-tempo.is-fast {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.map-ranges {
+  display: flex;
+  flex: 1 0 10.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--tile-strong);
+}
+
+.map-ranges button {
+  flex: 1 0 var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.map-ranges [aria-pressed="true"] {
+  background: var(--action);
+  color: var(--on-action);
 }
 
 .map-track {
   position: relative;
-  flex: 1 1 auto;
+  flex: 100 1 18rem;
   min-width: 0;
   height: 3.125rem;
   margin-inline: 0.75rem 0.5rem;
@@ -707,7 +734,7 @@ body.mobile-map-fullscreen-active .map-frame {
   white-space: nowrap;
 }
 
-.map-ticks [data-tick="now"] {
+.map-ticks .is-now {
   font-weight: 700;
   color: var(--text-1);
 }
@@ -1129,6 +1156,28 @@ body.mobile-map-fullscreen-active .map-frame {
   }
 }
 
+/* Im Querformat ist neben den Knöpfen genug Platz für die Leiste, auch mit großer Schrift */
+@container map (min-aspect-ratio: 1/1) {
+  .map-dock-body,
+  .map-dock.is-collapsed .map-dock-body {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  /* Einklappen gäbe hier keinen Platz frei */
+  .map-dock-toggle {
+    display: none;
+  }
+
+  .map-ranges {
+    flex: 0 0 auto;
+  }
+
+  .map-track {
+    flex: 1 1 0;
+  }
+}
+
 /* Querformat: jede Zeile zählt */
 @media (max-height: 520px) {
   .map-ui {
@@ -1191,11 +1240,7 @@ body.mobile-map-fullscreen-active .map-frame {
 }
 
 /* Dazu wenig Breite: Der Schieberegler geht vor, seine Farbe zeigt die Herkunft weiter an */
-@container map (max-height: 22rem) and (max-width: 40rem) {
-  .map-speed {
-    display: none;
-  }
-
+@container map (max-height: 25rem) and (max-width: 50rem) {
   .map-kind {
     position: absolute;
     width: 1px;
@@ -1203,9 +1248,18 @@ body.mobile-map-fullscreen-active .map-frame {
     overflow: hidden;
     clip-path: inset(50%);
   }
+}
 
+@container map (max-height: 22rem) and (max-width: 40rem) {
   .map-point {
     order: -1;
+  }
+}
+
+/* Kleines Handy quer mit sehr großer Schrift: Den Zeitraum wählt man dort im Hochformat */
+@container map (max-height: 22rem) and (max-width: 30rem) {
+  .map-ranges {
+    display: none;
   }
 }
 

@@ -7,6 +7,7 @@
  */
 
 import { MapFiles, runFolder } from './mapFiles.js';
+import { currentRange, isGlance } from './mapRange.js';
 import { BLOCK_HOURS, VALUE_FORMAT, VALUE_GROUPS, VALUE_TILE, heightOf, readValueTile, valueOf } from './valuePack.js';
 
 const MINUTE = 60 * 1000;
@@ -18,9 +19,6 @@ const MODELS = ['d2', 'eu'];
 /** Nach Osten ist der Punktabstand größer, weil die Längenkreise zusammenlaufen; dasselbe Verhältnis wie im Punktgitter. */
 export const LON_FACTOR = 1.5;
 const RETRY_MS = MINUTE;
-/** Erst wer weiter vorausblickt, bekommt die ganze Leiste; das spart mobile Daten. */
-const GLANCE_MS = HOUR;
-const AHEAD_HOURS = 48;
 const REST_EVERY_HOURS = 6;
 const MAX_FILES_AT_ONCE = 24;
 const MAX_STORED_BYTES = 24 * 1024 * 1024;
@@ -159,12 +157,13 @@ function isFull(run, step, rowRange, colRange) {
   return true;
 }
 
-/** Zeitpunkte, für die geladen wird: zuerst der gezeigte, danach die übrige Leiste, sobald jemand vorausblickt. */
+/** Zeitpunkte, für die geladen wird: zuerst der gezeigte, danach der übrige Zeitraum, sobald jemand vorausblickt; das spart mobile Daten. */
 function wantedTimes(ms, nowMs) {
   const near = [ms, ms + HOUR / 2];
-  if (Math.abs(ms - nowMs) <= GLANCE_MS) return near;
-  const rest = [];
-  for (let hours = 0; hours <= AHEAD_HOURS; hours += REST_EVERY_HOURS) rest.push(nowMs + hours * HOUR);
+  if (isGlance(ms, nowMs)) return near;
+  const aheadHours = currentRange().hours;
+  const rest = [nowMs + aheadHours * HOUR];
+  for (let hours = 0; hours < aheadHours; hours += REST_EVERY_HOURS) rest.push(nowMs + hours * HOUR);
   return [...near, ...rest.sort((a, b) => Math.abs(a - ms) - Math.abs(b - ms))];
 }
 

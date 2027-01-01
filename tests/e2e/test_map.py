@@ -8,10 +8,18 @@ from services import RAIN_MAP, Services
 TIME = "radar-time-display"
 
 
-def open_map(app):
+def open_map(app, hours=48):
+    """Öffnet die Karte; die meisten Prüfungen brauchen den längsten Zeitraum, voreingestellt sind 3 Stunden."""
     app.tab("tab-map")
     app.wait("() => window.state.map.unifiedRadarFrames.length > 10 && document.querySelector('#interactive-map canvas')")
+    if hours != 3:
+        choose_range(app, hours)
     app.pause(500)
+
+
+def choose_range(app, hours):
+    app.click(f"#map-ranges [data-range-hours='{hours}']")
+    app.pause(150)
 
 
 def go_to(app, clock):
@@ -19,9 +27,8 @@ def go_to(app, clock):
     app.js("""(clock) => {
       const at = Date.parse(clock + ':00+01:00');
       const times = window.state.map.unifiedRadarFrames.map((f) => f.timestampMs);
-      const next = Math.max(1, times.findIndex((ms) => ms >= at));
       const slider = document.getElementById('radar-time-slider');
-      slider.value = next - 1 + (at - times[next - 1]) / (times[next] - times[next - 1]);
+      slider.value = (at - times[0]) / 60000;
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     }""", clock)
     app.pause(250)
@@ -177,9 +184,6 @@ def test_timeline(t):
     app.pause(400)
     t.check(not app.visible("#radar-floating-scrubber-hud"), "und verschwindet beim Loslassen")
 
-    app.click("#radar-speed-btn")
-    speed = app.text("#radar-speed-btn")
-    t.equal(speed, "1,5×", "Tempo umgeschaltet")
     go_to(app, "2026-11-24T13:20")
     before = app.text(f"#{TIME}")
     app.click("#radar-play-btn")
@@ -209,6 +213,115 @@ def test_timeline(t):
     app.press("Escape")
     app.pause(200)
     t.check(not app.visible("#map-layer-drawer") and app.js("() => window.state.activeTab") == "tab-map", "Escape schließt nur das Fenster")
+    t.close(app)
+
+
+def test_ranges(t):
+    t.section("Zeitraum: 3, 12 oder 48 Stunden")
+    app = t.open(PHONE)
+    open_map(app, hours=3)
+    files = lambda: {url for url in app.services.requests if RAIN_MAP in url and url.endswith(".bin") and "/air/" not in url}  # noqa: E731
+    end = lambda: round(app.js("() => (window.state.map.unifiedRadarFrames.at(-1).timestampMs - Date.now()) / 3600000"))  # noqa: E731
+    chosen = lambda: app.js("() => [...document.querySelectorAll('#map-ranges [aria-pressed=true]')].map((e) => e.dataset.rangeHours).join()")  # noqa: E731
+    ticks = lambda: app.text("#ms-axis-ticks")  # noqa: E731
+    t.equal([chosen(), end()], ["3", 3], "voreingestellt sind drei Stunden")
+    t.equal(app.js("() => [...document.querySelectorAll('#map-ranges button')].filter((e) => e.checkVisibility()).length"), 3, "alle drei Zeiträume stehen zur Wahl")
+    t.check("Jetzt" in ticks() and "+3 h" in ticks(), "Beschriftung bis +3 h", ticks())
+    go_to(app, "2026-11-24T16:00")
+    app.pause(900)
+    short = len(files())
+    choose_range(app, 48)
+    t.equal(chosen(), "48", "umgeschaltet")
+    t.equal(app.text(f"#{TIME}"), "Heute, 16:00 Uhr", "der gezeigte Zeitpunkt bleibt")
+    app.pause(1500)
+    t.check(len(files()) > short, "erst jetzt lädt die Karte die übrigen Stunden", [short, len(files())])
+    go_to(app, "2026-11-25T14:00")
+    choose_range(app, 12)
+    t.check(end() == 12 and app.text("#map-relative") in ("", "Jetzt") and "13:2" in app.text(f"#{TIME}"), "liegt er nicht mehr im Zeitraum, zeigt die Karte jetzt", app.text(f"#{TIME}"))
+
+    app.click("#radar-play-btn")
+    app.pause(2500)
+    app.click("#map-ranges [data-range-hours='3']")
+    app.pause(300)
+    t.check(app.js("() => window.state.map.radarPlaying"), "beim Umschalten läuft das Abspielen weiter")
+    app.click("#radar-play-btn")
+    app.reload()
+    open_map(app, hours=3)
+    choose_range(app, 12)
+    app.reload()
+    app.tab("tab-map")
+    app.pause(600)
+    t.equal(chosen(), "12", "die Wahl bleibt nach dem Neustart")
+    t.close(app)
+
+
+def test_radar_area(t):
+    t.section("Radar nur für die Gegend der Karte")
+    app = t.open(PHONE)
+    asked = lambda: [url for url in app.services.requests if "/radar?format=compressed" in url]  # noqa: E731
+    move = lambda lat, lon, zoom: (app.js("([lat, lon, zoom]) => window.state.map.instance.setView([lat, lon], zoom, { animate: false })", [lat, lon, zoom]), app.pause(1600))  # noqa: E731
+    open_map(app, hours=3)
+    app.pause(800)
+    t.check(len(asked()) == 1 and "bbox=" in asked()[0], "ein Abruf mit Ausschnitt", asked())
+    move(47.9, 10.5, 9)
+    t.equal(len(asked()), 1, "etwas verschoben: kein neuer Abruf")
+    move(52.5, 13.4, 9)
+    t.check(len(asked()) == 2 and asked()[0] != asked()[1], "nach Berlin verschoben: neuer Ausschnitt", asked())
+    t.equal(app.text("#radar-mode-chip"), "Radarmessung", "  und dort zeigt die Karte das Radar")
+    move(40.4, -3.7, 9)
+    t.equal([len(asked()), app.text("#radar-mode-chip")], [2, "Wettermodell"], "in Madrid misst kein Radar, also kein Abruf")
+    move(50.5, 10.3, 5)
+    t.check(len(asked()) == 3 and "bbox=" not in asked()[2], "weit herausgezoomt: das ganze Bild", asked()[2:])
+    t.close(app)
+
+
+def test_tempo(t):
+    t.section("Tempo beim Abspielen")
+    tempo = "#map-tempo-btn"
+    for size in [(320, 568), (402, 874), (667, 375), (874, 402)]:
+        # Größte Schrift wie in visual_matrix.py
+        for font in (100, round(100 * min(1.6, size[0] / 300))):
+            app = t.open(size)
+            app.js("(font) => { document.documentElement.style.fontSize = `${font}%`; }", font)
+            open_map(app, hours=3)
+            name = f"{size[0]} × {size[1]}, Schrift {font} %"
+            t.check(not app.visible(tempo), f"{name}: in Ruhe kein Tempo-Knopf")
+            app.click("#radar-play-btn")
+            app.pause(200)
+            button, dock, track = box(app, tempo), box(app, "#radar-floating-controls"), box(app, "#map-dock-body .map-track")
+            t.check(app.visible(tempo) and button["left"] >= dock["left"] and button["right"] <= dock["right"], "  beim Abspielen sichtbar und in der Leiste", [button, dock])
+            t.check(min(button["right"] - button["left"], button["bottom"] - button["top"]) >= 44, "  groß genug für den Finger", button)
+            t.check(dock["top"] >= 0 and dock["bottom"] <= size[1] and track["right"] - track["left"] >= 100 and not overlap(button, track), "  der Regler bleibt daneben bedienbar", [dock, track])
+            ends = app.js("() => [...document.querySelectorAll('#ms-axis-ticks span')].map((e) => e.getBoundingClientRect().right)")
+            t.check(len(ends) >= 2 and max(ends) <= dock["right"], "  die Beschriftung rückt mit", [ends, dock["right"]])
+            t.close(app)
+    app = t.open(PHONE)
+    open_map(app, hours=3)
+    app.click("#radar-play-btn")
+    seen = [app.text(tempo)]
+    for _ in range(3):
+        app.click(tempo)
+        seen.append(app.text(tempo))
+    t.equal(seen, ["1×", "2×", "3×", "1×"], "jeder Tipp eine Stufe, dann von vorn")
+    app.click(tempo)
+    app.click("#map-ranges [data-range-hours='12']")
+    t.equal([app.text(tempo), app.js("() => window.state.map.radarPlaying")], ["2×", True], "ein anderer Zeitraum behält das Tempo")
+    app.click("#radar-play-btn")
+    t.check(not app.visible(tempo), "nach Pause ist der Knopf weg")
+    app.click("#radar-play-btn")
+    t.equal(app.text(tempo), "1×", "und das nächste Abspielen beginnt ruhig")
+    t.close(app)
+
+
+def test_collapse(t):
+    t.section("Leiste einklappen")
+    app = t.open(PHONE)
+    open_map(app, hours=3)
+    app.click("#radar-player-toggle-btn")
+    t.check(not app.visible("#radar-play-btn"), "im Hochformat klappt der Pfeil die Leiste ein")
+    app.page.set_viewport_size({"width": 874, "height": 402})
+    app.pause(400)
+    t.check(app.visible("#radar-play-btn") and not app.visible("#radar-player-toggle-btn"), "im Querformat ist sie immer offen und braucht keinen Pfeil")
     t.close(app)
 
 
@@ -492,6 +605,10 @@ def test_no_selection(t):
 def run(t):
     test_phone(t)
     test_timeline(t)
+    test_ranges(t)
+    test_radar_area(t)
+    test_tempo(t)
+    test_collapse(t)
     test_point(t)
     test_desktop(t)
     test_steady_picture(t)

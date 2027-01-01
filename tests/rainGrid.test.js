@@ -18,6 +18,9 @@ const { modelRate, precipitationAt } = await import('../features/map/precipLayer
 const { precipTier, solidTier } = await import('../features/map/precipColors.js');
 const { sampleLayer } = await import('../features/map/pointGrid.js');
 const { VIEW_POINTS, rememberLoad, viewPoints } = await import('../features/map/modelGrid.js');
+const { state } = await import('../core/state.js');
+
+state.map.rangeHours = 48;
 
 let net = null;
 afterEach(() => { net?.restore(); net = null; });

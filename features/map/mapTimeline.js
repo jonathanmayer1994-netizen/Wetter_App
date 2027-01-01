@@ -1,36 +1,36 @@
 /**
  * BEST WEATHER — Zeitleiste der Karte
  *
- * Eine Stunde Rückblick und bis zu 48 Stunden Vorhersage; der Regen endet mit dem letzten Lauf von ICON-D2 etwas früher.
+ * Eine Stunde Rückblick und 3, 12 oder 48 Stunden Vorhersage (mapRange.js); der Regen endet mit dem letzten Lauf von ICON-D2 etwas früher.
+ * Die Zeitschritte sind erst 5, dann 15 und 60 Minuten lang, auf der Leiste ist trotzdem jede Stunde gleich breit.
  * Radarbilder gehören zu ihrer Messzeit, Modellwerte zur vollen Stunde; jede Minute rückt die Leiste auf jetzt. Alle Uhrzeiten sind
  * Ortszeiten des gewählten Ortes.
  */
 
 import { formatRate } from '../../core/conditions.js';
 import { bindDrag } from '../../core/dragArea.js';
-import { buildRadarUrl, closestRadarFrame, isInRadarCoverage, parseRadarResponse } from '../../core/dwdRadar.js';
+import { closestRadarFrame } from '../../core/dwdRadar.js';
 import { convertTemp, placeOffsetSec } from '../../core/forecastIndex.js';
 import { finite, formatNumber } from '../../core/metrics.js';
 import { state } from '../../core/state.js';
 import { addCalendarDays, shortDate, toLocationClockHM, toLocationDateKey } from '../../core/timeUtils.js';
 import { setIconText } from '../../core/uiIcons.js';
-import { resilientFetch } from '../../httpClient.js';
 import { AlpineStorage } from '../../storage.js';
 import { updateMapSolarTransition } from '../mapSolar.js';
 import { DwdRadarStore } from './dwdRadarStore.js';
+import { nextTempo, startPlayer, stopPlayer } from './mapPlayer.js';
+import { MAP_RANGES, currentRange } from './mapRange.js';
 import { mapBounds, pointWeather } from './mapWeather.js';
 import { ModelGrid } from './modelGrid.js';
+import { hasRadarAt, loadedRadarFrames, refreshRadar } from './radarLoader.js';
 import { RainField } from './rainField.js';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 /** Älter darf eine Messung für „Jetzt“ nicht sein; bis zur Veröffentlichung vergehen einige Minuten. */
 const LIVE_RADAR_MAX_AGE_MS = 20 * MINUTE;
-const RADAR_RETRY_MS = MINUTE;
-const LAST_HOUR = 48;
-/** Wetterminuten je Sekunde beim Abspielen */
-const PLAY_SPEED = 75;
-const SPEEDS = [1, 1.5, 2];
+/** Erst laden, wenn die Karte zur Ruhe gekommen ist */
+const FOLLOW_DELAY_MS = 500;
 
 /** @typedef {{ minuteOffset: number, timestampMs: number, radarPath: string, kind: 'measured' | 'nowcast' | 'model', isLive: boolean, isFullHour: boolean, measuredAtMs: number | null }} MapFrame */
 
@@ -52,12 +52,12 @@ const setText = (id, text) => {
 
 /**
  * Zeitschritte der Leiste: Rückblick und die nächsten drei Stunden in Minuten ab jetzt, danach volle Stunden.
- * @param {ReturnType<typeof parseRadarResponse>} radarFrames
+ * @param {ReturnType<typeof loadedRadarFrames>} radarFrames
  * @param {number} nowMs
- * @param {number} [reachMs] Ende der Vorhersage, falls sie keine 48 Stunden reicht
+ * @param {{ hours?: number, reachMs?: number }} [options] Zeitraum und Ende der Vorhersage, falls sie nicht so weit reicht
  * @returns {MapFrame[]}
  */
-export function buildFrames(radarFrames, nowMs, reachMs = Infinity) {
+export function buildFrames(radarFrames, nowMs, { hours = 48, reachMs = Infinity } = {}) {
   const measured = radarFrames.filter((f) => !f.isNowcast);
   const nowcast = radarFrames.filter((f) => f.isNowcast);
   const frame = (ms, source, kind, extra = {}) => ({
@@ -74,8 +74,10 @@ export function buildFrames(radarFrames, nowMs, reachMs = Infinity) {
     const ms = nowMs + minutes * MINUTE;
     frames.push(frame(ms, closestRadarFrame(nowcast, ms), 'nowcast'));
   }
-  const last = Math.min(nowMs + LAST_HOUR * HOUR, reachMs);
+  const rangeEnd = nowMs + hours * HOUR;
+  const last = Math.min(rangeEnd, reachMs);
   for (let ms = Math.ceil((nowMs + 195 * MINUTE) / HOUR) * HOUR; ms <= last; ms += HOUR) frames.push(frame(ms, null, 'model', { isFullHour: true }));
+  if (rangeEnd <= reachMs && frames[frames.length - 1].timestampMs < rangeEnd) frames.push(frame(rangeEnd, null, 'model'));
   return frames;
 }
 
@@ -129,11 +131,6 @@ export function describeFrameTime(frame, nowMs = Date.now(), offsetSec = placeOf
 
 // --- Radar laden -----------------------------------------------------------------------------------------
 
-/** @type {ReturnType<typeof parseRadarResponse>} */
-let radarFrames = [];
-let loadedUrl = '';
-let triedAt = 0;
-let loading = null;
 let minuteTimer = null;
 let isScrubbing = false;
 
@@ -150,28 +147,18 @@ export function syncTimelineReach() {
 export function realignRadarTimelineTimestamps(nowMs = Date.now()) {
   const current = getActiveInterpolatedRadarSpec();
   shownReach = currentReach();
-  const frames = buildFrames(radarFrames, nowMs, shownReach);
+  const frames = buildFrames(loadedRadarFrames(), nowMs, { hours: currentRange().hours, reachMs: shownReach });
   const liveIndex = frames.findIndex((f) => f.isLive);
   state.map.unifiedRadarFrames = frames;
   state.map.liveRadarIndex = liveIndex;
   const wasLive = !current || current.frame.isLive;
   const slider = /** @type {HTMLInputElement | null} */ (byId('radar-time-slider'));
-  if (slider) slider.max = String(frames.length - 1);
+  if (slider) slider.max = String((frames[frames.length - 1].timestampMs - frames[0].timestampMs) / MINUTE);
   positionMapAxisTicks();
-  showUnifiedRadarFrame(wasLive ? liveIndex : frameIndexForTime(frames, current.frame.timestampMs));
-}
-
-async function loadRadar(url, force) {
-  triedAt = Date.now();
-  try {
-    radarFrames = parseRadarResponse(await resilientFetch(url, { cacheKey: 'dwd-radar', ttlMs: 4 * MINUTE, timeoutMs: 15000, persist: false, forceRefresh: force || url !== loadedUrl }));
-    DwdRadarStore.setFrames(radarFrames);
-    loadedUrl = url;
-  } catch (err) {
-    console.warn('[Karte] DWD-Radar nicht erreichbar:', err?.message || err);
-  }
-  realignRadarTimelineTimestamps();
-  preloadRadar();
+  const index = wasLive ? liveIndex : frameIndexForTime(frames, current.frame.timestampMs);
+  const shown = getInterpolatedRadarSpec(index);
+  if (isRainShown()) for (const frame of [shown.frameA, shown.frameB]) if (frame?.radarPath) DwdRadarStore.decodeNow(frame.radarPath);
+  showUnifiedRadarFrame(index);
 }
 
 /** Entpackt die Bilder nacheinander, damit das Ziehen der Leiste nicht stockt: zuerst jetzt, dann die Zukunft. */
@@ -190,10 +177,22 @@ export function ensureFreshMapRadar(force = false) {
     }, MINUTE);
   }
   realignRadarTimelineTimestamps();
-  const url = buildRadarUrl();
-  const isDue = force || (url !== loadedUrl && Date.now() - triedAt >= RADAR_RETRY_MS);
-  if (isDue && !loading) loading = loadRadar(url, force).finally(() => { loading = null; });
-  return loading || Promise.resolve();
+  if (!state.map.instance) return Promise.resolve();
+  return refreshRadar(mapBounds(), { force }).then((isNew) => {
+    if (!isNew) return;
+    realignRadarTimelineTimestamps();
+    preloadRadar();
+  });
+}
+
+let followTimer = null;
+/** Nach dem Verschieben der Karte: Ende der Leiste anpassen und, wenn sie über die Radarbilder hinausragt, neue laden. */
+export function followMap() {
+  syncTimelineReach();
+  clearTimeout(followTimer);
+  followTimer = setTimeout(() => {
+    if (state.activeTab === 'tab-map' && !document.hidden && isRainShown()) ensureFreshMapRadar();
+  }, FOLLOW_DELAY_MS);
 }
 
 // --- Anzeige ------------------------------------------------------------------------------------------------
@@ -201,13 +200,24 @@ export function ensureFreshMapRadar(force = false) {
 const KIND_LABELS = { measured: 'Radarmessung', nowcast: 'Radar-Vorhersage', model: 'Wettermodell' };
 const TICK_GAP = 6;
 
-const shareOf = (index) => index / Math.max(1, state.map.unifiedRadarFrames.length - 1);
-const percent = (index) => `${(shareOf(index) * 100).toFixed(2)}%`;
+/** Stelle eines Zeitpunkts auf der Leiste, 0 bis 1 */
+function shareOf(ms) {
+  const frames = state.map.unifiedRadarFrames;
+  const startMs = frames[0].timestampMs;
+  return Math.max(0, Math.min(1, (ms - startMs) / Math.max(1, frames[frames.length - 1].timestampMs - startMs)));
+}
+const percent = (/** @type {number} */ share) => `${(share * 100).toFixed(2)}%`;
 
-/** Ob in der Kartenmitte das Radar misst; nur dann stammen Bild und Leiste von ihm. */
+/** Der Regler zählt Minuten ab dem Anfang der Leiste. */
+function positionOf(slider) {
+  const frames = state.map.unifiedRadarFrames;
+  return frames.length ? frameIndexForTime(frames, frames[0].timestampMs + Number(slider.value) * MINUTE) : 0;
+}
+
+/** Ob in der Kartenmitte das Radar misst und geladen ist; nur dann stammen Bild und Leiste von ihm. */
 function hasRadarHere() {
   const center = state.map.instance?.getCenter();
-  return (state.map.activeOverlay || 'precip') === 'precip' && Boolean(center) && isInRadarCoverage(center.lat, center.lng);
+  return (state.map.activeOverlay || 'precip') === 'precip' && Boolean(center) && hasRadarAt(center.lat, center.lng);
 }
 
 let paintedLine = { frames: null, hasRadar: false };
@@ -227,24 +237,26 @@ function paintLine(hasRadar) {
   byId('map-line')?.replaceChildren(...parts.map(({ kind, from, to }) => {
     const part = document.createElement('span');
     part.dataset.kind = kind;
-    Object.assign(part.style, { left: percent(from), width: percent(to - from) });
+    const [left, right] = [from, to].map((i) => shareOf(frames[i].timestampMs));
+    Object.assign(part.style, { left: percent(left), width: percent(right - left) });
     return part;
   }));
 }
+
+/** Fehlt der Niederschlag dieses Zeitpunkts nur, weil er noch lädt? */
+const isRainPending = ({ frame }) => isRainShown() && (!hasRadarHere() || frame.kind === 'model') && RainField.isPending(frame.timestampMs, mapBounds());
 
 /** Woher der gezeigte Niederschlag stammt; solange die Vorhersage noch lädt, sagt das Feld das. */
 export function updateKindChip(spec = getActiveInterpolatedRadarSpec()) {
   const chip = byId('radar-mode-chip');
   if (!chip || !spec) return;
   const kind = hasRadarHere() ? spec.frame.kind : 'model';
-  const isPending = kind === 'model' && (state.map.activeOverlay || 'precip') === 'precip' && Boolean(state.map.instance)
-    && RainField.isPending(spec.frame.timestampMs, mapBounds());
-  setText('radar-mode-chip', isPending ? 'Wird geladen …' : KIND_LABELS[kind]);
+  setText('radar-mode-chip', isRainPending(spec) ? 'Wird geladen …' : KIND_LABELS[kind]);
   chip.dataset.kind = kind;
 }
 
 function updateTimelineUI(spec, { skipNeedle = false } = {}) {
-  const { frame, floatIdx } = spec;
+  const { frame } = spec;
   const time = describeFrameTime(frame);
   const hasRadar = hasRadarHere();
   const kind = hasRadar ? frame.kind : 'model';
@@ -252,29 +264,40 @@ function updateTimelineUI(spec, { skipNeedle = false } = {}) {
   setText('map-relative', time.relative);
   updateKindChip(spec);
   paintLine(hasRadar);
-  if (!skipNeedle) byId('ms-scrubber-needle')?.style.setProperty('left', percent(floatIdx));
+  if (!skipNeedle) byId('ms-scrubber-needle')?.style.setProperty('left', percent(shareOf(frame.timestampMs)));
   if (!state.map.radarPlaying) byId('radar-time-slider')?.setAttribute('aria-valuetext', `${time.day}, ${time.clock} Uhr, ${time.relative}, ${KIND_LABELS[kind]}`);
 }
 
-/** Setzt die Beschriftung an ihre Zeitschritte. Was auf schmalen Bildschirmen aneinanderstieße, fällt weg. */
+/** Beschriftet die Leiste. Was auf schmalen Bildschirmen aneinanderstieße, fällt weg; „Jetzt“ und das Ende gehen vor. */
 function positionMapAxisTicks() {
   const frames = state.map.unifiedRadarFrames;
   const box = byId('ms-axis-ticks');
   if (!box || !frames?.length) return;
-  const nearestTo = (minutes) => frames.reduce((best, f, i) => (Math.abs(f.minuteOffset - minutes) < Math.abs(frames[best].minuteOffset - minutes) ? i : best), 0);
+  const nowMs = frames[state.map.liveRadarIndex].timestampMs;
+  const endMs = frames[frames.length - 1].timestampMs;
+  const label = (ms) => `+${Math.round((ms - nowMs) / HOUR)} h`;
+  const hours = currentRange().ticks.map((h) => nowMs + h * HOUR).filter((ms) => ms < endMs);
+  const ticks = [{ ms: nowMs, text: 'Jetzt' }, { ms: endMs, text: label(endMs) }, ...hours.map((ms) => ({ ms, text: label(ms) }))];
   const taken = [];
-  for (const name of ['now', '48', '24', '3', '12', '1']) {
-    const tick = /** @type {HTMLElement | null} */ (box.querySelector(`[data-tick="${name}"]`));
-    if (!tick) continue;
-    tick.hidden = false;
-    if (name === '48') tick.textContent = `+${Math.round(frames.at(-1).minuteOffset / 60)} h`;
+  box.replaceChildren();
+  for (const { ms, text } of ticks) {
+    const tick = document.createElement('span');
+    tick.textContent = text;
+    tick.classList.toggle('is-now', ms === nowMs);
+    box.append(tick);
     const width = tick.offsetWidth;
-    const middle = shareOf(name === 'now' ? state.map.liveRadarIndex : nearestTo(Number(name) * 60)) * box.clientWidth;
-    const left = Math.max(0, Math.min(box.clientWidth - width, middle - width / 2));
+    const left = Math.max(0, Math.min(box.clientWidth - width, shareOf(ms) * box.clientWidth - width / 2));
     tick.style.left = `${left.toFixed(1)}px`;
-    tick.hidden = taken.some(([from, to]) => left < to + TICK_GAP && left + width > from - TICK_GAP);
-    if (!tick.hidden) taken.push([left, left + width]);
+    if (taken.some(([from, to]) => left < to + TICK_GAP && left + width > from - TICK_GAP)) tick.remove();
+    else taken.push([left, left + width]);
   }
+}
+
+/** Lädt, was einem Zeitpunkt noch fehlt. */
+function requestValues(ms, isFast) {
+  if (!state.map.instance) return;
+  ModelGrid.request(mapBounds(), { ms, delayMs: 120, isFast });
+  if (isRainShown()) RainField.request(mapBounds(), ms, 120);
 }
 
 /** @param {number} index @param {{ isFast?: boolean, skipNeedle?: boolean, skipSlider?: boolean }} [options] */
@@ -284,14 +307,11 @@ export function showUnifiedRadarFrame(index, options = {}) {
   state.map.radarFloatIndex = spec.floatIdx;
   state.map.radarIndex = spec.nearestIdx;
   const slider = /** @type {HTMLInputElement | null} */ (byId('radar-time-slider'));
-  if (slider && !options.skipSlider) slider.value = String(spec.floatIdx);
+  if (slider && !options.skipSlider) slider.value = String((spec.frame.timestampMs - state.map.unifiedRadarFrames[0].timestampMs) / MINUTE);
   updateTimelineUI(spec, options);
   updateMapSolarTransition(spec.frame.timestampMs);
   refreshScrubberHud(spec);
-  if (state.map.instance) {
-    ModelGrid.request(mapBounds(), { ms: spec.frame.timestampMs, delayMs: 120, isFast: options.isFast });
-    if (isRainShown()) RainField.request(mapBounds(), spec.frame.timestampMs, 120);
-  }
+  requestValues(spec.frame.timestampMs, options.isFast);
   renderFrame(spec, options);
 }
 
@@ -316,24 +336,23 @@ function refreshScrubberHud(spec) {
   const phase = PHASE_ICONS[weather.phase];
   setIconText(byId('rfh-weather-precip'), `${phase ? `${phase} ` : ''}${formatRate(weather.rate)}`);
   setText('rfh-weather-wind', finite(weather.wind) ? `${Math.round(weather.wind)} km/h` : '–');
-  placeScrubberHud(spec.floatIdx);
+  placeScrubberHud(spec);
 }
 
-function placeScrubberHud(position) {
+function placeScrubberHud({ nearestIdx, frame }) {
   const el = hud();
   const frames = state.map.unifiedRadarFrames;
   if (!el || !frames.length) return;
-  byId('ms-scrubber-needle')?.style.setProperty('left', percent(position));
+  byId('ms-scrubber-needle')?.style.setProperty('left', percent(shareOf(frame.timestampMs)));
   const trackWidth = el.parentElement?.clientWidth || 320;
-  const middle = shareOf(position) * trackWidth;
+  const middle = shareOf(frame.timestampMs) * trackWidth;
   const left = Math.max(0, Math.min(trackWidth - el.offsetWidth, middle - el.offsetWidth / 2));
   el.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
   byId('rfh-arrow')?.style.setProperty('left', `${Math.max(14, Math.min(el.offsetWidth - 14, middle - left)).toFixed(1)}px`);
 
   // Kurzes Tippen an „Jetzt“, nach einem Tag und am Ende
-  const nearest = Math.round(position);
-  const minutes = frames[nearest].minuteOffset;
-  const milestone = nearest === state.map.liveRadarIndex ? 'now' : [1440, frames.at(-1).minuteOffset].find((m) => Math.abs(minutes - m) < 30) || null;
+  const minutes = frames[nearestIdx].minuteOffset;
+  const milestone = nearestIdx === state.map.liveRadarIndex ? 'now' : [1440, frames.at(-1).minuteOffset].find((m) => Math.abs(minutes - m) < 30) || null;
   if (milestone && milestone !== lastMilestone) navigator.vibrate?.(8);
   lastMilestone = milestone;
 }
@@ -358,12 +377,16 @@ export function setupUnifiedRadarControls() {
   if (areControlsBound) return;
   areControlsBound = true;
   setupSlider();
-  setupPlayer();
+  setupDock();
+  setupRanges();
   byId('radar-play-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleRadarPlay();
   });
-  window.addEventListener('resize', positionMapAxisTicks, { passive: true });
+  byId('map-tempo-btn')?.addEventListener('click', nextTempo);
+  // Die Leiste wird auch schmaler, wenn beim Abspielen der Tempo-Knopf erscheint
+  const ticks = byId('ms-axis-ticks');
+  if (ticks) new ResizeObserver(positionMapAxisTicks).observe(ticks);
 }
 
 function setupSlider() {
@@ -373,18 +396,19 @@ function setupSlider() {
   let pending = 0;
   const draw = () => {
     pending = 0;
-    showUnifiedRadarFrame(Number(slider.value), { isFast: isScrubbing, skipNeedle: isScrubbing, skipSlider: true });
+    showUnifiedRadarFrame(positionOf(slider), { isFast: isScrubbing, skipNeedle: isScrubbing, skipSlider: true });
   };
   // Pfeiltasten und Vorlesehilfen bedienen den Regler selbst, Finger und Maus die ganze Leiste
   slider.addEventListener('input', () => {
-    stopRadarAnimation();
-    placeScrubberHud(Number(slider.value));
+    stopPlayer();
+    const spec = getInterpolatedRadarSpec(positionOf(slider));
+    if (spec) placeScrubberHud(spec);
     if (!pending) pending = requestAnimationFrame(draw);
   });
   slider.addEventListener('change', () => { if (!isScrubbing) draw(); });
   bindDrag(track, {
     onStart: () => {
-      stopRadarAnimation();
+      stopPlayer();
       isScrubbing = true;
       showScrubberHud();
     },
@@ -401,81 +425,73 @@ function setupSlider() {
   });
 }
 
-function setupPlayer() {
+function setupDock() {
   const toggle = byId('radar-player-toggle-btn');
   const dock = byId('radar-floating-controls');
   toggle?.addEventListener('click', (e) => {
     e.stopPropagation();
     const isCollapsed = dock.classList.toggle('is-collapsed');
     toggle.setAttribute('aria-expanded', String(!isCollapsed));
-    if (!isCollapsed) positionMapAxisTicks();
-  });
-
-  const speedBtn = byId('radar-speed-btn');
-  if (!speedBtn) return;
-  const showSpeed = (speed) => {
-    const label = formatNumber(speed, speed % 1 ? 1 : 0);
-    speedBtn.textContent = `${label}×`;
-    speedBtn.setAttribute('aria-label', `Tempo: ${label}-fach`);
-  };
-  showSpeed(state.map.radarPlaybackSpeed);
-  speedBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const speed = SPEEDS[(SPEEDS.indexOf(state.map.radarPlaybackSpeed) + 1) % SPEEDS.length];
-    state.map.radarPlaybackSpeed = speed;
-    showSpeed(speed);
-    AlpineStorage.safeSetItem('best_weather_radar_speed', speed);
   });
 }
 
-function showPlaying(isPlaying) {
-  state.map.radarPlaying = isPlaying;
-  const button = byId('radar-play-btn');
-  if (!button) return;
-  button.textContent = isPlaying ? '⏸' : '▶';
-  button.setAttribute('aria-label', isPlaying ? 'Zeitverlauf anhalten' : 'Zeitverlauf abspielen');
+/** Ein Zeitraum gilt für Leiste, Abspielen und Laden. Liegt der gezeigte Zeitpunkt nicht mehr darin, springt die Karte auf jetzt. */
+function chooseRange(hours) {
+  const wasPlaying = state.map.radarPlaying;
+  const shownMs = getActiveInterpolatedRadarSpec()?.frame.timestampMs;
+  stopPlayer();
+  state.map.rangeHours = hours;
+  AlpineStorage.safeSetItem('bw_map_range_hours', hours);
+  realignRadarTimelineTimestamps();
+  const frames = state.map.unifiedRadarFrames;
+  if (shownMs > frames[frames.length - 1].timestampMs) showUnifiedRadarFrame(state.map.liveRadarIndex);
+  if (wasPlaying) play({ keepTempo: true });
 }
 
-/** Spielt mit gleichbleibender Wetterzeit je Sekunde, obwohl die Zeitschritte 5, 15 und 60 Minuten lang sind. */
-function startRadarAnimation() {
-  stopRadarAnimation();
-  showPlaying(true);
-  let last = performance.now();
-  let drawnAt = 0;
-  const tick = (now) => {
-    if (!state.map.radarPlaying) return;
-    const frames = state.map.unifiedRadarFrames;
-    if (frames.length > 1) {
-      const seconds = Math.min(0.08, Math.max(0, (now - last) / 1000));
-      const position = state.map.radarFloatIndex;
-      const i = Math.min(frames.length - 2, Math.floor(position));
-      const minutes = Math.max(5, frames[i + 1].minuteOffset - frames[i].minuteOffset);
-      const next = position + (PLAY_SPEED * state.map.radarPlaybackSpeed * seconds) / minutes;
-      state.map.radarFloatIndex = next > frames.length - 1 ? 0 : next;
-      if (now - drawnAt >= 32) {
-        drawnAt = now;
-        showUnifiedRadarFrame(state.map.radarFloatIndex, { isFast: true });
-      }
-    }
-    last = now;
-    state.map.radarRafId = requestAnimationFrame(tick);
-  };
-  state.map.radarRafId = requestAnimationFrame(tick);
+function setupRanges() {
+  const box = byId('map-ranges');
+  if (!box) return;
+  const mark = () => box.querySelectorAll('button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.rangeHours) === currentRange().hours));
+  });
+  mark();
+  box.addEventListener('click', (e) => {
+    const button = e.target instanceof Element ? /** @type {HTMLElement | null} */ (e.target.closest('[data-range-hours]')) : null;
+    const range = MAP_RANGES.find(({ hours }) => hours === Number(button?.dataset.rangeHours));
+    if (!range || range === currentRange()) return;
+    chooseRange(range.hours);
+    mark();
+  });
 }
 
-export function stopRadarAnimation() {
-  if (state.map.radarRafId) cancelAnimationFrame(state.map.radarRafId);
-  state.map.radarRafId = null;
-  if (state.map.radarPlaying) showPlaying(false);
+const showTime = (ms) => showUnifiedRadarFrame(frameIndexForTime(state.map.unifiedRadarFrames, ms), { isFast: true });
+
+/** Liegen die Werte eines Zeitpunkts vor? Wenn nicht, lädt die Karte sie und sagt es an der Leiste. */
+function isReadyToShow(ms) {
+  const spec = getInterpolatedRadarSpec(frameIndexForTime(state.map.unifiedRadarFrames, ms));
+  if (!spec || !state.map.instance) return true;
+  const isReady = isRainShown() ? !isRainPending(spec) : Boolean(ModelGrid.fieldAt(ms, mapBounds()));
+  if (!isReady) {
+    requestValues(ms, true);
+    updateKindChip(spec);
+  }
+  return isReady;
+}
+
+export { stopPlayer as stopRadarAnimation };
+
+function play(options) {
+  const spec = getActiveInterpolatedRadarSpec();
+  if (spec) startPlayer(spec.frame.timestampMs, { show: showTime, isReady: isReadyToShow }, options);
 }
 
 export function toggleRadarPlay() {
-  if (!state.map.radarPlaying) {
-    startRadarAnimation();
+  if (state.map.radarPlaying) {
+    stopPlayer();
+    showUnifiedRadarFrame(state.map.radarFloatIndex);
     return;
   }
-  stopRadarAnimation();
-  showUnifiedRadarFrame(state.map.radarFloatIndex);
+  play();
 }
 
 export function stepRadar(delta) {

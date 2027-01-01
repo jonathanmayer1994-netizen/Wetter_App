@@ -10,6 +10,8 @@ const { pickTileTemplate, shadeRelief } = await import('../features/map/baseMap.
 const { isobarStep, pressureCenters } = await import('../features/map/fieldLayers.js');
 const { createMercatorViewport, latLonToViewportPx, viewportPxToLatLon } = await import('../features/map/mapMercator.js');
 const { buildFrames, describeFrameTime, frameIndexForTime, getInterpolatedRadarSpec } = await import('../features/map/mapTimeline.js');
+const { nextPlayTime } = await import('../features/map/mapPlayer.js');
+const { MAP_RANGES } = await import('../features/map/mapRange.js');
 const { MIN_MAP_ZOOM, ModelGrid, VIEW_POINTS, pointValuesAt } = await import('../features/map/modelGrid.js');
 const { PointGrid, nearestPoint, sampleLayer } = await import('../features/map/pointGrid.js');
 const { pollenAt } = await import('../features/map/pollenGrid.js');
@@ -45,11 +47,43 @@ test('die Zeitleiste sagt, woher jeder Zeitpunkt stammt', () => {
 });
 
 test('ohne oder mit veraltetem Radar heißt es Wettermodell, nie Messung', () => {
-  const short = buildFrames([], NOW, NOW + 44.4 * 60 * MINUTE);
+  const short = buildFrames([], NOW, { reachMs: NOW + 44.4 * 60 * MINUTE });
   assert.ok(short.at(-1).timestampMs <= NOW + 44.4 * 60 * MINUTE && short.at(-1).minuteOffset > 43 * 60, 'reicht die Vorhersage kürzer, endet die Leiste dort');
   assert.ok(buildFrames([], NOW).every((f) => f.kind === 'model' && f.radarPath === '' && f.measuredAtMs === null));
   const old = buildFrames(radar, NOW + 45 * MINUTE);
   assert.equal(old.find((f) => f.isLive).kind, 'model', 'eine 45 Minuten alte Messung ist nicht „Jetzt“');
+});
+
+test('der Zeitraum bestimmt das Ende der Leiste', () => {
+  for (const { hours } of MAP_RANGES) {
+    const frames = buildFrames(radar, NOW, { hours });
+    assert.deepEqual([frames[0].minuteOffset, frames.at(-1).minuteOffset], [-60, hours * 60], `${hours} Stunden`);
+    assert.ok(frames.slice(1).every((f, i) => f.timestampMs > frames[i].timestampMs));
+  }
+  const short = buildFrames([], NOW, { hours: 12, reachMs: NOW + 8.5 * HOUR });
+  assert.ok(short.at(-1).timestampMs <= NOW + 8.5 * HOUR, 'nie weiter als die Vorhersage');
+});
+
+test('abgespielt wird gleichmäßig, mit Pause bei „Jetzt“ und am Ende', () => {
+  for (const range of MAP_RANGES) {
+    const bounds = { startMs: NOW - HOUR, liveMs: NOW, endMs: NOW + range.hours * HOUR };
+    let ms = NOW;
+    let seconds = 0;
+    for (; ms < bounds.endMs && seconds < 100; seconds += 0.04) {
+      const next = nextPlayTime(ms, 40, bounds, range);
+      assert.ok(next.ms === bounds.endMs || Math.abs(next.ms - ms - 0.04 * range.pace * MINUTE) < 1, 'jede Sekunde gleich viel Wetterzeit');
+      assert.equal(next.holdMs > 0, next.ms === bounds.endMs);
+      ms = next.ms;
+    }
+    near(seconds, (range.hours * 60) / range.pace, 0.1);
+    assert.equal(nextPlayTime(bounds.endMs, 40, bounds, range).ms, range.start === 'past' ? bounds.startMs : NOW, 'danach von vorn');
+    const now = nextPlayTime(NOW - 1000, 40, bounds, range);
+    assert.ok(now.ms === NOW && now.holdMs > 0, 'hält bei „Jetzt“');
+    assert.ok(nextPlayTime(NOW, 40, bounds, range).ms > NOW, 'und bleibt dort nicht hängen');
+    const [calm, fast] = [1, 3].map((speed) => nextPlayTime(NOW + MINUTE, 40, bounds, range, speed).ms - NOW - MINUTE);
+    near(fast, 3 * calm, 1);
+    assert.ok(nextPlayTime(NOW - 1000, 40, bounds, range, 3).holdMs < now.holdMs, 'im schnellen Tempo sind auch die Pausen kürzer');
+  }
 });
 
 test('Stellen zwischen zwei Zeitschritten', () => {

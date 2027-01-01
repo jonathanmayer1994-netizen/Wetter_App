@@ -350,7 +350,8 @@ class Services:
         if plain:
             # Rohwert 10 heißt 0,1 mm in fünf Minuten, also 1,2 mm/h
             return {"latlon_position": {"x": 1.0, "y": 1.0}, "radar": [{**frame(t), "precipitation_5": [[10 if self._is_raining(t) else 0] * 3] * 3} for t in times]}
-        return {"radar": [{**frame(t), "precipitation_5": radar_picture(self._is_raining(t))} for t in times]}
+        box = tuple(int(edge) for edge in query.get("bbox", "0,0,1199,1099").split(","))
+        return {"radar": [{**frame(t), "precipitation_5": radar_picture(self._is_raining(t), box)} for t in times]}
 
     def dwd_rows(self, query):
         """MOSMIX-Zeilen für die Ersatzvorhersage oder Stundenmeldungen einer Station."""
@@ -580,16 +581,14 @@ class Services:
         context.route(re.compile(r"^https?://(?!(?:127\.0\.0\.1|localhost)(?::|/|$))"), self.handle)
 
 
-@lru_cache(maxsize=2)
-def radar_picture(is_raining):
-    """Radarbild des ganzen Verbunds: trocken oder mit einem Regengebiet von 60 km um Kempten."""
-    cols, rows, col, row = 1100, 1200, 569, 986
-    line = bytearray(2 * cols)
-    if is_raining:
-        for x in range(col - 30, col + 31):
-            line[2 * x] = 10
-    empty = bytes(2 * cols)
-    raw = b"".join(bytes(line) if abs(y - row) <= 30 else empty for y in range(rows))
+@lru_cache(maxsize=32)
+def radar_picture(is_raining, box):
+    """Ausschnitt (oben, links, unten, rechts) des Radarbilds: trocken oder mit einem Regengebiet von 60 km um Kempten."""
+    top, left, bottom, right = box
+    col, row = 569, 986
+    empty = bytes(2 * (right - left + 1))
+    wet = b"".join(bytes([10 if is_raining and abs(x - col) <= 30 else 0, 0]) for x in range(left, right + 1))
+    raw = b"".join(wet if abs(y - row) <= 30 else empty for y in range(top, bottom + 1))
     return base64.b64encode(zlib.compress(raw)).decode()
 
 

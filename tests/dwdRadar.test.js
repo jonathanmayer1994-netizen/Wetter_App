@@ -7,10 +7,12 @@ import {
 } from '../core/dwdRadar.js';
 import { fetchRainRadar, parsePointRadar, radarRateAt } from '../core/rainRadar.js';
 import { DwdRadarStore } from '../features/map/dwdRadarStore.js';
+import { holdsView, radarBoxFor } from '../features/map/radarBox.js';
 import { latToNormY, lonToNormX } from '../features/map/mapMercator.js';
 import { installStorage, mockFetch } from './helpers/browser.js';
 
 installStorage();
+const { hasRadarAt, loadedRadarFrames, refreshRadar } = await import('../features/map/radarLoader.js');
 const { carrySampler, carryShare, isCarryFrame, radarCarryAt } = await import('../features/map/radarCarry.js');
 const { buildRainMoment } = await import('../features/map/rainField.js');
 const { PACK_D2 } = await import('../features/map/rainPackSource.js');
@@ -138,6 +140,95 @@ test('nach dem Ende der Radar-Vorhersage zieht ihr letztes Bild weiter und verli
 
   DwdRadarStore.setFrames([]);
   assert.equal(radarCarryAt(endMs + HOUR), null, 'nach einem Ausfall des Radars');
+});
+
+/** Kartenausschnitt um einen Ort, Breite und Höhe in Grad */
+const viewAt = (lat, lon, height = 1.6, width = 1.1) => ({ south: lat - height / 2, north: lat + height / 2, west: lon - width / 2, east: lon + width / 2 });
+const sizeOf = ({ top, left, bottom, right }) => [bottom - top, right - left];
+
+/** Derselbe Ausschnitt, den der Dienst aus dem ganzen Bild schneidet */
+function crop(whole, { top, left, bottom, right }) {
+  const raw = zlib.inflateSync(Buffer.from(whole, 'base64'));
+  const rows = Array.from({ length: bottom - top + 1 }, (_, i) => raw.subarray(((top + i) * RADAR_COLS + left) * 2, ((top + i) * RADAR_COLS + right + 1) * 2));
+  return zlib.deflateSync(Buffer.concat(rows)).toString('base64');
+}
+
+test('der Radarausschnitt umfasst 400 km um die Karte und wächst mit ihr', () => {
+  const middle = radarBoxFor(viewAt(50.1, 10.1));
+  assert.deepEqual(sizeOf(middle), [400, 400]);
+  assert.ok(Object.values(middle).every((edge) => edge % 50 === 0), 'auf 50 km gerundet');
+  const home = radarBoxFor(viewAt(47.73, 10.32));
+  assert.deepEqual(sizeOf(home), [399, 400], 'am Südrand endet das Gitter');
+  assert.deepEqual(radarBoxFor(viewAt(47.75, 10.35)), home, 'ein Nachbarort fragt denselben Ausschnitt ab');
+  for (const [name, view] of Object.entries({ Karte: viewAt(47.73, 10.32), 'etwas verschoben': viewAt(48.2, 10.9) })) assert.ok(holdsView(home, view), name);
+  for (const [name, view] of Object.entries({ Berlin: viewAt(52.5, 13.4), herausgezoomt: viewAt(49, 10.3, 7, 8) })) {
+    assert.ok(!holdsView(home, view), name);
+    assert.ok(holdsView(radarBoxFor(view), view), `${name}: neuer Ausschnitt`);
+  }
+  const all = { south: 30, north: 70, west: -60, east: 80 };
+  assert.deepEqual(radarBoxFor(all), { top: 0, left: 0, bottom: RADAR_ROWS - 1, right: RADAR_COLS - 1 });
+  assert.doesNotMatch(buildRadarUrl(0, radarBoxFor(all)), /bbox/);
+  for (const [name, lat, lon] of [['New York', 40.7, -74], ['Madrid', 40.4, -3.7], ['Tokio', 35.7, 139.7], ['Wien', 48.2, 17.5]]) assert.equal(radarBoxFor(viewAt(lat, lon, 1, 1)), null, name);
+});
+
+test('ein Ausschnitt zeigt dieselben Raten wie das ganze Bild und außerhalb keine', () => {
+  const whole = frameWith([[47.73, 10.32, 50], [48.3, 10.9, 200], [52.52, 13.4, 500]], 12);
+  const box = radarBoxFor(viewAt(47.73, 10.32));
+  const run = '2026-12-23T12:05:00+00:00';
+  const answer = (data) => ({ radar: [{ timestamp: run, source: `RADARCOMP::RV::${run}`, precipitation_5: data }] });
+  const [full] = parseRadarResponse(answer(whole));
+  const [part] = parseRadarResponse(answer(crop(whole, box)), box);
+  assert.notEqual(full.path, part.path, 'zwei Ausschnitte desselben Laufs sind verschiedene Bilder');
+  DwdRadarStore.setFrames([full, part]);
+  for (const { path } of [full, part]) DwdRadarStore.decodeNow(path);
+  let wet = 0;
+  for (let lat = 46.9; lat < 49; lat += 0.037) {
+    for (let lon = 8.8; lon < 12; lon += 0.041) {
+      const rate = DwdRadarStore.rateAt(lat, lon, part.path);
+      assert.equal(rate, DwdRadarStore.rateAt(lat, lon, full.path), `${lat}, ${lon}`);
+      if (rate > 0) wet++;
+    }
+  }
+  assert.ok(wet > 20, 'mit Regen verglichen');
+  assert.ok(DwdRadarStore.rateAt(52.52, 13.4, full.path) > 50);
+  assert.ok(Number.isNaN(DwdRadarStore.rateAt(52.52, 13.4, part.path)), 'außerhalb heißt nicht trocken');
+});
+
+test('die Karte lädt das Radar neu, wenn es neue Bilder gibt oder sie den Ausschnitt verlässt', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const nowMs = Date.parse('2026-12-23T12:07:00Z');
+  const run = '2026-12-23T12:05:00+00:00';
+  let isDown = false;
+  const web = mockFetch([['brightsky', () => (isDown ? 503 : { radar: [{ timestamp: run, source: `RADARCOMP::RV::${run}`, precipitation_5: 'x' }] })]]);
+  const home = viewAt(47.73, 10.32);
+  const berlin = viewAt(52.5, 13.4);
+  try {
+    assert.equal(await refreshRadar(viewAt(40.4, -3.7), { nowMs }), false);
+    assert.equal(web.calls.length, 0, 'in Madrid misst kein Radar');
+    assert.ok(hasRadarAt(52.5, 13.4), 'vor dem Laden zählt die Messung');
+    assert.deepEqual(await Promise.all([refreshRadar(home, { nowMs }), refreshRadar(viewAt(47.8, 10.4), { nowMs })]), [true, true]);
+    assert.equal(web.calls.length, 1, 'gemeinsam geladen');
+    assert.match(web.calls[0], /&bbox=\d+,\d+,\d+,\d+&date=/);
+    assert.ok(hasRadarAt(47.73, 10.32) && !hasRadarAt(52.5, 13.4));
+    assert.equal(await refreshRadar(viewAt(48.1, 10.8), { nowMs: nowMs + 60000 }), false, 'ein Stück verschoben');
+    assert.equal(await refreshRadar(home, { nowMs: nowMs + 5 * 60000 }), true, 'neue Bilder');
+    assert.equal(await refreshRadar(berlin, { nowMs: nowMs + 5 * 60000 }), true, 'andere Gegend');
+    assert.ok(hasRadarAt(52.5, 13.4));
+    assert.equal(web.calls.length, 3);
+
+    isDown = true;
+    const later = nowMs + 10 * 60000;
+    assert.equal(await refreshRadar(home, { nowMs: later }), false);
+    assert.equal(loadedRadarFrames().length, 1, 'die alten Bilder bleiben');
+    assert.ok(hasRadarAt(52.5, 13.4) && !hasRadarAt(47.73, 10.32), 'und gelten nur für ihre Gegend');
+    assert.equal(await refreshRadar(home, { nowMs: later + 1000 }), false);
+    assert.equal(web.calls.length, 4, 'nach einem Fehler erst in einer Minute wieder');
+    isDown = false;
+    assert.deepEqual(await Promise.all([refreshRadar(home, { nowMs: later + 61000 }), refreshRadar(berlin, { nowMs: later + 61000 })]), [false, true], 'weitergeschoben: nur der letzte Ausschnitt zählt');
+    assert.ok(hasRadarAt(52.5, 13.4) && !hasRadarAt(47.73, 10.32));
+  } finally {
+    web.restore();
+  }
 });
 
 test('Messung und Radarvorhersage bleiben getrennt und gelten nur für ihren Zeitpunkt', () => {

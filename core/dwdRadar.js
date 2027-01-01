@@ -8,6 +8,9 @@ import { inflateZlib } from './inflate.js';
 
 export const RADAR_COLS = 1100;
 export const RADAR_ROWS = 1200;
+/** @typedef {{ top: number, left: number, bottom: number, right: number }} RadarBox Ausschnitt in Bildpunkten, Ränder eingeschlossen */
+/** @type {Readonly<RadarBox>} */
+export const FULL_RADAR_BOX = Object.freeze({ top: 0, left: 0, bottom: RADAR_ROWS - 1, right: RADAR_COLS - 1 });
 export const RADAR_STEP_MS = 5 * 60 * 1000;
 const RADAR_NOWCAST_MIN = 120;
 export const RADAR_ATTRIBUTION = '© DWD (Radar via Bright Sky)';
@@ -87,12 +90,12 @@ function quantize(raw) {
 /** Byte → mm/h (Rohwert: 0,01 mm in 5 Minuten). */
 export const RADAR_RATE_LUT = Float32Array.from({ length: 256 }, (_, q) => (q <= 100 ? q : 100 + (q - 100) * 8) * 0.12);
 
-/** @returns {Uint8Array} verdichtetes Gitter, siehe RADAR_RATE_LUT */
-export function decodeRadarFrame(base64) {
+/** @param {string} base64 @param {RadarBox} [box] @returns {Uint8Array} verdichtetes Gitter, siehe RADAR_RATE_LUT */
+export function decodeRadarFrame(base64, box = FULL_RADAR_BOX) {
   const bin = atob(base64);
   const packed = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
-  const n = RADAR_COLS * RADAR_ROWS;
+  const n = (box.bottom - box.top + 1) * (box.right - box.left + 1);
   const raw = inflateZlib(packed, n * 2);
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -104,23 +107,28 @@ export function decodeRadarFrame(base64) {
 }
 
 /** Adresse für 1 Stunde Messung und 2 Stunden Kurzvorhersage; gerundet, damit gleiche Abfragen sich einen Speicher teilen. */
-export function buildRadarUrl(nowMs = Date.now()) {
+export function buildRadarUrl(nowMs = Date.now(), box = FULL_RADAR_BOX) {
   const base = Math.floor(nowMs / RADAR_STEP_MS) * RADAR_STEP_MS;
   const iso = (ms) => new Date(ms).toISOString().slice(0, 16) + 'Z';
-  return `https://api.brightsky.dev/radar?format=compressed&date=${iso(base - 65 * 60000)}&last_date=${iso(base + (RADAR_NOWCAST_MIN + 5) * 60000)}`;
+  const { top, left, bottom, right } = box;
+  const isWhole = Object.keys(FULL_RADAR_BOX).every((side) => box[side] === FULL_RADAR_BOX[side]);
+  const area = isWhole ? '' : `&bbox=${top},${left},${bottom},${right}`;
+  return `https://api.brightsky.dev/radar?format=compressed${area}&date=${iso(base - 65 * 60000)}&last_date=${iso(base + (RADAR_NOWCAST_MIN + 5) * 60000)}`;
 }
 
-/** @returns {Array<{path:string,timeMs:number,isNowcast:boolean,data:string}>} */
-export function parseRadarResponse(json) {
+/** @param {any} json @param {RadarBox} [box] angefragter Ausschnitt @returns {Array<{path:string,timeMs:number,isNowcast:boolean,data:string,box:RadarBox}>} */
+export function parseRadarResponse(json, box = FULL_RADAR_BOX) {
+  const area = [box.top, box.left, box.bottom, box.right].join();
   const list = json && Array.isArray(json.radar) ? json.radar : [];
   return list.map((r) => {
     const timeMs = Date.parse(r?.timestamp);
     const runMs = Date.parse(String(r?.source || '').split('::').pop());
     return {
-      path: `dwd-rv:${r?.source}:${r?.timestamp}`,
+      path: `dwd-rv:${r?.source}:${r?.timestamp}:${area}`,
       timeMs,
       isNowcast: Number.isFinite(runMs) && timeMs > runMs,
-      data: r?.precipitation_5
+      data: r?.precipitation_5,
+      box
     };
   }).filter((f) => Number.isFinite(f.timeMs) && typeof f.data === 'string' && f.data.length > 0)
     .sort((a, b) => a.timeMs - b.timeMs);

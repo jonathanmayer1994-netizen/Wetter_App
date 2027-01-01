@@ -58,7 +58,8 @@ export const state = {
     liveRadarIndex: 0,
     radarRafId: null,
     radarPlaying: false,
-    radarPlaybackSpeed: [1, 1.5, 2].find((speed) => speed === AlpineStorage.safeGetItem('best_weather_radar_speed', 1)) || 1,
+    /** Zeitraum der Karte in Stunden (features/map/mapRange.js) */
+    rangeHours: [3, 12, 48].find((hours) => hours === AlpineStorage.safeGetItem('bw_map_range_hours', 3)) || 3,
     /** Ab Werk aus: Der Nachtschatten macht die Wetterfarben schwerer lesbar */
     solarTransitionEnabled: AlpineStorage.safeGetItem('best_weather_solar_transition', false) === true,
     pollenFilter: 'personal'

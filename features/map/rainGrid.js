@@ -5,6 +5,7 @@
  * hinausgeht. Welche Raster es gibt, steht in rainSources.js; zusammengesetzt werden sie in rainField.js.
  */
 
+import { currentRange, isGlance } from './mapRange.js';
 import { NO_RAIN_VALUE, RAIN_UNIT } from './rainFile.js';
 import { MISSING_CODE } from './rainPack.js';
 
@@ -15,7 +16,9 @@ const STALE_MS = 9 * HOUR;
 const RETRY_MS = 60 * 1000;
 /** Die Mitte einer Stunde liegt vor dem gezeigten Zeitpunkt, deshalb eine mehr als der Rückblick der Leiste. */
 const PAST_HOURS = 2;
-const AHEAD_HOURS = 49;
+/** So viel mehr als der Zeitraum: Auch sein letztes Bild braucht den Zeitschritt danach, damit der Regen bis zum Schluss zieht. */
+const SPARE_HOURS = 2;
+const MAX_AHEAD_HOURS = 49;
 /** Werte je Ladeschritt; GeoSphere Austria erlaubt 10 Millionen je Abruf. */
 const MAX_VALUES = 6e6;
 const HOURS_NEAR = 6;
@@ -105,14 +108,15 @@ export class RainRaster {
     if (!view) return null;
     const { stepMs } = this;
     const first = startOf(Date.now()) - PAST_HOURS * HOUR;
-    const last = startOf(Date.now()) + AHEAD_HOURS * HOUR - stepMs;
+    const aheadHours = Math.min(MAX_AHEAD_HOURS, currentRange().hours + SPARE_HOURS);
+    const last = startOf(Date.now()) + aheadHours * HOUR - stepMs;
     const isWide = (view.row1 - view.row0 + 1) * (view.col1 - view.col0 + 1) > maxFullCells;
     const start = Math.max(first, Math.min(last, startOf(this.wanted.ms)));
     const all = tilesIn(0, (last - first) / stepMs).map((i) => first + i * stepMs);
     const near = all.filter((ms) => ms >= start - HOUR && ms < start + (HOURS_NEAR - 1) * HOUR);
     // Einen aufbereiteten Lauf lädt die Karte erst weiter, wenn jemand vorausblickt; das spart mobile Daten
-    const isGlance = Boolean(this.source.edition) && this.wanted.ms < Date.now() + HOUR;
-    for (const hours of isWide || isGlance ? [near] : [near, all]) {
+    const isEnough = Boolean(this.source.edition) && isGlance(this.wanted.ms, Date.now());
+    for (const hours of isWide || isEnough ? [near] : [near, all]) {
       const missing = hours.filter((ms) => this.isNeeded(this.wanted.bounds, ms) && this.missingArea(view, ms));
       if (!missing.length) continue;
       const area = missing.map((ms) => this.missingArea(view, ms)).reduce((a, b) => ({

@@ -2,57 +2,70 @@
  * BEST WEATHER — Radarbilder der Karte
  *
  * Hält die gepackten Bilder des aktuellen DWD-Laufs und entpackt sie erst, wenn sie gebraucht werden. Wo kein Radar
- * misst, ist die Rate NaN; dort zeigt die Karte das Wettermodell.
+ * misst und außerhalb des geladenen Ausschnitts ist die Rate NaN; dort zeigt die Karte das Wettermodell.
  */
 
 import {
-  RADAR_COLS, RADAR_GRID, RADAR_RATE_LUT, RADAR_ROWS, decodeRadarFrame, getRadarCoverageMask, isInRadarCoverage, latLonToRadarGrid, radarRho
+  FULL_RADAR_BOX, RADAR_COLS, RADAR_GRID, RADAR_RATE_LUT, decodeRadarFrame, getRadarCoverageMask, isInRadarCoverage, latLonToRadarGrid, radarRho
 } from '../../core/dwdRadar.js';
 import { normXToLon, normYToLat } from './mapMercator.js';
 
-/** Ein entpacktes Bild braucht 1,3 MB, eine ganze Zeitleiste hat 25. */
+/** Ein entpacktes Bild braucht meist 0,2 MB, mit ganz Deutschland 1,3 MB; eine ganze Zeitleiste hat 25. */
 const MAX_DECODED = 32;
 const VIEW_STEPS = 1024;
 const HOUR = 60 * 60 * 1000;
 
-/** @type {Map<string, string>} Kennung → gepacktes Bild */
+/** @typedef {import('../../core/dwdRadar.js').RadarBox} RadarBox */
+/** @typedef {{ values: Uint8Array, top: number, left: number, rows: number, cols: number }} RadarImage Raten eines Ausschnitts und seine Lage im Gitter */
+
+/** @type {Map<string, { data: string, box?: RadarBox }>} Kennung → gepacktes Bild */
 let packed = new Map();
 /** @type {{ last: { path: string, timeMs: number }, before: { path: string, timeMs: number } } | null} */
 let end = null;
-/** @type {Map<string, Uint8Array>} Kennung → entpacktes Bild, zuletzt benutzte am Ende */
+/** @type {Map<string, RadarImage>} Kennung → entpacktes Bild, zuletzt benutzte am Ende */
 const decoded = new Map();
 let queue = [];
 let timer = null;
 let onReady = null;
 
+/** Entpackt ein Bild, wenn das noch fehlt. @returns {boolean} true, wenn es gerade neu dazugekommen ist */
+function decode(path) {
+  if (!packed.has(path) || decoded.has(path)) return false;
+  const { data, box = FULL_RADAR_BOX } = packed.get(path);
+  const { top, left, bottom, right } = box;
+  try {
+    decoded.set(path, { values: decodeRadarFrame(data, box), top, left, rows: bottom - top + 1, cols: right - left + 1 });
+    if (decoded.size > MAX_DECODED) decoded.delete(decoded.keys().next().value);
+    return true;
+  } catch (err) {
+    packed.delete(path);
+    console.warn('DWD-Radarbild nicht lesbar:', err?.message || err);
+    return false;
+  }
+}
+
 function decodeNext() {
   timer = null;
   const path = queue.shift();
-  if (packed.has(path) && !decoded.has(path)) {
-    try {
-      decoded.set(path, decodeRadarFrame(packed.get(path)));
-      if (decoded.size > MAX_DECODED) decoded.delete(decoded.keys().next().value);
-      onReady?.(path);
-    } catch (err) {
-      packed.delete(path);
-      console.warn('DWD-Radarbild nicht lesbar:', err?.message || err);
-    }
-  }
+  if (decode(path)) onReady?.(path);
   if (queue.length) timer = setTimeout(decodeNext, 16);
 }
 
-/** Rate zwischen vier Rasterpunkten; NaN, sobald einer davon außerhalb der Radarabdeckung liegt. */
-function rateOnGrid(grid, col, row) {
+/** Rate zwischen vier Rasterpunkten; NaN, sobald einer davon außerhalb der Radarabdeckung oder des Ausschnitts liegt. */
+function rateOnGrid({ values, top: firstRow, left: firstCol, rows, cols }, col, row) {
   const c = Math.floor(col);
   const r = Math.floor(row);
-  if (c < 0 || r < 0 || c >= RADAR_COLS - 1 || r >= RADAR_ROWS - 1) return NaN;
+  const inCol = c - firstCol;
+  const inRow = r - firstRow;
+  if (inCol < 0 || inRow < 0 || inCol >= cols - 1 || inRow >= rows - 1) return NaN;
   const i = r * RADAR_COLS + c;
   const mask = getRadarCoverageMask();
   if (!(mask[i] && mask[i + 1] && mask[i + RADAR_COLS] && mask[i + RADAR_COLS + 1])) return NaN;
-  const topLeft = grid[i];
-  const topRight = grid[i + 1];
-  const lowLeft = grid[i + RADAR_COLS];
-  const lowRight = grid[i + RADAR_COLS + 1];
+  const at = inRow * cols + inCol;
+  const topLeft = values[at];
+  const topRight = values[at + 1];
+  const lowLeft = values[at + cols];
+  const lowRight = values[at + cols + 1];
   if (!(topLeft | topRight | lowLeft | lowRight)) return 0;
   const x = col - c;
   const y = row - r;
@@ -69,7 +82,7 @@ export const DwdRadarStore = {
 
   /** Ersetzt die Bilder; schon entpackte bleiben, solange sie noch dazugehören. */
   setFrames(frames) {
-    packed = new Map(frames.map((frame) => [frame.path, frame.data]));
+    packed = new Map(frames.map((frame) => [frame.path, frame]));
     for (const path of [...decoded.keys()]) if (!packed.has(path)) decoded.delete(path);
     queue = queue.filter((path) => packed.has(path));
     const last = frames.filter((frame) => frame.isNowcast).at(-1);
@@ -94,6 +107,11 @@ export const DwdRadarStore = {
     return false;
   },
 
+  /** Entpackt ein Bild sofort. Für das gerade gezeigte: Sonst blitzte bei jedem Wechsel der Bilder kurz das Modell auf. */
+  decodeNow(path) {
+    decode(path);
+  },
+
   /** Regenrate in mm/h oder NaN ohne Radar */
   rateAt(lat, lon, path) {
     if (!isInRadarCoverage(lat, lon) || !this.request(path)) return NaN;
@@ -106,8 +124,8 @@ export const DwdRadarStore = {
    * Länge, deshalb ersetzen kleine Tabellen beim Zeichnen die Winkelfunktionen.
    */
   prepareView(path, nxMin, nxMax, nyMin, nyMax) {
-    const grid = decoded.get(path);
-    if (!grid) return null;
+    const image = decoded.get(path);
+    if (!image) return null;
     const width = Math.max(1e-9, nxMax - nxMin);
     const height = Math.max(1e-9, nyMax - nyMin);
     const sin = new Float64Array(VIEW_STEPS + 1);
@@ -119,7 +137,7 @@ export const DwdRadarStore = {
       cos[i] = Math.cos(angle);
       rho[i] = radarRho(normYToLat(nyMin + (height * i) / VIEW_STEPS));
     }
-    return { grid, nxMin, nyMin, stepsX: VIEW_STEPS / width, stepsY: VIEW_STEPS / height, sin, cos, rho };
+    return { image, nxMin, nyMin, stepsX: VIEW_STEPS / width, stepsY: VIEW_STEPS / height, sin, cos, rho };
   },
 
   /** Wie `rateAt`, aber schnell genug für jedes Bildkästchen eines vorbereiteten Ausschnitts. */
@@ -131,6 +149,6 @@ export const DwdRadarStore = {
     const rho = view.rho[yi] + (view.rho[yi + 1] - view.rho[yi]) * (y - yi);
     const sin = view.sin[xi] + (view.sin[xi + 1] - view.sin[xi]) * (x - xi);
     const cos = view.cos[xi] + (view.cos[xi + 1] - view.cos[xi]) * (x - xi);
-    return rateOnGrid(view.grid, rho * sin + RADAR_GRID.X_0, rho * cos - RADAR_GRID.Y_0);
+    return rateOnGrid(view.image, rho * sin + RADAR_GRID.X_0, rho * cos - RADAR_GRID.Y_0);
   }
 };

@@ -13,17 +13,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.74.0">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.75.0">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.74.0">
-  <link rel="manifest" href="manifest.json?v=0.74.0">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.75.0">
+  <link rel="manifest" href="manifest.json?v=0.75.0">
   <meta name="theme-color" content="#081220">
 
   <!-- Die App darf nur mit diesen Servern sprechen. privacy.html nennt jeden davon, tests/project.test.js vergleicht beide Listen. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.met.no https://mesonet.agron.iastate.edu https://api.brightsky.dev https://dataset.api.hub.geosphere.at https://maps.dwd.de https://jonathanmayer1994-netizen.github.io https://warnungen.zamg.at https://data.geo.admin.ch https://api.weather.gov https://api.weather.gc.ca https://api.bigdatacloud.net https://api-bdc.io https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://avalanche.report https://static.avalanche.report https://*.lawinen-warnung.eu https://aws.slf.ch https://regions.avalanches.org https://api01.nve.no https://bestweather-push-relay-staging.bestweather-app.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- Legt vor dem ersten Bild das helle oder dunkle Design und die Schriftgröße fest -->
-  <script src="./core/pageStart.js?v=0.74.0"></script>
+  <script src="./core/pageStart.js?v=0.75.0"></script>
 
   <!-- Hintergrund, bis die Stile geladen sind -->
   <style>
@@ -793,7 +793,12 @@
 
                 <div class="map-dock-body" id="map-dock-body">
                   <button id="radar-play-btn" class="map-play" type="button" aria-label="Zeitverlauf abspielen">▶</button>
-                  <button id="radar-speed-btn" class="map-speed" type="button">1x</button>
+                  <button id="map-tempo-btn" class="map-play map-tempo" type="button" aria-label="Tempo 1-fach, ändern" hidden>1×</button>
+                  <div class="map-ranges" id="map-ranges" role="group" aria-label="Zeitraum der Karte">
+                    <button type="button" data-range-hours="3" aria-label="3 Stunden" aria-pressed="true">3 h</button>
+                    <button type="button" data-range-hours="12" aria-label="12 Stunden" aria-pressed="false">12 h</button>
+                    <button type="button" data-range-hours="48" aria-label="48 Stunden" aria-pressed="false">48 h</button>
+                  </div>
                   <div class="map-track">
                     <!-- Vorschau über dem Finger, solange er die Zeitleiste zieht -->
                     <div id="radar-floating-scrubber-hud" class="map-hud" aria-hidden="true">
@@ -806,14 +811,7 @@
                       </div>
                       <div class="map-hud-arrow" id="rfh-arrow"></div>
                     </div>
-                    <div class="map-ticks" id="ms-axis-ticks" aria-hidden="true">
-                      <span data-tick="now">Jetzt</span>
-                      <span data-tick="1">+1 h</span>
-                      <span data-tick="3">+3 h</span>
-                      <span data-tick="12">+12 h</span>
-                      <span data-tick="24">+24 h</span>
-                      <span data-tick="48">+48 h</span>
-                    </div>
+                    <div class="map-ticks" id="ms-axis-ticks" aria-hidden="true"></div>
                     <div class="map-line" id="map-line" aria-hidden="true"></div>
                     <div class="map-needle" id="ms-scrubber-needle" aria-hidden="true"></div>
                     <input type="range" id="radar-time-slider" min="0" max="60" value="4" step="any" aria-label="Zeitpunkt der Karte">
@@ -1652,7 +1650,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Nur in der Web-App: Suche nach neuen Versionen (core/appUpdater.js) -->
-  <script type="module" src="./core/updaterBoot.js?v=0.74.0"></script>
+  <script type="module" src="./core/updaterBoot.js?v=0.75.0"></script>
 </body>
 
 </html>
