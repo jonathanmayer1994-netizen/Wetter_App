@@ -16,6 +16,8 @@ import { bulletinForSpan, ratingAt } from '../core/avalancheRegions.js';
 import { getEawsScaleMeta } from '../engines/avalancheMeta.js';
 import { escapeHtml } from '../core/domUtils.js';
 import { FREEZING_RAIN_SVG } from '../core/uiIcons.js';
+import { isNativeIosApp } from '../core/nativeBridge.js';
+import { buildWindowSpecFromHours, pinRainActivity, pinWindowActivity, rememberWindowCandidate } from './liveActivities.js';
 import { rememberRainChart, renderRainChart } from './rainChart.js';
 
 const MINUTE = 60 * 1000;
@@ -171,9 +173,13 @@ function renderRainCourse(weather, nowMs, nowIdx) {
   if (!course || (course.status === 'dry' && source !== 'radar')) return;
   const stamp = source === 'radar' ? `DWD-Radar, Stand ${toLocationClockHM(state.rainRadar.runMs, offset)} Uhr` : 'Wettermodell';
   el.className = `hourly-nowcast-banner is-${course.status === 'dry' ? 'dry' : 'rain'}`;
-  el.innerHTML = `<strong class="rain-course-text">${escapeHtml(course.text)}</strong>
+  const liveBtn = isNativeIosApp() && course.status !== 'dry'
+    ? ' <button type="button" class="live-pin-btn" id="rain-live-pin-btn">Live verfolgen</button>'
+    : '';
+  el.innerHTML = `<div class="rain-course-head"><strong class="rain-course-text">${escapeHtml(course.text)}</strong>${liveBtn}</div>
     ${course.status === 'dry' ? '' : '<div class="rain-chart"></div>'}
     <small class="rain-course-source">${escapeHtml(stamp)}${course.peak >= 0.1 ? ` · bis ${formatRate(course.peak)}` : ''}</small>`;
+  el.querySelector('#rain-live-pin-btn')?.addEventListener('click', pinRainActivity);
   el.style.display = 'block';
   const chart = /** @type {HTMLElement | null} */ (el.querySelector('.rain-chart'));
   if (!chart) return;
@@ -210,16 +216,23 @@ function renderBestWindow(weather, nowIdx) {
   if (!el) return;
   const h = weather.hourly;
   const best = findBestWindow(h, nowIdx);
-  el.style.display = best ? 'block' : 'none';
+  el.style.display = best ? 'flex' : 'none';
   if (!best) return;
   const offset = weather.utc_offset_seconds;
   const [startMs, endMs] = [best.start, best.end].map((i) => locationTimeMs(h.time[i], offset));
   const wind = Math.round(h.wind_speed_10m?.[best.start] ?? 0);
   const pollen = state.pollenProfile.enabled && state.airQuality?.pollen?.personalMaxLevel >= 2 ? state.airQuality.pollen.selectedItems?.[0] : null;
-  el.textContent = [
+  rememberWindowCandidate(buildWindowSpecFromHours(h, best));
+  const summary = [
     `💡 Beste Zeit draußen: ${describeSpan(startMs, endMs, offset)}, trocken`,
     `${Math.round(convertTemp(h.temperature_2m[best.start]))}°`,
     wind <= 15 ? 'wenig Wind' : `Wind ${wind} km/h`,
     pollen ? `🌿 ${pollen.name}: ${pollen.label}` : ''
   ].filter(Boolean).join(' · ');
+  if (!isNativeIosApp()) {
+    el.textContent = summary;
+    return;
+  }
+  el.innerHTML = `<span class="best-window-text">${escapeHtml(summary)}</span><button type="button" class="live-pin-btn" id="window-live-pin-btn">Pin</button>`;
+  el.querySelector('#window-live-pin-btn')?.addEventListener('click', pinWindowActivity);
 }

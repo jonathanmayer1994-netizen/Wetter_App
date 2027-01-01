@@ -115,3 +115,48 @@ export async function sendApnsNotification({ deviceToken, apnsEnv, payload, env,
     error: reason.slice(0, 200)
   };
 }
+
+/**
+ * Sendet ein Start-, Update- oder End-Signal für eine iOS Live Activity via APNs HTTP/2.
+ * Erwartet den fertigen JSON-String aus `core/liveActivity.js` (`buildApnsLiveActivityBody`).
+ */
+export async function sendApnsLiveActivity({
+  token, apnsEnv, apnsBodyJson, priority = 5, collapseId = 'bw-la', env, fetchImpl = fetch
+}) {
+  if (!env?.APNS_KEY_P8 || !env?.APNS_KEY_ID || !env?.APNS_TEAM_ID || !env?.APNS_BUNDLE_ID) {
+    throw new Error('Missing APNs credentials in Worker secrets');
+  }
+  const body = typeof apnsBodyJson === 'string' ? apnsBodyJson : JSON.stringify(apnsBodyJson);
+  if (new TextEncoder().encode(body).length > 4096) {
+    return { ok: false, statusCode: 413, unregistered: false, error: 'Live Activity payload exceeds 4096 bytes' };
+  }
+  const jwt = await getApnsProviderJwt({
+    keyP8: env.APNS_KEY_P8,
+    keyId: env.APNS_KEY_ID,
+    teamId: env.APNS_TEAM_ID
+  });
+  const host = apnsEnv === 'sandbox' ? 'api.sandbox.push.apple.com' : 'api.push.apple.com';
+  const url = `https://${host}/3/device/${token}`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'authorization': `bearer ${jwt}`,
+      'apns-topic': `${env.APNS_BUNDLE_ID}.push-type.liveactivity`,
+      'apns-push-type': 'liveactivity',
+      'apns-priority': String(priority === 10 ? 10 : 5),
+      'apns-collapse-id': String(collapseId || 'bw-la').slice(0, 64),
+      'content-type': 'application/json'
+    },
+    body
+  });
+  if (res.status === 200) {
+    return { ok: true, statusCode: 200 };
+  }
+  const reason = await res.text().catch(() => '');
+  return {
+    ok: false,
+    statusCode: res.status,
+    unregistered: res.status === 410 || reason.includes('BadDeviceToken') || reason.includes('Unregistered'),
+    error: reason.slice(0, 200)
+  };
+}

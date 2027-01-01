@@ -559,6 +559,7 @@
             <p class="tour-extras" id="tour-extras"></p>
             <p class="tour-source-note" id="tour-source-note" role="status" hidden></p>
             <div class="tour-actions">
+              <button type="button" class="tour-action" id="sports-live-btn" hidden><span aria-hidden="true">⏱️</span> Live verfolgen</button>
               <button type="button" class="tour-action" id="sports-briefing-btn"><span aria-hidden="true">📤</span> <span data-label>Tour teilen</span></button>
               <button type="button" class="tour-action is-emergency" data-open-emergency><span aria-hidden="true">🆘</span> Notruf</button>
             </div>
@@ -1265,6 +1266,51 @@
                     <p class="notif-card-desc">Der Header ist der Schlüssel dieses Geräts. Gib ihn nicht weiter. Der Push-Dienst rundet den Standort auf etwa 1 km und speichert nur den gerundeten Wert.</p>
                   </div>
                 </details>
+              </div>
+
+              <div class="notif-section-card" id="notif-section-live-activities" hidden>
+                <h3 class="notif-card-title">Live Activities &amp; Dynamic Island</h3>
+                <p class="notif-card-desc" id="la-status-note">Verfolge Regen, Unwetter oder deine Tour auf dem Sperrbildschirm, in der Dynamic Island und auf der Apple Watch.</p>
+                <div class="notif-rules-list">
+                  <div class="notif-rule-item">
+                    <div class="notif-rule-icon" aria-hidden="true">🌧️</div>
+                    <div class="notif-rule-info">
+                      <label class="notif-rule-title" for="la-rain-mode">Regen-Countdown</label>
+                      <div class="notif-rule-desc">Wann Regen beginnt und wann es wieder trocken ist</div>
+                    </div>
+                    <select class="notif-time-select" id="la-rain-mode" aria-label="Regen-Countdown">
+                      <option value="off">Aus</option>
+                      <option value="manual">Manuell</option>
+                      <option value="auto">Automatisch</option>
+                    </select>
+                  </div>
+                  <div class="notif-rule-item">
+                    <div class="notif-rule-icon" aria-hidden="true">⚠️</div>
+                    <div class="notif-rule-info">
+                      <label class="notif-rule-title" for="la-warning-mode">Unwetter &amp; Warnungen</label>
+                      <div class="notif-rule-desc">Nachts starten nur Rot, Violett, Hagel und Glatteis</div>
+                    </div>
+                    <select class="notif-time-select" id="la-warning-mode" aria-label="Unwetter und Warnungen">
+                      <option value="off">Aus</option>
+                      <option value="red">Ab Rot</option>
+                      <option value="orange">Ab Orange</option>
+                    </select>
+                  </div>
+                  <div class="notif-rule-item">
+                    <div class="notif-rule-icon" aria-hidden="true">🥾</div>
+                    <div class="notif-rule-info">
+                      <div class="notif-rule-title">Aktive Tour</div>
+                      <div class="notif-rule-desc">Zeitplan-Modus ohne Dauer-GPS (funktioniert im Flugmodus)</div>
+                    </div>
+                    <label class="ios-switch">
+                      <input type="checkbox" id="la-tour-toggle" aria-label="Aktive Tour auf dem Sperrbildschirm" checked>
+                      <span class="ios-slider"></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="notif-user-actions-row">
+                  <button type="button" class="action-btn action-btn-secondary" id="la-end-all-btn">Alle aktiven beenden</button>
+                </div>
               </div>
 
               <div class="notif-section-card" id="notif-section-schedule">

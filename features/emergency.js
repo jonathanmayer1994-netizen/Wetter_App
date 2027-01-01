@@ -64,7 +64,7 @@ function close() {
   ModalManager.close(modal);
 }
 
-function openEmergency() {
+export function openEmergency() {
   const modal = byId('emergency-modal');
   if (!modal) return;
   isOpen = true;

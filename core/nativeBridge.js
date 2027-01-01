@@ -72,3 +72,20 @@ export async function deleteNativeAppData() {
   const answer = await ask('deleteAppData');
   if (!answer?.ok) throw new Error('Die iOS-App hat ihre Daten nicht gelöscht');
 }
+
+// --- Live Activities & Dynamic Island (iOS 16.1+, Push-to-Start ab iOS 17.2) ---
+
+/** Fragt Status und Unterstützung der Live Activities ab. */
+export const getNativeLiveActivityStatus = () => ask('getLiveActivityStatus');
+
+/** @param {{ attributes: any, contentState: any, relevanceScore?: number, staleDateMs?: number | null }} activity */
+export const startNativeLiveActivity = (activity) => ask('startLiveActivity', activity);
+
+/** @param {{ mode: string, contentState: any, relevanceScore?: number, staleDateMs?: number | null }} update */
+export const updateNativeLiveActivity = (update) => ask('updateLiveActivity', update);
+
+/** @param {string | null} mode  `null` beendet alle laufenden Aktivitäten */
+export const endNativeLiveActivity = (mode = null) => ask('endLiveActivity', { mode });
+
+/** Gibt die Live-Activity-Einstellungen an die iOS-App weiter. */
+export const syncNativeLiveActivityPrefs = (prefs) => (isDeleted ? null : ask('syncLiveActivityPrefs', { prefs }));

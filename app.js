@@ -22,6 +22,7 @@ import { setupLocation, showMyLocation } from './features/location.js';
 import { forgetScrollPositions, openSettingsSection, setupNavigation, switchTab } from './features/navigation.js';
 import { initNotifications, openNotificationModal } from './features/notifications.js';
 import { setupNativeSync } from './features/nativeSync.js';
+import { setupLiveActivities } from './features/liveActivities.js';
 import { setupRainChart } from './features/rainChart.js';
 import { renderOverviewTab, setupExpertModeToggle, setupOverviewLayout } from './features/overview.js';
 import { initPlaceLoader, loadLocation } from './features/placeLoader.js';
@@ -75,7 +76,7 @@ function startApp() {
       pickPlace: selectExactLocation, showMyLocation,
       openOverview: () => switchTab('tab-overview'), openList: () => openSettingsSection('settings-sec-favorites')
     }),
-    setupNativeSync, setupDetailsTab, setupEmergency, setupVerificationUI, setupConnectionStatus, initNotifications, setupLocation, openRequestedSection,
+    setupNativeSync, setupLiveActivities, setupDetailsTab, setupEmergency, setupVerificationUI, setupConnectionStatus, initNotifications, setupLocation, openRequestedSection,
     () => initPullToRefresh({ onRefresh: () => loadLocation(state.currentLocation, { forceRefresh: true }) })
   ];
   // Fällt ein Bereich aus, laufen die übrigen trotzdem

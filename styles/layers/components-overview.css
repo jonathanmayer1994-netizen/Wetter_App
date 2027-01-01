@@ -539,12 +539,38 @@
 }
 
 .hourly-best-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin-top: 0.625rem;
   padding-top: 0.625rem;
   border-top: 1px solid var(--line);
   font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--text-2);
+}
+
+.rain-course-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.live-pin-btn {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-tile);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
 }
 
 /* --- Zehn-Tage-Liste ------------------------------------------------------------------------------------------------ */

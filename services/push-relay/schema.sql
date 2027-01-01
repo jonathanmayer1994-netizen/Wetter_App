@@ -36,3 +36,22 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   window_start INTEGER NOT NULL,
   count        INTEGER NOT NULL
 );
+
+-- Tokens für iOS Live Activities (Push-to-Start ab iOS 17.2 sowie laufende Updates)
+CREATE TABLE IF NOT EXISTS live_activity_tokens (
+  device_hash    TEXT NOT NULL,
+  token_kind     TEXT NOT NULL CHECK (token_kind IN ('start', 'update')),
+  token          TEXT NOT NULL,
+  mode           TEXT NOT NULL CHECK (mode IN ('rain', 'warning', 'tour', 'window')),
+  place_key      TEXT NOT NULL,
+  tz             TEXT NOT NULL DEFAULT 'Europe/Berlin',
+  last_phase     TEXT,
+  last_target_ts INTEGER,
+  last_hash      TEXT,
+  expires_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  PRIMARY KEY (device_hash, token_kind, mode)
+);
+
+CREATE INDEX IF NOT EXISTS idx_la_tokens_place ON live_activity_tokens (place_key, mode);
+CREATE INDEX IF NOT EXISTS idx_la_tokens_exp   ON live_activity_tokens (expires_at);

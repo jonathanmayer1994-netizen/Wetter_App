@@ -9,7 +9,8 @@ import { build } from 'vite';
 const SCRIPTS = [
   { file: 'pollenAlarm.js', entry: 'core/pollenAlarmPlan.js', name: 'BWPollenAlarm', check: 'pollenAlarmUrls({ lat: 47, lon: 10 })' },
   { file: 'widget.js', entry: 'core/widgetForecast.js', name: 'BWWidget', check: 'widgetUrls({ lat: 47, lon: 10 }, 0)' },
-  { file: 'carplay.js', entry: 'core/driveWeather.js', name: 'BWDrive', check: 'drive({ nowMs: 0, place: { name: "Ort", lat: 47, lon: 10 } })' }
+  { file: 'carplay.js', entry: 'core/driveWeather.js', name: 'BWDrive', check: 'drive({ nowMs: 0, place: { name: "Ort", lat: 47, lon: 10 } })' },
+  { file: 'liveActivity.js', entry: 'core/liveActivity.js', name: 'BWLiveActivity', check: 'buildRainActivity({ place: { name: "Ort", lat: 47, lon: 10 }, weather: null, nowMs: 0 })' }
 ];
 
 for (const { file, entry, name, check } of SCRIPTS) {
