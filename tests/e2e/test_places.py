@@ -92,6 +92,9 @@ def test_keyboard(t):
     """Chromium hat keine Bildschirmtastatur, deshalb meldet hier die Seite selbst einen kleineren sichtbaren Bereich."""
     app = t.open()
     t.section("Suche mit Bildschirmtastatur")
+    # Nach dem Start zeichnet die App die Leiste kurz um 1 px versetzt neu (core/dockAnchor.js)
+    app.pause(600)
+    app.wait("() => !document.getElementById('mobile-bottom-nav').style.getPropertyValue('--dock-nudge')")
     before = app.js(BAR)
     app.click("#location-search-input")
     app.js(KEYBOARD, 380)

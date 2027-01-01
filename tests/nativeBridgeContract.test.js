@@ -13,7 +13,7 @@ const js = (file) => fs.readFileSync(file, 'utf8');
 
 /** Das Skript, mit dem Swift `window.BestWeatherNative` anlegt, ausgeführt in einer leeren Umgebung */
 function startBridge(sent = []) {
-  const source = swift('BestWeather/Sources/NativeBridge.swift').match(/\\\(backup\.restoreScript\(\)\)\n([\s\S]*?)\n\s*"""/)[1].replace('\\(RainTracker.isAvailable)', 'true');
+  const source = swift('BestWeather/Sources/NativeBridge.swift').match(/\\\(backup\.restoreScript\(\)\)\n([\s\S]*?)\n\s*"""/)[1];
   const window = { webkit: { messageHandlers: { bestWeatherNative: { postMessage: (message) => sent.push(message) } } } };
   vm.runInNewContext(source, { window, Promise, Object, Date, String, Error, Boolean });
   return window;
@@ -24,7 +24,7 @@ test('iOS: jede Funktion, die die Seite aufruft, gibt es in der Hülle', { skip 
   const wanted = [...bridge.matchAll(/ask\('(\w+)'/g), ...bridge.matchAll(/native\(\)\.(\w+)\(/g)].map((m) => m[1]);
   const offered = Object.entries(startBridge().BestWeatherNative).filter(([, value]) => typeof value === 'function').map(([name]) => name);
   assert.deepEqual([...new Set(wanted)].sort(), offered.sort(), 'keine fehlt und keine liegt ungenutzt herum');
-  for (const flag of ['canShowRainOnLockScreen', 'isOnline', 'isNativeIosApp']) assert.ok(flag in startBridge().BestWeatherNative, flag);
+  for (const flag of ['isOnline', 'isNativeIosApp']) assert.ok(flag in startBridge().BestWeatherNative, flag);
 });
 
 test('iOS: Swift beantwortet jede Nachricht der Hülle', { skip }, () => {

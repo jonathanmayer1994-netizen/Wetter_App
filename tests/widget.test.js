@@ -89,6 +89,8 @@ test('Widget: jetzt, Tageswerte und die nächsten Stunden', () => {
   assert.deepEqual(now.hours.map((h) => h.symbol.includes('rain')), [false, true, true, false, false, false]);
   assert.deepEqual(now.hours.map((h) => h.chance), [null, '80 %', '80 %', null, null, null]);
   assert.equal(widget.credit, 'Open-Meteo');
+  const dry = buildWidget({ place, forecast: withRain([]), radar: radar(() => 0), nowMs: NOW }).entries[0].rain;
+  assert.deepEqual([dry.status, dry.short], ['dry', 'Trocken bis 16:15'], 'auch ohne Regen nennt das Widget, bis wann');
 });
 
 test('Widget: Ansichten für zwölf Stunden, jede mit ihren eigenen Werten', () => {
@@ -109,12 +111,19 @@ test('Widget: Regen aus dem Radar mit festen Uhrzeiten', () => {
   assert.equal(rain.status, 'starts');
   assert.match(rain.text, /^Regen beginnt gegen 14:50 Uhr und dauert etwa 30 Minuten$/);
   assert.equal(rain.short, 'Regen ab 14:50');
-  assert.equal(rain.stamp, 'DWD-Radar 14:15 Uhr');
-  assert.match(rain.peak, /^bis 3,0\s?mm\/h$/);
   assert.equal(rain.bars.filter((b) => b > 0).length, 6);
   assert.equal(entries.find((e) => e.ms === at('2026-07-01T15:00')).rain.short, 'Regen bis 15:20');
   assert.match(spoken.rain, /^Testdorf: Regen beginnt gegen 14:50 Uhr/);
   assert.equal(credit, 'Open-Meteo · DWD');
+});
+
+test('Widget: gefrierender Regen steht kurz da, damit die Uhrzeit auch im kleinen Widget lesbar bleibt', () => {
+  const icy = withRain([14, 15, 16, 17]);
+  icy.hourly.temperature_2m = series(time, -3);
+  icy.hourly.weather_code = series(time, 1, during([14, 15, 16, 17], 67));
+  const { rain } = buildWidget({ place, forecast: icy, radar: radar(() => 25), nowMs: NOW }).entries[0];
+  assert.equal(rain.short, 'Gefr. Regen bis nach 16:15');
+  assert.match(rain.text, /^Gefrierender Regen/, 'Siri sagt es ausgeschrieben');
 });
 
 test('Widget: ein altes Radarbild zählt nicht, Grad Fahrenheit und Minusgrade', () => {

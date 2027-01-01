@@ -6,16 +6,16 @@ from app import ROOT, main
 SHELL = """
   window.__sent = JSON.parse(sessionStorage.getItem('sent') || '[]');
   const note = (name, content) => { window.__sent.push([name, JSON.parse(JSON.stringify(content ?? null))]); sessionStorage.setItem('sent', JSON.stringify(window.__sent)); };
-  window.__answers = { showRainOnLockScreen: { ok: true }, deleteAppData: { ok: true } };
+  window.__answers = { deleteAppData: { ok: true } };
   const answer = (name) => async (content) => { note(name, content); return window.__answers[name] || { ok: true }; };
   Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { bestWeatherNative: { postMessage: (m) => note(m.action, m) } } } });
   window.BestWeatherNative = {
-    isNativeIosApp: true, isOnline: true, canShowRainOnLockScreen: true,
+    isNativeIosApp: true, isOnline: true,
     getNetworkStatus: async () => true, getLocationPermission: async () => 'granted',
     getCurrentPosition: async (options) => { note('position', options); return { latitude: 47.55512, longitude: 10.28431, accuracy: 20, altitude: 740, timestamp: Date.now() }; },
     getPushPermission: async () => 'default', requestPushPermission: async () => true, fetchWarningFeed: async () => ({ body: '<feed></feed>' })
   };
-  for (const name of ['sendLocalNotification', 'scheduleDailyBriefing', 'cancelLocalNotifications', 'syncPollenAlarm', 'shareText', 'showRainOnLockScreen', 'syncAppState', 'deleteAppData']) {
+  for (const name of ['sendLocalNotification', 'scheduleDailyBriefing', 'cancelLocalNotifications', 'syncPollenAlarm', 'shareText', 'syncAppState', 'deleteAppData']) {
     window.BestWeatherNative[name] = answer(name);
   }
 """
@@ -91,26 +91,6 @@ def test_first_start(t):
     t.close(app)
 
 
-def test_rain(t):
-    t.section("Regen auf dem Sperrbildschirm")
-    app = t.open(storage=PLACE, **OPEN)
-    app.wait("() => document.querySelector('.rain-lock-btn')")
-    app.click(".rain-lock-btn")
-    app.pause(200)
-    t.equal(sent(app, "showRainOnLockScreen"), [{"place": {"name": "Kempten (Allgäu)", "lat": 47.727, "lon": 10.317, "elevation": 674}, "unit": "celsius"}], "Knopf übergibt den Ort")
-    t.check("steht jetzt auf dem Sperrbildschirm" in app.text("body"), "Rückmeldung")
-    app.js("() => { window.__answers.showRainOnLockScreen = { ok: false, error: 'unavailable' }; }")
-    app.click(".rain-lock-btn")
-    app.pause(200)
-    t.check("Live-Aktivitäten" in app.text("body"), "abgeschaltet: sagt, wo man es erlaubt")
-    t.close(app)
-
-    plain = t.open(root="dist-ios", storage=PLACE, init=SHELL.replace("canShowRainOnLockScreen: true", "canShowRainOnLockScreen: false"))
-    plain.wait("() => document.querySelector('.rain-course-text')")
-    t.check(not plain.all(".rain-lock-btn").count(), "ohne Live-Aktivitäten kein Knopf")
-    t.close(plain)
-
-
 def test_notification_and_delete(t):
     t.section("Mitteilung antippen und alles löschen")
     app = t.open(storage=PLACE, **OPEN)
@@ -136,7 +116,6 @@ def run(t):
     test_bar_and_theme(t)
     test_widget_state(t)
     test_first_start(t)
-    test_rain(t)
     test_notification_and_delete(t)
 
 

@@ -139,11 +139,6 @@ body.has-no-weather :is(.hourly-card, .bento-grid, .daily-card, .expert-accordio
   color: var(--text-3);
 }
 
-.rain-lock-btn {
-  width: 100%;
-  margin-top: 0.625rem;
-}
-
 .hourly-metric {
   font-size: var(--text-xs);
   font-weight: 700;

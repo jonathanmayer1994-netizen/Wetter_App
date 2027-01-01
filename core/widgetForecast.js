@@ -7,7 +7,7 @@
  */
 
 import { symbolOf } from './appleSymbols.js';
-import { describeConditions, formatRate, hourAt, weatherAt } from './conditions.js';
+import { describeConditions, hourAt, weatherAt } from './conditions.js';
 import { formatTemp } from './domUtils.js';
 import { buildForecastUrl, prepareForecast } from './forecast.js';
 import { describeRainCourse, rainStepsFromModel, roundTo5 } from './nowcastEngine.js';
@@ -52,7 +52,8 @@ function rainAt(weather, radar, ms) {
   }
   if (!course) return null;
   const { status, phase, text, startMs, endMs, peak } = course;
-  const noun = describePhase(phase).longLabel;
+  // Die kurze Bezeichnung, sonst fiele im kleinen Widget hinter „Gefrierender Regen“ die Uhrzeit weg
+  const noun = describePhase(phase).label;
   const near = (t) => clock(roundTo5(t));
   const until = near(steps[steps.length - 1].ms);
   const short = {
@@ -64,10 +65,7 @@ function rainAt(weather, radar, ms) {
   const top = Math.max(2.5, peak);
   return {
     status, source, text, short, startMs, endMs,
-    lastMs: steps[steps.length - 1].ms,
-    peak: peak >= 0.1 ? `bis ${formatRate(peak)}` : null,
     until: `${until} Uhr`,
-    stamp: source === 'radar' ? `DWD-Radar ${clock(radar.runMs)} Uhr` : 'Wettermodell',
     bars: steps.map((s) => (s.rate >= 0.1 ? Math.max(0.08, Math.round((s.rate / top) * 100) / 100) : 0))
   };
 }

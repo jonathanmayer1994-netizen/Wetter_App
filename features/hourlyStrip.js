@@ -9,7 +9,6 @@ import { state } from '../core/state.js';
 import { describeConditions, formatRate, hourAt, staysDry, weatherAt } from '../core/conditions.js';
 import { convertTemp, forecastClock, getRunningHourIndex, placeOffsetSec } from '../core/forecastIndex.js';
 import { describeRainCourse, describeThunderstorm, rainStepsFromModel, roundTo5 } from '../core/nowcastEngine.js';
-import { canShowRainOnLockScreen } from '../core/nativeBridge.js';
 import { describePhase } from '../core/physics/precipAndComfort.js';
 import { radarRateAt } from '../core/rainRadar.js';
 import { describeSpan, locationTimeMs, toLocationClockHM } from '../core/timeUtils.js';
@@ -174,8 +173,7 @@ function renderRainCourse(weather, nowMs, nowIdx) {
   el.className = `hourly-nowcast-banner is-${course.status === 'dry' ? 'dry' : 'rain'}`;
   el.innerHTML = `<strong class="rain-course-text">${escapeHtml(course.text)}</strong>
     ${course.status === 'dry' ? '' : '<div class="rain-chart"></div>'}
-    <small class="rain-course-source">${escapeHtml(stamp)}${course.peak >= 0.1 ? ` · bis ${formatRate(course.peak)}` : ''}</small>
-    ${course.status !== 'dry' && canShowRainOnLockScreen() ? '<button type="button" class="action-btn action-btn-secondary rain-lock-btn">Auf dem Sperrbildschirm zeigen</button>' : ''}`;
+    <small class="rain-course-source">${escapeHtml(stamp)}${course.peak >= 0.1 ? ` · bis ${formatRate(course.peak)}` : ''}</small>`;
   el.style.display = 'block';
   const chart = /** @type {HTMLElement | null} */ (el.querySelector('.rain-chart'));
   if (!chart) return;

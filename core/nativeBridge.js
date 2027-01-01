@@ -62,11 +62,6 @@ export async function fetchNativeWarningFeed(country) {
 /** Teilen-Menü von iOS. @param {{ title: string, text: string }} content */
 export const shareNativeText = (content) => ask('shareText', content);
 
-/** Zeigt den Regenverlauf auf dem Sperrbildschirm; braucht iOS 16.2 und die Erlaubnis für Live-Aktivitäten. */
-export const canShowRainOnLockScreen = () => Boolean(isNativeIosApp() && native().canShowRainOnLockScreen);
-/** @param {{ place: { name: string, lat: number, lon: number, elevation: number | null }, unit: string }} request */
-export const showRainOnLockScreen = (request) => ask('showRainOnLockScreen', request);
-
 /** Gibt Ort, Favoriten und Einheit an Widgets und Siri weiter und sichert die Einstellungen außerhalb des WebViews. */
 export const syncNativeAppState = (appState) => (isDeleted ? null : ask('syncAppState', appState));
 
