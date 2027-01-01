@@ -43,6 +43,7 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 | `vendor/` | Leaflet, Protomaps und ihre Lizenzen |
 | `services/push-relay/` | Cloudflare Worker für Mitteilungen der Web-App |
 | `services/rain-map/` | Bereitet die Vorhersagen des DWD für die Karte auf, Regen und alle übrigen Werte, dazu Luft und Pollen aus CAMS: Ablauf auf GitHub, Ablage auf GitHub Pages |
+| `services/forecast/` | Zerlegt die offenen Modelldateien für Deutschland, Österreich und die Schweiz in kleine Dateien und vergleicht sie täglich mit Open-Meteo. Die App benutzt sie noch nicht (`USES_OWN_FORECAST`) |
 | `tests/` | Tests; Browser-Tests in `tests/e2e/` |
 
 `core/pageStart.js` läuft vor dem ersten Bild und setzt Design, Schriftgröße und Fensterhöhe. `sw.js` hält eine vollständige Version der App vor und wechselt erst nach Zustimmung auf die nächste.

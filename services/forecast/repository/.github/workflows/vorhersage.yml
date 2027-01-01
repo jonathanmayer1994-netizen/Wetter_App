@@ -1,0 +1,160 @@
+name: Vorhersage
+
+# Zerlegt die offenen Modelldateien von Open-Meteo für Deutschland, Österreich und die Schweiz in kleine Dateien, veröffentlicht sie auf GitHub Pages
+# und vergleicht sie jeden Tag mit Open-Meteo. Braucht keine Schlüssel. Der Code liegt in Wetter_App/services/forecast.
+#
+# Jeder Lauf startet den nächsten selbst (Auftrag "next"), weil GitHub geplante Starts oft auslässt. Der Zeitplan setzt die Kette nur wieder in Gang, falls
+# sie einmal reißt.
+on:
+  schedule:
+    - cron: "22,52 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  vorhersage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: vorhersage
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v5
+
+      # Der Vergleich rechnet mit den Modulen der App, deshalb ist core/ dabei
+      - name: Checkout the code
+        uses: actions/checkout@v5
+        with:
+          repository: jonathanmayer1994-netizen/Wetter_App
+          path: app
+          sparse-checkout: |
+            core
+            services/forecast
+            services/rain-map/om-reader
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            app/services/forecast/requirements.txt
+            app/services/rain-map/om-reader/requirements.txt
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Install and test
+        working-directory: app/services/forecast
+        run: |
+          python -m pip install --quiet -r requirements.txt -r ../rain-map/om-reader/requirements.txt
+          python -m unittest --buffer
+
+      # Frühere Dateien; fehlen sie, entsteht alles neu
+      - name: Restore earlier files
+        uses: actions/cache/restore@v5
+        with:
+          path: work
+          key: files-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: files-
+
+      - name: Build new files
+        id: build
+        run: python app/services/forecast/build.py work --output "$GITHUB_OUTPUT"
+
+      # Höchstens einmal am Tag und nur, wenn Open-Meteo noch dieselben Läufe zeigt
+      - name: Compare with Open-Meteo
+        if: steps.build.outputs.changed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node app/services/forecast/compare.mjs work verlauf.csv
+
+      - name: Upload the site
+        if: steps.build.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: work/site
+
+      # Manchmal findet GitHub das eben hochgeladene Paket noch nicht; nach einer Pause klappt es
+      - name: Publish the site
+        id: deployment
+        if: steps.build.outputs.changed == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Wait before the second attempt
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+
+      - name: Publish the site, second attempt
+        id: second
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      # Nur nach einem neuen Lauf, sonst füllten gleiche Stände den Speicher
+      - name: Keep the files
+        if: ${{ !cancelled() && steps.build.outputs.changed == 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: work
+          key: files-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Die täglichen Zeilen halten das Repository lebendig; nach 60 Tagen ohne Änderung schaltete GitHub den Zeitplan ab
+      - name: Keep the comparison
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f verlauf.csv ]; then git add verlauf.csv; fi
+          git diff --cached --quiet || { git commit --quiet -m "Vergleich mit Open-Meteo"; git push --quiet; }
+
+      # Erst jetzt, damit alles Übrige trotzdem erscheint. Bei Läufen aus dem Zeitplan schickt GitHub dazu eine E-Mail.
+      - name: Report switched off files
+        if: ${{ !cancelled() }}
+        run: |
+          reason=$(python -c "import json; print(json.load(open('work/site/latest.json'))['reason'] or '')")
+          if [ -n "$reason" ]; then echo "::error title=Vorhersage::Die App fragt Open-Meteo: $reason"; exit 1; fi
+
+  # Startet den nächsten Lauf, auch nach einem Fehler. Die Umgebung "pause" hält diesen Auftrag 15 Minuten zurück; dabei läuft kein Rechner.
+  # Gibt es schon einen neueren Lauf, übernimmt der, damit nie zwei Ketten nebeneinander laufen.
+  next:
+    needs: vorhersage
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pause
+    permissions:
+      actions: write
+    concurrency:
+      group: next
+      cancel-in-progress: true
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vorhersage.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            echo "Ein neuerer Lauf führt die Kette weiter"
+            exit 0
+          fi
+          started=$(date -d "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)" +%s)
+          elapsed=$(( $(date +%s) - started ))
+          # Ohne eingerichtete Wartezeit liefe die Kette sonst im Kreis
+          if [ "$elapsed" -lt 600 ]; then
+            echo "::warning title=Vorhersage::Die Umgebung pause hat keine Wartezeit"
+            sleep $(( 600 - elapsed ))
+          fi
+          gh workflow run vorhersage.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

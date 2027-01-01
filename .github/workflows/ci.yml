@@ -63,7 +63,7 @@ jobs:
           retention-days: 3
 
   rain-map:
-    name: Aufbereitung der Regenkarte
+    name: Aufbereitung von Regenkarte und Vorhersage
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -74,10 +74,18 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: services/rain-map/requirements.txt
+          cache-dependency-path: |
+            services/rain-map/requirements.txt
+            services/forecast/requirements.txt
 
       - name: Check format and calculation
         working-directory: services/rain-map
+        run: |
+          python -m pip install --quiet -r requirements.txt
+          python -m unittest
+
+      - name: Check the forecast files
+        working-directory: services/forecast
         run: |
           python -m pip install --quiet -r requirements.txt
           python -m unittest

@@ -1,0 +1,25 @@
+/** Orte für den täglichen Vergleich: Täler, Küste, Alpen, der Westen mit seinem eigenen Modell, Gipfel und ein Punkt einer Tour */
+export const PLACES = [
+  { name: 'Flensburg', lat: 54.781, lon: 9.436, elevation: 12 },
+  { name: 'Hamburg', lat: 53.551, lon: 9.994, elevation: 8 },
+  { name: 'Berlin', lat: 52.52, lon: 13.405, elevation: 38 },
+  { name: 'Köln', lat: 50.938, lon: 6.96, elevation: 52 },
+  { name: 'Trier', lat: 49.757, lon: 6.641, elevation: 137 },
+  { name: 'Münster', lat: 51.961, lon: 7.626, elevation: 62 },
+  { name: 'Dresden', lat: 51.05, lon: 13.737, elevation: 113 },
+  { name: 'München', lat: 48.137, lon: 11.575, elevation: 519 },
+  { name: 'Wien', lat: 48.208, lon: 16.373, elevation: 171 },
+  { name: 'Graz', lat: 47.071, lon: 15.439, elevation: 353 },
+  { name: 'Innsbruck', lat: 47.269, lon: 11.404, elevation: 574 },
+  { name: 'Bludenz', lat: 47.155, lon: 9.822, elevation: 588 },
+  { name: 'Zürich', lat: 47.377, lon: 8.541, elevation: 408 },
+  { name: 'Genf', lat: 46.204, lon: 6.143, elevation: 375 },
+  { name: 'Lugano', lat: 46.004, lon: 8.951, elevation: 273 },
+  { name: 'Zermatt', lat: 46.021, lon: 7.749, elevation: 1608 },
+  { name: 'Zugspitze', lat: 47.421, lon: 10.985, elevation: 2962, isMountain: true },
+  { name: 'Großglockner', lat: 47.074, lon: 12.694, elevation: 3798, isMountain: true },
+  { name: 'Jungfrau', lat: 46.537, lon: 7.963, elevation: 4158, isMountain: true },
+  { name: 'Brocken', lat: 51.799, lon: 10.617, elevation: 1141, isMountain: true },
+  { name: 'Hohe Acht', lat: 50.386, lon: 7.011, elevation: 747, isMountain: true },
+  { name: 'Watzmann, Tour', lat: 47.554, lon: 12.922, elevation: 2713, isTour: true }
+];

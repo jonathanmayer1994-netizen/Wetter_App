@@ -14,6 +14,7 @@ import { validateCurrentWeather, validateHourlyWeather } from './contracts.js';
 import { summarizeDays } from './dayData.js';
 import { fetchFallbackForecast } from './fallbackForecast.js';
 import { fetchNorwayForecast } from './metNorway.js';
+import { fetchOwnForecast } from './ownForecast/load.js';
 import { computeDewPoint } from './physics/precipAndComfort.js';
 import { snowInsteadOfRain } from './physics/snowAtHeight.js';
 import { locationTimeMs, toLocationDateKey } from './timeUtils.js';
@@ -28,6 +29,12 @@ export const FORECAST_TTL_MS = 60 * MINUTE;
 const STALE_BEFORE_FALLBACK_MS = 3 * HOUR;
 /** Ab diesem Alter nennt die App den Stand ausdrücklich. */
 export const STALE_NOTICE_MS = 60 * MINUTE;
+
+/**
+ * Vorhersage in Deutschland, Österreich und der Schweiz aus den eigenen Dateien statt von Open-Meteo. Aus, bis der tägliche Vergleich
+ * (services/forecast/README.md) mindestens eine Woche lang gleiche Werte gezeigt hat.
+ */
+export const USES_OWN_FORECAST = false;
 
 const FORECAST_DAYS = 10;
 const CURRENT = [
@@ -52,12 +59,10 @@ const WIDGET_HOURLY = [
 const WIDGET_DAYS = 3;
 
 /**
- * Adresse der Vorhersage. Jeder Ort braucht Temperatur und Feuchte dreier Luftschichten für die Schneefallgrenze, Touren
- * nur die Temperatur. Weitere Schichten, Höhenwind und Strahlung gibt es für Berge. Das Widget fragt weniger als die Hälfte ab;
- * die aktuellen Werte dafür ergänzt `prepareForecast`.
+ * Stündliche Werte, die gebraucht werden. Jeder Ort braucht Temperatur und Feuchte dreier Luftschichten für die Schneefallgrenze, Touren
+ * nur die Temperatur. Weitere Schichten, Höhenwind und Strahlung gibt es für Berge.
  */
-export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, isTour = false, isWidget = false } = {}) {
-  const days = isWidget ? WIDGET_DAYS : FORECAST_DAYS;
+export function hourlyFields(elevation, { isMountain = false, isTour = false, isWidget = false } = {}) {
   const hourly = new Set(isTour ? TOUR_HOURLY : (isWidget ? WIDGET_HOURLY : HOURLY));
   const addLayers = (levels, values) => levels.forEach((hpa) => values.forEach((v) => hourly.add(`${v}_${hpa}hPa`)));
   if (isTour) {
@@ -70,11 +75,19 @@ export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, 
     ['shortwave_radiation', 'direct_normal_irradiance', 'diffuse_radiation'].forEach((key) => hourly.add(key));
     addLayers(pressureLevelsFor(elevation), ['temperature', 'relative_humidity', 'wind_speed', 'wind_direction']);
   }
+  return [...hourly];
+}
+
+/**
+ * Adresse der Vorhersage. Das Widget fragt weniger als die Hälfte ab; die aktuellen Werte dafür ergänzt `prepareForecast`.
+ */
+export function buildForecastUrl({ lat, lon, elevation }, { isMountain = false, isTour = false, isWidget = false } = {}) {
+  const days = isWidget ? WIDGET_DAYS : FORECAST_DAYS;
   /** @type {Record<string, string>} */
   const params = {
     latitude: Number(lat).toFixed(3),
     longitude: Number(lon).toFixed(3),
-    hourly: [...hourly].join(','),
+    hourly: hourlyFields(elevation, { isMountain, isTour, isWidget }).join(','),
     // Höchst- und Tiefstwerte kommen aus dem Modell selbst; sie treffen auch Spitzen zwischen den vollen Stunden
     daily: [...(isWidget ? [] : ['sunrise', 'sunset']), ...(isTour ? [] : ['temperature_2m_max', 'temperature_2m_min'])].join(','),
     // Ohne forecast_hours liefert Open-Meteo bei past_hours 16 statt 10 Tage. Mit 241 ist auch die letzte Stunde des zehnten Tages dabei.
@@ -145,19 +158,32 @@ function isExpired(raw, nowMs) {
   return !days?.length || String(days[days.length - 1]).slice(0, 10) < toLocationDateKey(nowMs, raw.utc_offset_seconds);
 }
 
+/** Antwort aus den eigenen Dateien; null, wenn sie gerade nicht gelten oder der Ort außerhalb liegt. */
+async function loadOwn(place, options) {
+  try {
+    return await fetchOwnForecast(place, { ...options, hourly: hourlyFields(place.elevation, options), days: FORECAST_DAYS });
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    console.warn('Eigene Vorhersagedateien nicht nutzbar:', err?.message || err);
+    return null;
+  }
+}
+
 /**
  * Lädt die Vorhersage. `_fetchedAt` nennt den wirklichen Abruf beim Wetterdienst, `_stale` ist gesetzt,
  * wenn der Dienst gerade nicht antwortet und deshalb ein gespeicherter Stand kommt.
  */
-export async function fetchForecast(place, /** @type {LoadOptions & { isMountain?: boolean, isTour?: boolean }} */ options = {}) {
-  const { isMountain, isTour, signal, forceRefresh = false, nowMs = Date.now() } = options;
+export async function fetchForecast(place, /** @type {LoadOptions & { isMountain?: boolean, isTour?: boolean, useOwnFiles?: boolean }} */ options = {}) {
+  const { isMountain, isTour, signal, forceRefresh = false, nowMs = Date.now(), useOwnFiles = USES_OWN_FORECAST } = options;
   let raw = null;
   let meta = { fetchedAt: nowMs, stale: false };
   let failure = null;
+  const onMeta = (m) => { meta = m; };
   try {
-    raw = await resilientFetch(buildForecastUrl(place, { isMountain, isTour }), {
-      ttlMs: FORECAST_TTL_MS, minAgeMs: RELOAD_AFTER_MS, timeoutMs: 9000, signal, forceRefresh, onMeta: (m) => { meta = m; }
-    });
+    raw = (useOwnFiles && await loadOwn(place, { isMountain, isTour, signal, forceRefresh, nowMs, onMeta }))
+      || await resilientFetch(buildForecastUrl(place, { isMountain, isTour }), {
+        ttlMs: FORECAST_TTL_MS, minAgeMs: RELOAD_AFTER_MS, timeoutMs: 9000, signal, forceRefresh, onMeta
+      });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     failure = err;

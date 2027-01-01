@@ -96,6 +96,7 @@ python3 tests/e2e/visual_matrix.py      # alle Zielgeräte
 | `styles/` | CSS | nur CSS |
 | `services/push-relay/` | Cloudflare Worker | reine Rechenmodule aus `core/` |
 | `services/rain-map/` | Aufbereitung der Kartendaten (Python) | nur eigene Dateien |
+| `services/forecast/` | Vorhersage in kleinen Dateien (Python), Vergleich mit Open-Meteo (Node) | nur eigene Dateien; der Vergleich aus `core/` |
 | `tests/` | Tests | allen |
 
 **Richtung der Abhängigkeiten:** `features` → `engines` → `core`.
@@ -602,6 +603,13 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 - Python-Pakete stehen mit fester Version in `requirements.txt`. Tests: `python -m unittest` im Ordner.
 - Der Ablauf im Repository `regenkarte` holt sich den Code bei jedem Lauf von `main`, etwa alle halbe Stunde. Eine Änderung hier gilt also ohne weiteres Veröffentlichen.
 - Dort und hier gibt es dafür keine Schlüssel, kein weiteres Konto und keine Kosten. Das bleibt so.
+
+### Vorhersage (`services/forecast/`)
+
+- Der Ablauf im Repository `vorhersage` zerlegt die Modelldateien, die auch Open-Meteo benutzt, in kleine Dateien. Er ändert keine Werte; gerechnet wird in `core/ownForecast/`.
+- Die Regeln dort bilden Open-Meteo nach, auch wo eine andere Rechnung besser wäre. Sonst zeigten eigene Dateien und Ersatz verschiedene Werte. Eine Verbesserung gehört in `prepareForecast`, hinter beide Wege.
+- Der Quelltext von Open-Meteo steht unter AGPL. Nichts daraus wird übernommen; geprüft wird an den Antworten (`compare.mjs`).
+- Wer ein Dateiformat ändert, ändert `cellpack.py` oder `grids.py` und `core/ownForecast/files.js`, erhöht auf beiden Seiten `FORMAT` und erneuert `tests/fixtures/forecast/`.
 
 ---
 

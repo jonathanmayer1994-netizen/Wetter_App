@@ -16,6 +16,8 @@ Jeder Abruf: httpClient.js → Arbeitsspeicher → Gerätespeicher → core/apiB
 
 Alles läuft auf dem Gerät. Es gibt keinen eigenen Wetterserver, mit einer Ausnahme: Die Karte liest Dateien, die ein Ablauf auf GitHub aus den offenen Daten des DWD umrechnet (`services/rain-map/`), und auf demselben Weg kommen Luft und Pollen für Europa.
 
+**In Vorbereitung:** Für Deutschland, Österreich und die Schweiz kann die App die Vorhersage aus eigenen Dateien rechnen (`core/ownForecast/`, `services/forecast/`), mit denselben Werten und ohne Abruf bei Open-Meteo. Das ist noch ausgeschaltet; erst muss der tägliche Vergleich eine Woche lang stimmen.
+
 ## Welche Modelle zählen
 
 - **Alle Werte außer der Temperatur** kommen von Open-Meteo (`best_match`). Der Dienst wählt dafür je Gebiet das passende Modell, etwa ICON in Mitteleuropa, HRRR/GFS in den USA und MET Nordic in Skandinavien.

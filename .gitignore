@@ -54,3 +54,4 @@ coverage/
 # Regenkarte: örtliche Umgebung und gebaute Läufe
 .venv/
 services/rain-map/out/
+services/forecast/out/
