@@ -101,6 +101,11 @@
               <button type="button" id="clear-search-btn" class="clear-btn" style="display:none;" title="Suche löschen"
                 aria-label="Suche löschen">✕</button>
             </div>
+            <button type="button" id="cancel-search-btn" class="search-cancel" title="Suche schließen" aria-label="Suche schließen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/>
+              </svg>
+            </button>
 
             <div id="search-results-dropdown" class="search-dropdown" style="display:none;"></div>
           </div>
@@ -832,7 +837,7 @@
                 <span class="map-choice-icon" aria-hidden="true">🌧️</span><b>Regen und Schnee</b><small>Mit Radar</small>
               </button>
               <button class="map-overlay-btn" data-overlay="wind" type="button" aria-pressed="false">
-                <span class="map-choice-icon" aria-hidden="true">💨</span><b>Wind</b><small>Mit Böen</small>
+                <span class="map-choice-icon" aria-hidden="true">💨</span><b>Wind</b><small>Tempo und Richtung</small>
               </button>
               <button class="map-overlay-btn" data-overlay="lightning" type="button" aria-pressed="false">
                 <span class="map-choice-icon" aria-hidden="true">⚡</span><b>Gewitter</b><small>Neigung laut Modell</small>

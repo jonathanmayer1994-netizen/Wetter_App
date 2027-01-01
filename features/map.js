@@ -68,7 +68,7 @@ function renderMap(spec, { isFast = false } = {}) {
   WeatherCanvasEngine.render(spec, overlay);
   if (!isFast || performance.now() - labelsAt >= LABEL_EVERY_MS) {
     labelsAt = performance.now();
-    updateMapLabels(overlay, spec.frame.timestampMs, isMapCurrentlyDark(spec.frame.timestampMs));
+    updateMapLabels(overlay, spec.frame.timestampMs);
     updateThunderstormAlertBox(spec, overlay);
   }
   updatePointWeatherCard(spec);

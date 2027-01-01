@@ -7,6 +7,7 @@
 
 import { isSamePlace } from '../core/contracts.js';
 import { escapeHtml } from '../core/domUtils.js';
+import { freeBottom } from '../core/dockAnchor.js';
 import { parseCoordinates, placeAt, searchPlaces } from '../core/geocoding.js';
 import { finite, formatNumber } from '../core/metrics.js';
 import { ModalManager } from '../core/modalManager.js';
@@ -213,11 +214,10 @@ export function setupSearch() {
   const clearButton = document.getElementById('clear-search-btn');
   if (!input || !dropdown) return;
 
-  /** Auf dem Handy endet die Liste über der Tastatur. */
+  /** Auf dem Handy endet die Liste über der Tastatur oder über der Leiste unten. */
   const fitHeight = () => {
     const top = dropdown.getBoundingClientRect().top;
-    const visible = window.visualViewport?.height ?? window.innerHeight;
-    dropdown.style.maxHeight = window.innerWidth <= 768 && top > 0 ? `${Math.max(180, Math.floor(visible - top - 14))}px` : '';
+    dropdown.style.maxHeight = window.innerWidth <= 768 && top > 0 ? `${Math.max(180, Math.floor(freeBottom() - top - 14))}px` : '';
   };
   const setOpen = (isOpen) => {
     dropdown.style.display = isOpen ? 'block' : 'none';
@@ -249,7 +249,16 @@ export function setupSearch() {
     setOpen(false);
   };
   document.addEventListener('pointerdown', (e) => {
-    if (!(/** @type {Element} */ (e.target).closest('.search-container'))) close();
+    if (/** @type {Element} */ (e.target).closest('.search-container')) return;
+    close();
+    // Ein Tipp auf die Seite nimmt iOS den Fokus nicht weg, die Tastatur bliebe offen
+    input.blur();
+  });
+  document.getElementById('cancel-search-btn')?.addEventListener('click', () => {
+    input.value = '';
+    showClearButton();
+    close();
+    input.blur();
   });
   input.closest('.search-container')?.addEventListener('keydown', (e) => {
     if (/** @type {KeyboardEvent} */ (e).key !== 'Escape') return;

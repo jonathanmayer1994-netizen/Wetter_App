@@ -15,7 +15,7 @@ import { WIND_COLORS, windColor } from './windLayer.js';
 /** Name, Symbol und Kurztext je Wetterebene, wie im Menü der Karte. */
 export const OVERLAYS = {
   precip: { icon: '🌧️', name: 'Regen und Schnee', subtitle: 'Radar und Vorhersage' },
-  wind: { icon: '💨', name: 'Wind', subtitle: 'Mit Böen, in 10 m Höhe' },
+  wind: { icon: '💨', name: 'Wind', subtitle: 'In 10 m Höhe' },
   lightning: { icon: '⚡', name: 'Gewitter', subtitle: 'Neigung laut Modell' },
   clouds: { icon: '☁️', name: 'Bewölkung', subtitle: 'Bedeckung in %' },
   temp: { icon: '🌡️', name: 'Temperatur', subtitle: 'An die Geländehöhe angepasst' },

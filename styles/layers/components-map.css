@@ -1011,9 +1011,6 @@ body.mobile-map-fullscreen-active .map-frame {
 }
 
 .map-value b {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
   font-size: 0.9375rem;
 }
 
@@ -1021,10 +1018,6 @@ body.mobile-map-fullscreen-active .map-frame {
   font-size: 0.75rem;
   font-weight: 500;
   color: #dbe3ee;
-}
-
-.map-value i {
-  font-style: normal;
 }
 
 .map-value.is-storm {

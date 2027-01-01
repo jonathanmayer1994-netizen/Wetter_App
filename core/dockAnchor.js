@@ -9,6 +9,8 @@
  *    damit auch stale-painted GPU-Ebenen zuverlässig neu gezeichnet werden.
  * 3. Lückenlose Ereignisbindung (inkl. `scroll`, `touchend`, `<details>`-`toggle`, Tab-Wechsel
  *    und Modal-Schließen), ohne sich allein auf `scrollend` zu verlassen.
+ * 4. Hinter der Bildschirmtastatur bleibt die Leiste verborgen. Der sichtbare Ausschnitt endet dann mitten in der App, und
+ *    dort hat sie nichts zu suchen.
  */
 
 const NUDGE = '1px';
@@ -16,10 +18,47 @@ const DRIFT_THRESHOLD_PX = 1.5;
 const SCROLL_SETTLE_MS = 140;
 const TRANSITION_SETTLE_MS = 320;
 const MAX_OFFSET_PX = 900;
+/** So viel verdeckt nur eine Tastatur. Die Leisten von Safari sind niedriger. */
+const KEYBOARD_MIN_PX = 150;
+/** Spätestens nach dieser Zeit ist die Tastatur aufgefahren oder es gibt keine, etwa mit angeschlossener Tastatur. */
+const KEYBOARD_OPENS_MS = 700;
+/** Länger fährt sie nicht zu. Meldet iOS das Ende nicht, kommt die Leiste trotzdem wieder. */
+const KEYBOARD_CLOSES_MS = 1000;
+const TEXT_FIELD = 'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"], [type="color"])';
 
 function isEditing() {
   const el = document.activeElement;
   return Boolean(el && (el.matches('input, textarea, select') || /** @type {HTMLElement} */ (el).isContentEditable));
+}
+
+function isTypingText() {
+  const el = document.activeElement;
+  return Boolean(el && (el.matches(TEXT_FIELD) || /** @type {HTMLElement} */ (el).isContentEditable));
+}
+
+const layoutHeight = () => Math.max(window.innerHeight, document.documentElement.clientHeight);
+
+/** Verdeckt etwas so viel vom Fenster, wie es nur eine Tastatur tut? */
+function isViewportCovered() {
+  const vv = window.visualViewport;
+  return Boolean(vv) && layoutHeight() - vv.height * vv.scale > KEYBOARD_MIN_PX;
+}
+
+/**
+ * Ist die Bildschirmtastatur offen, fährt sie gerade auf oder zu?
+ * @param {{ isCovered: boolean, isTyping: boolean, msSinceFocusChange: number, isTouch: boolean }} input
+ */
+export function isKeyboardOpen({ isCovered, isTyping, msSinceFocusChange, isTouch }) {
+  if (isTyping) return isCovered || (isTouch && msSinceFocusChange < KEYBOARD_OPENS_MS);
+  return isCovered && msSinceFocusChange < KEYBOARD_CLOSES_MS;
+}
+
+/** Unterer Rand des freien Bereichs in CSS-px: über der Tastatur, sonst über der Leiste. */
+export function freeBottom() {
+  const vv = window.visualViewport;
+  if (vv && isViewportCovered()) return vv.offsetTop + vv.height;
+  const dock = document.getElementById('mobile-bottom-nav');
+  return dock && getComputedStyle(dock).display !== 'none' ? dock.getBoundingClientRect().top : layoutHeight();
 }
 
 /**
@@ -62,7 +101,9 @@ export function initDockAnchor() {
   let settleTimer;
   let lateTimer;
   let scrollTimer;
+  let keyboardTimer;
   let currentOffsetY = 0;
+  let focusChangedMs = -Infinity;
 
   const isDockActive = () => {
     if (document.body.classList.contains('modal-open')) return false;
@@ -78,8 +119,19 @@ export function initDockAnchor() {
     else dock.style.setProperty('--dock-offset-y', `${px}px`);
   };
 
+  const syncKeyboard = () => {
+    const isOpen = isKeyboardOpen({
+      isCovered: isViewportCovered(),
+      isTyping: isTypingText(),
+      msSinceFocusChange: performance.now() - focusChangedMs,
+      isTouch: window.matchMedia('(pointer: coarse)').matches
+    });
+    dock.classList.toggle('is-behind-keyboard', isOpen);
+  };
+
   const syncGeometry = () => {
-    if (!isDockActive() || isEditing()) {
+    syncKeyboard();
+    if (!isDockActive() || isEditing() || isViewportCovered()) {
       applyOffset(0);
       return;
     }
@@ -152,7 +204,15 @@ export function initDockAnchor() {
   window.addEventListener('orientationchange', reanchorAndSettle, { passive: true });
   window.visualViewport?.addEventListener('resize', reanchorAndSettle, { passive: true });
   window.visualViewport?.addEventListener('scroll', reanchorSoft, { passive: true });
-  document.addEventListener('focusout', reanchorAndSettle);
+  const onFocusChange = (waitMs) => {
+    focusChangedMs = performance.now();
+    syncKeyboard();
+    reanchorAndSettle();
+    clearTimeout(keyboardTimer);
+    keyboardTimer = setTimeout(reanchorHard, waitMs + 50);
+  };
+  document.addEventListener('focusin', () => { if (isTypingText()) onFocusChange(KEYBOARD_OPENS_MS); });
+  document.addEventListener('focusout', () => onFocusChange(KEYBOARD_CLOSES_MS));
   document.addEventListener('toggle', reanchorAndSettle, true);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) reanchorAndSettle();

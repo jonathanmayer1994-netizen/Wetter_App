@@ -76,6 +76,52 @@ def test_search(t):
     t.close(app)
 
 
+KEYBOARD = """(height) => {
+  window.__keyboard = height;
+  if (!window.__isFaked) Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => window.innerHeight - window.__keyboard });
+  window.__isFaked = true;
+  window.visualViewport.dispatchEvent(new Event('resize'));
+}"""
+BAR = """() => {
+  const bar = document.getElementById('mobile-bottom-nav');
+  return { isVisible: bar.checkVisibility({ checkVisibilityCSS: true }), gap: Math.round(window.innerHeight - bar.getBoundingClientRect().bottom) };
+}"""
+
+
+def test_keyboard(t):
+    """Chromium hat keine Bildschirmtastatur, deshalb meldet hier die Seite selbst einen kleineren sichtbaren Bereich."""
+    app = t.open()
+    t.section("Suche mit Bildschirmtastatur")
+    before = app.js(BAR)
+    app.click("#location-search-input")
+    app.js(KEYBOARD, 380)
+    app.pause(900)
+    t.check(not app.js(BAR)["isVisible"], "die Leiste unten bleibt hinter der Tastatur", app.js(BAR))
+    app.js("() => document.getElementById('hero-location-name').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    t.equal(app.js("() => document.activeElement === document.body"), True, "ein Tipp neben die Liste schließt auch die Tastatur")
+    app.pause(200)
+    t.check(not app.js(BAR)["isVisible"], "während sie zufährt, steht keine Leiste mitten im Bild", app.js(BAR))
+    app.pause(1100)
+    t.equal(app.js(BAR), before, "meldet iOS das Ende nicht, steht die Leiste trotzdem wieder unten")
+    app.js(KEYBOARD, 0)
+    app.pause(500)
+    t.equal(app.js(BAR), before, "ohne Tastatur ist alles wie vorher")
+    app.click("#location-search-input")
+    app.pause(1000)
+    t.check(app.js(BAR)["isVisible"], "mit angeschlossener Tastatur bleibt die Leiste da")
+    boxes = app.js("() => ['#search-results-dropdown', '#mobile-bottom-nav', '#cancel-search-btn', '.search-input-box'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON())")
+    t.check(boxes[0]["bottom"] <= boxes[1]["top"], "die Liste endet über der Leiste", boxes[:2])
+    t.check(boxes[2]["height"] >= 43.5 and boxes[2]["right"] <= 402 and boxes[3]["right"] <= boxes[2]["left"], "✕ steht neben dem Suchfeld", boxes[2:])
+    app.shot("suche")
+    app.all("#location-search-input").fill("Kemp")
+    app.click("#cancel-search-btn")
+    t.equal([app.visible("#search-results-dropdown"), app.visible("#cancel-search-btn"), app.all("#location-search-input").input_value(), app.js("() => document.activeElement.id !== 'location-search-input'")],
+            [False, False, "", True], "✕ schließt Liste und Tastatur und leert das Feld")
+    app.pause(400)
+    t.check(not app.visible("#search-results-dropdown"), "und die Suche von eben öffnet sie nicht wieder")
+    t.close(app)
+
+
 def test_start_place(t):
     app = t.open()
     t.section("Ort beim Start")
@@ -228,11 +274,14 @@ def test_desktop(t):
     app.press("Enter")
     t.check(app.until("() => document.getElementById('hero-location-name').textContent === 'Zugspitze' && window.state.weatherData"), "Enter nimmt den ersten Treffer")
     t.check(not app.visible("#spotlight-modal-overlay"), "und schließt das Fenster")
+    app.click("#location-search-input")
+    t.check(app.visible("#search-results-dropdown") and not app.visible("#cancel-search-btn"), "am Mac ist neben der Liste Platz, kein zweites ✕")
     t.close(app)
 
 
 def run(t):
     test_search(t)
+    test_keyboard(t)
     test_start_place(t)
     test_location(t)
     test_favorites(t)

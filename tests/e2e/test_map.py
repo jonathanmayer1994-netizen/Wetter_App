@@ -101,7 +101,7 @@ def test_phone(t):
     open_map(app)
     go_to(app, "2026-11-24T15:30")
     pictures = {}
-    texts = {"precip": "Radar und Vorhersage", "wind": "Mit Böen, in 10 m Höhe", "lightning": "Neigung laut Modell", "clouds": "Bedeckung in %",
+    texts = {"precip": "Radar und Vorhersage", "wind": "In 10 m Höhe", "lightning": "Neigung laut Modell", "clouds": "Bedeckung in %",
              "temp": "An die Geländehöhe angepasst", "pressure": "Auf Meereshöhe", "pollen": "Belastung und Wind"}
     for overlay, text in texts.items():
         choose(app, "overlay", overlay)
@@ -109,6 +109,8 @@ def test_phone(t):
         pictures[overlay] = picture(app)
         t.equal(app.text("#map-overlay-subtitle"), text, app.text("#mlp-text"))
         t.equal(app.visible("#map-wind-compass-widget"), overlay == "wind", "  Kompass nur beim Wind")
+        if overlay in ("wind", "temp"):
+            t.equal(app.all(".map-value").count() > 0, overlay == "temp", "  Zahlen auf der Karte bei der Temperatur, nicht beim Wind")
         t.equal(app.visible("#map-pollen-filter-bar"), overlay == "pollen", "  Pollenauswahl nur beim Pollenflug")
         if overlay == "precip":
             t.check("© DWD (Radar via Bright Sky)" in app.text("#ms-map-attribution"), "  Radarquelle genannt")

@@ -446,6 +446,10 @@
   color: var(--text-2);
 }
 
+.search-cancel {
+  display: none;
+}
+
 .search-inline-gps-btn svg {
   width: 1.125rem;
   height: 1.125rem;
@@ -466,7 +470,44 @@
   }
 
   .search-input-wrapper {
+    container: search / inline-size;
+    display: flex;
     max-width: none;
+  }
+
+  .search-input-box {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Die Liste füllt den Bildschirm, daneben ist kein Platz zum Schließen */
+  .search-dropdown-open .search-cancel {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    margin-left: 0.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--nav-glass-bg);
+    box-shadow: var(--nav-glass-shadow);
+    color: var(--text-1);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    backdrop-filter: blur(22px) saturate(165%);
+    cursor: pointer;
+  }
+
+  .search-cancel:active {
+    transform: scale(0.94);
+  }
+}
+
+/* Große Schrift auf schmalem Telefon: Neben dem Schließen-Knopf zählt der Platz zum Tippen */
+@container search (max-width: 17rem) {
+  .search-dropdown-open :is(.search-icon, .search-inline-gps-btn) {
+    display: none;
   }
 }
 
@@ -659,6 +700,11 @@
     -webkit-backdrop-filter: blur(22px) saturate(165%);
     backdrop-filter: blur(22px) saturate(165%);
     backface-visibility: hidden;
+  }
+
+  /* Die Tastatur ist offen: core/dockAnchor.js */
+  .mobile-bottom-nav.is-behind-keyboard {
+    visibility: hidden;
   }
 
   .mbn-btn {

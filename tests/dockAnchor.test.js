@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeDockDrift } from '../core/dockAnchor.js';
+import { computeDockDrift, isKeyboardOpen } from '../core/dockAnchor.js';
 
 test('returns 0 when dock already sits at bottom within tolerance', () => {
   assert.equal(computeDockDrift({ dockBottom: 830, viewportBottom: 874, expectedGap: 44 }), 0);
@@ -30,4 +30,15 @@ test('resets offset to 0 once WebKit snaps the fixed bar back down', () => {
 test('ignores drift while editing or pinch-zooming', () => {
   assert.equal(computeDockDrift({ dockBottom: 480, viewportBottom: 874, expectedGap: 44, isEditing: true }), 0);
   assert.equal(computeDockDrift({ dockBottom: 480, viewportBottom: 874, expectedGap: 44, scale: 1.5 }), 0);
+});
+
+test('keyboard: open, opening and closing hide the dock, a hardware keyboard does not', () => {
+  const open = (values) => isKeyboardOpen({ isCovered: false, isTyping: false, msSinceFocusChange: 5000, isTouch: true, ...values });
+  assert.equal(open({}), false);
+  assert.equal(open({ isTyping: true, isCovered: true }), true);
+  assert.equal(open({ isTyping: true, msSinceFocusChange: 100 }), true, 'fährt gerade auf');
+  assert.equal(open({ isTyping: true }), false, 'angeschlossene Tastatur oder mit „Zurück“ geschlossen');
+  assert.equal(open({ isTyping: true, msSinceFocusChange: 100, isTouch: false }), false, 'schmales Fenster am Computer');
+  assert.equal(open({ isCovered: true, msSinceFocusChange: 300 }), true, 'fährt gerade zu');
+  assert.equal(open({ isCovered: true, msSinceFocusChange: 1000 }), false, 'iOS meldet das Ende nicht immer');
 });

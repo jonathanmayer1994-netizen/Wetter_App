@@ -1,15 +1,14 @@
 /**
  * BEST WEATHER — Zahlen auf der Karte
- * Werte genau an den Punkten des Kartengitters, nichts dazwischen. Zu dicht liegende Punkte fallen weg.
+ * Werte genau an den Punkten des Kartengitters, nichts dazwischen. Zu dicht liegende Punkte fallen weg. Beim Wind sprechen die
+ * bewegten Linien für sich, die Zahlen nennt ein Tipp auf die Karte.
  */
 
 import { convertTemp } from '../../core/forecastIndex.js';
-import { describeDirection } from '../../core/metrics.js';
 import { describeThunderstorm } from '../../core/nowcastEngine.js';
 import { state } from '../../core/state.js';
 import { temperatureColor } from './fieldLayers.js';
 import { modelField } from './mapWeather.js';
-import { windColor } from './windLayer.js';
 
 const MIN_GAP_X = 88;
 const MIN_GAP_Y = 72;
@@ -21,10 +20,6 @@ const known = (value) => !Number.isNaN(value);
 /** Inhalt der Marke je Wetterebene; null lässt den Punkt weg. */
 const CONTENT = {
   temp: (p) => (known(p.temp) ? { value: `${Math.round(convertTemp(p.temp))}°`, note: known(p.elevation) ? `${Math.round(p.elevation)} m` : '', color: temperatureColor(p.temp) } : null),
-  wind: (p, isDark) => (known(p.speed) ? {
-    value: `${Math.round(p.speed)}`, note: known(p.gusts) ? `Böen ${Math.round(p.gusts)}` : '', color: windColor(p.speed, isDark),
-    turn: (Math.atan2(p.u, p.v) * 180) / Math.PI, title: describeDirection((Math.atan2(-p.u, -p.v) * 180) / Math.PI)?.name
-  } : null),
   clouds: (p) => (known(p.clouds) ? { value: `${Math.round(p.clouds)} %`, note: '', color: '#e2e8f0' } : null),
   pressure: (p) => (known(p.pressure) ? { value: `${Math.round(p.pressure)}`, note: 'hPa', color: '#93c5fd' } : null)
 };
@@ -39,10 +34,9 @@ function stormContent(p) {
 const shown = new Map();
 let shownOn = null;
 
-function htmlOf({ value, note, color, turn, icon }) {
+function htmlOf({ value, note, color, icon }) {
   if (icon) return `<span class="map-value is-storm">${icon}</span>`;
-  const arrow = turn === undefined ? '' : `<i style="transform:rotate(${Math.round(turn)}deg)">↑</i>`;
-  return `<span class="map-value" style="--mark:${color}"><b>${arrow}${value}</b>${note ? `<small>${note}</small>` : ''}</span>`;
+  return `<span class="map-value" style="--mark:${color}"><b>${value}</b>${note ? `<small>${note}</small>` : ''}</span>`;
 }
 
 export function clearMapLabels() {
@@ -51,7 +45,7 @@ export function clearMapLabels() {
 }
 
 /** Zeichnet die Marken der gewählten Ebene zum Zeitpunkt neu und behält, was gleich bleibt. */
-export function updateMapLabels(overlay, ms, isDark) {
+export function updateMapLabels(overlay, ms) {
   const map = state.map.instance;
   if (!map) return;
   if (shownOn !== overlay) {
@@ -83,7 +77,7 @@ export function updateMapLabels(overlay, ms, isDark) {
       if ((col0 + c) % everyCol !== 0 || !point) continue;
       const { x, y } = at(r, c);
       if (x < 18 || y < 18 || x > width - 18 || y > height - 18 || (home && Math.hypot(x - home.x, y - home.y) < HOME_GAP)) continue;
-      const content = contentOf(point, isDark);
+      const content = contentOf(point);
       if (content) wanted.set(`${step}:${row0 + r}:${col0 + c}`, { lat: point.lat, lon: point.lon, html: htmlOf(content) });
     }
   }
