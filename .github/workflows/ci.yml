@@ -91,28 +91,29 @@ jobs:
           python -m unittest
 
   e2e:
-    name: Browser-Tests mit dem fertigen Bau
+    name: Browser-Tests in Safari und Chrome, Teil ${{ matrix.part }} von 5
     runs-on: ubuntu-latest
     needs: verify
+    timeout-minutes: 15
+    strategy:
+      # Ein roter Teil bricht die übrigen nicht ab, damit ein Lauf alle Fehler zeigt
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v5
-        with:
-          node-version: "22"
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Install Playwright & Chromium
+      - name: Install Playwright with WebKit and Chromium
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r tests/e2e/requirements.txt
-          python -m playwright install --with-deps chromium || (sudo apt-get update && python -m playwright install-deps chromium && python -m playwright install chromium)
+          python -m playwright install --with-deps chromium webkit || (sudo apt-get update && python -m playwright install-deps chromium webkit && python -m playwright install chromium webkit)
 
       - name: Download built dist-web artifact
         uses: actions/download-artifact@v7
@@ -126,17 +127,10 @@ jobs:
           name: dist-ios
           path: dist-ios
 
-      - name: Run all browser suites
+      - name: Run this part of the suites and devices
         env:
           BW_ROOT: dist-web
-        run: python tests/e2e/run_smoke.py
-
-      # Auch nach einer roten Suite, damit ein Lauf alle Fehler zeigt
-      - name: Check every target device
-        if: success() || failure()
-        env:
-          BW_ROOT: dist-web
-        run: python tests/e2e/visual_matrix.py
+        run: python tests/e2e/run_smoke.py --shard ${{ matrix.part }}/5
 
   deploy-pages:
     name: Deploy Test-PWA to GitHub Pages

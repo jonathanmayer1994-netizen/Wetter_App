@@ -26,3 +26,8 @@ jobs:
       # Ende 2 heißt: Zu wenige Stationen haben geantwortet. Das ist kein Fehler der App.
       - name: Compare with 42 stations
         run: node scripts/check-accuracy.mjs || [ $? -eq 2 ]
+
+      # Auch nach einem roten Vergleich, damit ein Lauf alles zeigt
+      - name: Check that the services still answer as the browser tests assume
+        if: success() || failure()
+        run: node scripts/check-services.mjs || [ $? -eq 2 ]

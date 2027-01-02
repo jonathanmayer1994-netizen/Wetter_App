@@ -14,11 +14,32 @@
     for (let p = el; p && p !== document.documentElement; p = p.parentElement) yield p;
   }
   const layerOf = (el) => [...parents(el)].find((p) => ['fixed', 'sticky'].includes(getComputedStyle(p).position)) || null;
+  /** Nächste umgebende Fläche mit sichtbarem Rand oder Hintergrund; der Seitenhintergrund zählt nicht. */
+  const frameOf = (el) => {
+    for (const p of parents(el.parentElement)) {
+      if (p === root || p === document.body) return null;
+      const { backgroundColor, borderLeftWidth, borderRightWidth, borderLeftColor, display, overflowX } = getComputedStyle(p);
+      // Innerhalb der Fläche darf sich etwas seitlich schieben lassen; eine Fläche, die erst durch das Herausragende schiebbar wird, zählt
+      const isFilled = (color) => !/^transparent$|[,/] ?0\)$/.test(color);
+      const hasBorder = parseFloat(borderLeftWidth) > 0 && parseFloat(borderRightWidth) > 0 && isFilled(borderLeftColor);
+      if (display !== 'inline' && (hasBorder || isFilled(backgroundColor))) return p;
+      if (/auto|scroll/.test(overflowX) && p.scrollWidth > p.clientWidth + 1) return null;
+    }
+    return null;
+  };
+  /** Ragt etwas seitlich aus seiner Fläche, auch ganz und bis über den Bildschirmrand hinaus? */
+  const sticksOut = (el, rects) => {
+    const frame = frameOf(el);
+    if (!frame) return null;
+    const box = frame.getBoundingClientRect();
+    return rects.map((r) => visiblePart(el, r, frame)).some((r) => hasArea(r) && (r.left < box.left - 1 || r.right > box.right + 1)) ? frame : null;
+  };
   const scrollsSideways = (el) => [...parents(el)].some((p) => /auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1);
 
-  /** Was von einem Rechteck übrig bleibt, wenn alle umgebenden Bereiche abschneiden */
-  const visiblePart = (el, { left, top, right, bottom }) => {
+  /** Was von einem Rechteck übrig bleibt, wenn alle umgebenden Bereiche bis `end` abschneiden */
+  const visiblePart = (el, { left, top, right, bottom }, end = null) => {
     for (const p of parents(el)) {
+      if (p === end) break;
       const { overflowX, overflowY } = getComputedStyle(p);
       if (overflowX === 'visible' && overflowY === 'visible') continue;
       const box = p.getBoundingClientRect();
@@ -45,7 +66,10 @@
     if (!text || !isVisible(el) || el.closest('.visually-hidden, .leaflet-container, script, style, option, svg')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    const rects = [...range.getClientRects()].filter(hasArea).map((r) => visiblePart(el, r)).filter(hasArea);
+    const whole = [...range.getClientRects()].filter(hasArea);
+    const frame = sticksOut(el, whole);
+    if (frame) problems.add(`ragt aus dem Rahmen: ${short(text)} aus ${name(frame)}`);
+    const rects = whole.map((r) => visiblePart(el, r)).filter(hasArea);
     if (!rects.length) continue;
     // Was sich seitlich schieben lässt, darf am Rand und im Falz angeschnitten sein
     if (scrollsSideways(el)) continue;
@@ -76,10 +100,13 @@
   // --- Knöpfe und Eingaben -------------------------------------------------------------------------------------------
 
   const controls = [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [role="button"], [role="switch"]')]
-    .filter((el) => isVisible(el) && !el.closest('.leaflet-container, .visually-hidden'))
+    // Ein Schieberegler liegt oft unsichtbar über seiner gezeichneten Leiste und fängt trotzdem jeden Tipp ab
+    .filter((el) => (isVisible(el) || (el.matches('input[type="range"]') && el.checkVisibility())) && !el.closest('.leaflet-container, .visually-hidden'))
     // Ein Verweis über zwei Zeilen besteht aus zwei Rechtecken
     .flatMap((el) => [...el.getClientRects()].map((box) => ({ el, box, layer: layerOf(el) }))).filter(({ box }) => hasArea(box));
   controls.forEach((a, i) => {
+    const frame = a.el.matches('input[type="range"]') ? null : sticksOut(a.el, [a.box]);
+    if (frame) problems.add(`ragt aus dem Rahmen: ${name(a.el)} ${short(a.el.textContent)} aus ${name(frame)}`);
     for (const b of controls.slice(i + 1)) {
       const [width, height] = overlap(visiblePart(a.el, a.box), visiblePart(b.el, b.box));
       if (width > 2 && height > 2 && a.layer === b.layer && a.el !== b.el && !a.el.contains(b.el) && !b.el.contains(a.el)) problems.add(`Knöpfe übereinander: ${name(a.el)} ${short(a.el.textContent)} und ${name(b.el)} ${short(b.el.textContent)}`);

@@ -115,11 +115,14 @@ def test_updates(t, build):
     t.check(not app.js(notice), "bietet keine neue Version an")
 
     t.section("Unvollständige neue Version")
-    page = build / "index.html"
+    # Nebenan vorbereiten: Läge die gute Fassung auch nur kurz auf dem Server, könnte der Browser sie schon holen
+    draft = copy_build(build.parent, "entwurf")
+    page = draft / "index.html"
     page.write_text(page.read_text().replace(title, f"{title} neu"))
-    stamp(build)
-    good = (build / "sw.js").read_text()
+    stamp(draft)
+    good = (draft / "sw.js").read_text()
     (build / "sw.js").write_text(good.replace('"./logo.png"', '"./logo.png","./fehlt.js"', 1))
+    shutil.copy(page, build / "index.html")
     # Der Wechsel zur nächsten Seite bricht laufende Abfragen ab. Safari meldet das so
     app.allowed_logs = [r"fehlt\.js", r"status of 404 .*fehlt", r"due to access control checks"]
     app.reload()

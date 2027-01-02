@@ -27,7 +27,8 @@ Der Quellstand läuft auch ohne Vite, zum Beispiel mit `python3 -m http.server 8
 | `npm run build:ios` | Web-Inhalt der iOS-App nach `dist-ios/` |
 | `npm run sync:version` | Übernimmt die Version aus `package.json` in `version.json` und `index.html` |
 | `npm run check:accuracy` | Vergleicht die App mit rund 60 echten Wetterstationen, dauert etwa eine Minute und braucht Internet |
-| `python3 tests/e2e/run_smoke.py` | Browser-Tests |
+| `npm run check:services` | Prüft mit sechs kleinen Abrufen, ob die Dienste noch so antworten, wie es die Browser-Tests annehmen |
+| `npm run test:browser` | Browser-Tests in Safari und Chrome samt allen Zielgeräten |
 | `python3 tests/e2e/visual_matrix.py` | Darstellung auf allen Zielgeräten, Pflicht vor jedem iOS-Stand |
 
 ## Aufbau

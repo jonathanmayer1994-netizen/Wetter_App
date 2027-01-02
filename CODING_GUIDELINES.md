@@ -75,8 +75,8 @@ npm ci                                  # Abhängigkeiten genau nach package-loc
 npm run dev                             # Entwicklung
 npm run verify                          # alles, was vor einem Commit grün sein muss
 npm run check:accuracy                  # Vergleich mit echten Wetterstationen, braucht Internet
-python3 tests/e2e/run_smoke.py          # Browser-Tests
-python3 tests/e2e/visual_matrix.py      # alle Zielgeräte
+npm run test:browser                    # Browser-Tests in Safari und Chrome, alle Zielgeräte
+python3 tests/e2e/visual_matrix.py      # nur die Zielgeräte, mit Bildern
 ```
 
 - Der Quellstand **muss** auch ohne Vite laufen, etwa mit `python3 -m http.server`. Deshalb haben Importe immer einen relativen Pfad mit Endung `.js`.
@@ -666,13 +666,16 @@ new Worker(new URL('../background.worker.js', import.meta.url), { type: 'module'
 
 - Alle Dienste antworten mit festen Werten aus `services.py`. Der Zeitpunkt ist immer Dienstag, 24. November 2026, 13:20 Uhr.
 - Bedient wird wie von Menschen: sichtbare Knöpfe antippen, sichtbaren Text prüfen.
-- Auf Zustände warten (`app.wait`), nicht auf Zeit. `app.pause` nur für Animationen.
+- Auf Zustände warten (`app.wait`, `app.reach`) oder bis die Seite ruht (`app.settle`), nicht auf Zeit. `app.pause` nur, wo es um eine Dauer geht.
 - Jede Suite prüft auch: keine Fehler im Protokoll, keine gesperrten Adressen, keine zu genauen Standorte.
-- Vor größeren Ständen in beiden Techniken: `BW_ENGINE=chromium` und `BW_ENGINE=webkit`. Die WebKit-Version einmalig mit `python3 -m playwright install webkit` laden.
+- Jede Suite läuft immer in beiden Techniken, auch in der CI. Ein grüner Lauf nur in Chrome sagt nichts über iPhone, iPad und Mac.
+- Jeder Zustand eines Bedienteils zählt: Erscheint beim Bedienen ein Knopf oder ändert sich ein Text, gehört dieser Zustand in `visual_matrix.py`.
+- Kein Browser-Test fragt das Internet. Ob die festen Antworten noch stimmen, prüft jeden Montag `check-services.mjs`. Ein neuer Dienst bekommt dort eine kleine Prüfung.
+- Eine neue Regel in `layout.js` zuerst an einem absichtlich eingebauten Fehler erproben.
 
 ### Geräte
 
-`visual_matrix.py` prüft 19 Geräte und Lagen, dunkel mit normaler und hell mit größter Schrift. Ein grüner Lauf ersetzt nicht den Blick auf die Bilder (`BW_SHOTS=<Ordner>`).
+`visual_matrix.py` prüft 23 Geräte und Lagen, Apple-Geräte in der Technik von Safari, Android und Windows in der von Chrome, dunkel mit normaler und hell mit größter Schrift. Ein grüner Lauf ersetzt nicht den Blick auf die Bilder (`BW_SHOTS=<Ordner>`).
 
 | Zielgerät | Größe |
 | --- | --- |

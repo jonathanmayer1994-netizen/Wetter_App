@@ -1,34 +1,81 @@
 #!/usr/bin/env python3
 """
-Startet alle Browser-Tests, mehrere zugleich, und zeigt am Ende, was nicht bestanden hat.
+Startet die Browser-Tests, mehrere zugleich: jede Suite in der Technik von Safari und in der von Chrome, dazu jedes Zielgerät in
+seiner eigenen. Zeigt von bestandenen Läufen eine Zeile, von roten das ganze Protokoll. Kein Lauf fragt einen Dienst im Internet.
 
-python3 tests/e2e/run_smoke.py                 alle Suiten
-python3 tests/e2e/run_smoke.py map sport       nur diese
-BW_ROOT=dist-web und BW_ENGINE=webkit wirken wie in app.py beschrieben. test_offline.py braucht den fertigen Bau,
-test_ios.py den der iOS-App (dist-ios).
+python3 tests/e2e/run_smoke.py                  alles
+python3 tests/e2e/run_smoke.py map sport        nur diese Suiten
+python3 tests/e2e/run_smoke.py --shard 2/4      ein Viertel von allem, so teilt GitHub die Arbeit auf
+BW_ENGINE=webkit beschränkt auf eine Technik, BW_ROOT=dist-web prüft den fertigen Bau (siehe app.py). test_offline.py braucht den
+Bau in jedem Fall, test_ios.py den der iOS-App (dist-ios).
 """
 
+import argparse
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from visual_matrix import DEVICES
+
 HERE = Path(__file__).resolve().parent
+ENGINES = {"webkit": "Safari", "chromium": "Chrome"}
+# Ungefähre Sekunden; das Längste zuerst, damit am Ende nicht ein Lauf allein übrig bleibt
+SECONDS = {"map_data": 60, "map": 45, "map_bar": 45, "notifications": 50, "sport": 45}
+USUAL = 20
+# Danach gilt ein Lauf als hängen geblieben
+LIMIT = 300
 
 
-def run(script):
-    done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
-    print(f"\n=== {script.name} ===\n{done.stdout}{done.stderr}", flush=True)
-    return script.name if done.returncode else None
+def all_jobs(names):
+    """(Name, Befehl, Technik oder None, geschätzte Sekunden)"""
+    engines = [os.environ["BW_ENGINE"]] if os.environ.get("BW_ENGINE") else ENGINES
+    suites = names or sorted(path.stem[len("test_"):] for path in HERE.glob("test_*.py"))
+    jobs = [(f"{name} ({ENGINES[engine]})", [f"{HERE}/test_{name}.py"], engine, SECONDS.get(name, USUAL)) for name in suites for engine in engines]
+    if not names:
+        jobs += [(device, [f"{HERE}/visual_matrix.py", device], None, USUAL) for device in DEVICES]
+    return sorted(jobs, key=lambda job: -job[3])
+
+
+def share(jobs, part, parts):
+    """Verteilt die Läufe so, dass jeder Teil etwa gleich lang dauert."""
+    loads = [[0, []] for _ in range(parts)]
+    for job in jobs:
+        least = min(loads, key=lambda load: load[0])
+        least[0] += job[3]
+        least[1].append(job)
+    return loads[part - 1][1]
+
+
+def run(job):
+    name, command, engine, _ = job
+    start = time.monotonic()
+    env = {**os.environ, **({"BW_ENGINE": engine} if engine else {})}
+    try:
+        done = subprocess.run([sys.executable, *command], capture_output=True, text=True, env=env, timeout=LIMIT)
+        is_red, log = bool(done.returncode), done.stdout + done.stderr
+    except subprocess.TimeoutExpired as err:
+        is_red, log = True, f"{(err.stdout or b'').decode()}\nNach {LIMIT} s abgebrochen"
+    print(f"{'✗' if is_red else '✓'} {name}: {time.monotonic() - start:.0f} s" + (f"\n{log}" if is_red else ""), flush=True)
+    return name if is_red else None
 
 
 def main():
-    wanted = sys.argv[1:]
-    scripts = [HERE / f"test_{name}.py" for name in wanted] or sorted(HERE.glob("test_*.py"))
-    with ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 4) // 2))) as pool:
-        failed = [name for name in pool.map(run, scripts) if name]
-    print(f"\nNicht bestanden: {', '.join(failed)}" if failed else f"\nAlle {len(scripts)} Suiten bestanden")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("names", nargs="*")
+    parser.add_argument("--shard", default="1/1")
+    options = parser.parse_args()
+    part, parts = map(int, options.shard.split("/"))
+    jobs = share(all_jobs(options.names), part, parts)
+    start = time.monotonic()
+    # Ein Lauf wartet oft auf die Anzeige; zwei Kerne bleiben frei, damit Zeitprüfungen nicht an der Last scheitern
+    cores = os.cpu_count() or 4
+    with ThreadPoolExecutor(max(3, min(8, cores - 2))) as pool:
+        failed = [name for name in pool.map(run, jobs) if name]
+    took = f"{time.monotonic() - start:.0f} s"
+    print(f"\nNicht bestanden ({took}): {', '.join(failed)}" if failed else f"\nAlle {len(jobs)} Läufe bestanden ({took})")
     return 1 if failed else 0
 
 

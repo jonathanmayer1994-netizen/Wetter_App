@@ -36,6 +36,9 @@ test('veröffentlicht wird nur, was alle Prüfungen bestanden hat', () => {
   const ci = read('.github/workflows/ci.yml');
   for (const step of ['npm run lint', 'npm run typecheck', 'npm test', 'npm run build:web', 'npm run build:ios', 'tests/e2e/run_smoke.py']) assert.ok(ci.includes(step), step);
   assert.match(ci, /deploy-pages:[\s\S]*needs: \[verify, e2e\]/);
+  assert.match(ci, /playwright install --with-deps chromium webkit/, 'iPhone, iPad und Mac zeigen die App mit der Technik von Safari');
+  const [parts, total] = [ci.match(/part: \[([\d, ]+)\]/)[1].split(',').map(Number), Number(ci.match(/--shard \$\{\{ matrix\.part \}\}\/(\d+)/)[1])];
+  assert.deepEqual(parts, Array.from({ length: total }, (_, i) => i + 1), 'kein Teil der Browser-Tests fehlt');
 });
 
 test('Web-App-Angaben: Start im eigenen Ordner, alle Symbole vorhanden', () => {

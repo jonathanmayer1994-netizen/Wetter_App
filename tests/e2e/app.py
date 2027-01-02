@@ -78,6 +78,24 @@ NORMAL_LOGS = [r"status of 404 .*(api\.brightsky\.dev/(alerts|current_weather)|w
 WATCH_CSP = "window.__blocked = []; document.addEventListener('securitypolicyviolation', (e) => window.__blocked.push(e.effectiveDirective + ' ' + e.blockedURI));"
 
 
+# Ruhe heißt: kein Umbau der Seite, keine endliche Animation und kein Scrollen mehr
+SETTLE = """([quietMs, maxMs]) => new Promise((done) => {
+  const start = performance.now();
+  let [last, scroll] = [start, window.scrollY];
+  const watcher = new MutationObserver(() => { last = performance.now(); });
+  watcher.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  const check = () => {
+    const now = performance.now();
+    const isMoving = document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    if (isMoving || window.scrollY !== scroll) [last, scroll] = [now, window.scrollY];
+    if (now - last < quietMs && now - start < maxMs) { setTimeout(check, 20); return; }
+    watcher.disconnect();
+    done();
+  };
+  check();
+})"""
+
+
 class App:
     """Eine geöffnete App. Kurze Namen für das, was die Prüfungen ständig brauchen."""
 
@@ -124,6 +142,22 @@ class App:
     def pause(self, ms):
         self.page.wait_for_timeout(ms)
 
+    def settle(self, quiet=100, most=2000):
+        """Wartet, bis sich an der Seite nichts mehr ändert; viel kürzer als eine feste Pause und auf langsamen Rechnern trotzdem sicher."""
+        self.js(SETTLE, [quiet, most])
+
+    def frames(self, count=3):
+        """Wartet auf fertige Bilder; für Anzeigen, die sich dauernd bewegen und deshalb nie ruhen."""
+        self.js("async (count) => { for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done)); }", count)
+
+    def reach(self, condition, most=5000):
+        """Wartet, bis eine Bedingung in Python gilt, etwa eine Zahl von Abfragen. Liefert, ob sie gilt."""
+        for _ in range(most // 50):
+            if condition():
+                return True
+            self.pause(50)
+        return bool(condition())
+
     def all(self, selector):
         return self.page.locator(selector)
 
@@ -151,7 +185,7 @@ class App:
         else:
             raise AssertionError(f"Kein sichtbarer Knopf für {name}")
         self.wait(f"() => document.getElementById({name!r}).classList.contains('active')")
-        self.pause(120)
+        self.settle(50)
 
     def shot(self, name):
         folder = os.environ.get("BW_SHOTS")
@@ -207,9 +241,9 @@ OTHER_FONT = """document.addEventListener('DOMContentLoaded', () => {
 
 
 class Suite:
-    def __init__(self, title, playwright, channel=None):
+    def __init__(self, title, playwright, channel=None, engine="chromium"):
         self.title, self.playwright = title, playwright
-        self.engine = os.environ.get("BW_ENGINE", "chromium")
+        self.engine = os.environ.get("BW_ENGINE") or engine
         self.passed, self.failed, self.apps, self.servers = 0, [], [], []
         self.details = []
         self.browser = getattr(playwright, self.engine).launch(channel=channel if self.engine == "chromium" else None)
@@ -285,10 +319,10 @@ class Suite:
         return 1 if self.failed or not total else 0
 
 
-def main(title, run, channel=None):
+def main(title, run, channel=None, engine="chromium"):
     """`channel="chromium"` startet den vollständigen Browser, weil der sparsame keine Mitteilungen anzeigt."""
     with sync_playwright() as playwright:
-        suite = Suite(title, playwright, channel)
+        suite = Suite(title, playwright, channel, engine)
         try:
             run(suite)
         except Exception as err:  # Ein Abbruch zählt als Fehler, die übrigen Prüfungen bleiben sichtbar

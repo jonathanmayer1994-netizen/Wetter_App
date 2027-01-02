@@ -1,6 +1,6 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "0.75.1",
+  "version": "0.75.2",
   "description": "Wetter, Berge und Touren: Web-App und Inhalt der iOS-App",
   "private": true,
   "type": "module",
@@ -12,8 +12,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test tests/*.test.js",
     "check:accuracy": "node scripts/check-accuracy.mjs",
+    "check:services": "node scripts/check-services.mjs",
     "check:version": "node scripts/check-version-sync.mjs",
     "sync:version": "node scripts/check-version-sync.mjs --fix",
+    "test:browser": "python3 tests/e2e/run_smoke.py",
     "verify": "npm run lint && npm run check:version && npm run typecheck && npm test && npm run build:web && npm run build:ios"
   },
   "keywords": [
