@@ -287,9 +287,9 @@ function positionMapAxisTicks() {
     box.append(tick);
     const width = tick.offsetWidth;
     const left = Math.max(0, Math.min(box.clientWidth - width, shareOf(ms) * box.clientWidth - width / 2));
-    tick.style.left = `${left.toFixed(1)}px`;
-    if (taken.some(([from, to]) => left < to + TICK_GAP && left + width > from - TICK_GAP)) tick.remove();
-    else taken.push([left, left + width]);
+    // In Prozent, damit die Beschriftung auch dann in der Leiste bleibt, wenn diese eben schmaler wird
+    tick.style.left = `clamp(0px, ${percent(shareOf(ms))} - ${width / 2}px, 100% - ${width}px)`;
+    if (taken.some(([from, to]) => left < to + TICK_GAP && left + width > from - TICK_GAP)) tick.remove(); else taken.push([left, left + width]);
   }
 }
 

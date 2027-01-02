@@ -300,7 +300,7 @@ def test_feed(t):
         {"id": "regen", "type": "nowcast_rain", "title": "<b>Regen</b> ab 14 Uhr", "body": "Kempten", "ago": 90},
     ])
     app.reload()
-    t.check(app.visible("#notif-unread-dot"), "ungelesen: Punkt an der Glocke")
+    t.check(app.reach(lambda: app.visible("#notif-unread-dot")), "ungelesen: Punkt an der Glocke")
     app.click("#notif-settings-btn")
     app.pause(200)
     titles = [re.sub(r"\s+", " ", s).strip() for s in app.all("#notif-feed-list .notif-feed-title").all_inner_texts()]

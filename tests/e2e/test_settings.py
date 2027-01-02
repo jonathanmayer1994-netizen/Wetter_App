@@ -55,7 +55,7 @@ def test_display(t):
     themes = []
     for scheme in ("dark", "light"):
         app.page.emulate_media(color_scheme=scheme)
-        app.pause(100)
+        app.until(f"() => document.documentElement.dataset.theme === {scheme!r}")
         themes.append(app.js(theme)[0])
     t.equal(themes, ["dark", "light"], "Automatisch folgt dem Gerät")
     app.click("[data-theme-choice='dark']")

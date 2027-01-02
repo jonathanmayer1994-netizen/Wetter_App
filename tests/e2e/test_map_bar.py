@@ -93,6 +93,16 @@ def test_bar_layout(t):
                     t.check(button["left"] >= dock["left"] and button["right"] <= dock["right"] and min(button["width"], button["height"]) >= 44 and not overlap(button, track), "  Tempo-Knopf sichtbar und groß genug", [button, dock, track])
                 app.click("#radar-play-btn")
                 app.frames()
+    # Im selben Augenblick gemessen: Beim Abspielen ändert die Uhrzeit daneben laufend die Breite
+    gap = app.js("""() => {
+      const dock = document.getElementById('radar-floating-controls');
+      dock.style.paddingRight = '120px';
+      const room = document.getElementById('ms-axis-ticks').getBoundingClientRect().right;
+      const end = Math.max(...[...document.querySelectorAll('#ms-axis-ticks span')].map((e) => e.getBoundingClientRect().right));
+      dock.style.paddingRight = '';
+      return end - room;
+    }""")
+    t.check(gap <= 1, "Wird die Leiste schmaler, folgt die Beschriftung sofort", gap)
     t.close(app)
 
 
