@@ -92,7 +92,8 @@ jobs:
 
   e2e:
     name: Browser-Tests in Safari und Chrome, Teil ${{ matrix.part }} von 5
-    runs-on: ubuntu-latest
+    # Gehört zur festen Fassung in tests/e2e/requirements.txt, die kein neueres Ubuntu kennt
+    runs-on: ubuntu-24.04
     needs: verify
     timeout-minutes: 15
     strategy:
