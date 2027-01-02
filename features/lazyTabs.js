@@ -10,6 +10,8 @@ import { state } from '../core/state.js';
 
 /** @type {{ map?: typeof import('./map.js'), sports?: typeof import('./sports.js') }} */
 const loaded = {};
+/** @type {string | null} */
+let pendingOverlay = null;
 
 async function open(name, tabId, load, start) {
   try {
@@ -22,11 +24,25 @@ async function open(name, tabId, load, start) {
   if (state.activeTab === tabId) start(loaded[name]);
 }
 
-export const openMap = () => open('map', 'tab-map', () => import('./map.js'), (map) => map.openMap());
+export const openMap = () => open('map', 'tab-map', () => import('./map.js'), (map) => {
+  map.openMap();
+  if (pendingOverlay) {
+    const key = pendingOverlay;
+    pendingOverlay = null;
+    map.setMapOverlay(key);
+  }
+});
 export const openSportsTab = () => open('sports', 'tab-sports', () => import('./sports.js'), (sports) => sports.openSportsTab());
 
 export const leaveMap = () => loaded.map?.leaveMap();
 export const updateMapLocation = () => loaded.map?.updateMapLocation();
 export const ensureFreshMapRadar = (force = false) => loaded.map?.ensureFreshMapRadar(force);
-export const setMapOverlay = (key) => loaded.map?.setMapOverlay(key);
+export const setMapOverlay = (key) => {
+  if (loaded.map) {
+    pendingOverlay = null;
+    loaded.map.setMapOverlay(key);
+  } else {
+    pendingOverlay = key;
+  }
+};
 export const refreshTourTexts = () => loaded.sports?.refreshTourTexts();

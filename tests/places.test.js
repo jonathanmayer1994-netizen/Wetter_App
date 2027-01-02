@@ -6,7 +6,6 @@ installStorage();
 globalThis.document = /** @type {any} */ ({ getElementById: () => null });
 const { isSamePlace } = await import('../core/contracts.js');
 const { fetchElevation, fetchPlaceName, isMountainPlace, parseCoordinates, placeAt, searchPlaces } = await import('../core/geocoding.js');
-const { placesForOffline } = await import('../core/offlinePlaces.js');
 const { forgetLocation, isExamplePlace, rememberChosenPlace, rememberLocation, startPlace } = await import('../core/startPlace.js');
 const { state } = await import('../core/state.js');
 const { isFavorite, toggleFavoriteLocation } = await import('../features/favorites.js');
@@ -80,14 +79,6 @@ test('Favoriten: derselbe Ort nur einmal, ein Nachbarort bleibt eigen, der Stand
   toggleFavoriteLocation({ ...kempten, name: 'Mein Standort (Kempten)', isGps: true, lat: 47.74 });
   assert.deepEqual(state.favorites.map((f) => [f.name, 'isGps' in f]), [['Durach', false], ['Kempten', false]]);
   assert.equal(isSamePlace(null, kempten), false);
-});
-
-test('für unterwegs: der geöffnete Ort und die ersten Favoriten, jeder nur einmal', () => {
-  const place = (lat, name) => ({ name, lat, lon: 10, elevation: 700 });
-  const favorites = [place(47, 'offen'), ...Array.from({ length: 8 }, (_, i) => place(48 + i / 10, `Ort ${i}`))];
-  const names = placesForOffline(place(47.001, 'offen'), favorites).map((p) => p.name);
-  assert.deepEqual(names, ['offen', 'Ort 0', 'Ort 1', 'Ort 2', 'Ort 3', 'Ort 4']);
-  assert.deepEqual(placesForOffline(null, []), []);
 });
 
 test('Ort beim Öffnen: der eigene Standort, sonst der zuletzt gewählte, beim allerersten Mal ein Beispiel', () => {

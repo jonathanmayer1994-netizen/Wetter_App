@@ -60,6 +60,12 @@ html:is([data-device-profile="duo-inner"], [data-device-profile="duo-book"])[dat
   margin-right: auto;
 }
 
+/* Fenster an einem Knopf der Kopfzeile stehen unter ihm, also rechts vom Gelenk */
+html:is([data-device-profile="duo-inner"], [data-device-profile="duo-book"])[data-orientation="landscape"] .popover-overlay.is-anchored .popover-card {
+  max-width: min(23rem, calc(var(--bw-pane-left, 440px) - 1.25rem));
+  margin-right: 0;
+}
+
 /* Leicht gebeugt (135° bis 170°): zarter Schatten im Falz */
 html[data-device-profile="duo-book"]::after {
   content: "";

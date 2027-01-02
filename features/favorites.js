@@ -1,5 +1,5 @@
 /**
- * BEST WEATHER — Favoriten: Stern am Ort, Leiste in der Übersicht und Liste in den Einstellungen
+ * BEST WEATHER — Favoriten: Stern am Ort und Liste in den Einstellungen
  */
 
 import { isSamePlace, plainPlaceName } from '../core/contracts.js';
@@ -12,10 +12,8 @@ import { AlpineStorage } from '../storage.js';
 
 const byId = (id) => document.getElementById(id);
 
-const MANAGE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="9" cy="6.5" r="2" fill="var(--field)"/><circle cx="15.5" cy="12" r="2" fill="var(--field)"/><circle cx="10.5" cy="17.5" r="2" fill="var(--field)"/></svg>';
-
 /** Was ein Tippen auslöst; app.js setzt es beim Start. */
-const actions = { pickPlace: (_place) => {}, showMyLocation: () => {}, openOverview: () => {}, openList: () => {} };
+const actions = { pickPlace: (_place) => {}, showMyLocation: () => {}, openOverview: () => {} };
 
 export const isFavorite = (place) => state.favorites.some((f) => isSamePlace(f, place));
 
@@ -62,39 +60,6 @@ export function updateFavStarUI() {
   button.setAttribute('aria-label', 'Favorit');
 }
 
-// --- Leiste in der Übersicht -----------------------------------------------------------------------
-
-function pill(className, html, onClick, label = '') {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `ofs-pill ${className}`;
-  button.innerHTML = html;
-  if (label) {
-    button.title = label;
-    button.setAttribute('aria-label', label);
-  }
-  button.addEventListener('click', onClick);
-  return button;
-}
-
-function renderStrip() {
-  const strip = byId('overview-favorites-strip');
-  if (!strip) return;
-  const shown = state.currentLocation;
-  const favorites = state.favorites.map((place) => {
-    const isActive = !shown.isGps && isSamePlace(shown, place);
-    const button = pill(isActive ? 'is-active' : '', `<span>${escapeHtml(place.name)}</span><span class="ofs-ele">${formatHeight(place.elevation)}</span>`, () => actions.pickPlace(place));
-    if (isActive) button.setAttribute('aria-current', 'true');
-    return button;
-  });
-  strip.replaceChildren(
-    pill(`ofs-gps-pill ${shown.isGps ? 'is-active' : ''}`, '<span class="ofs-dot" aria-hidden="true"></span><span>Standort</span>', () => actions.showMyLocation(), 'Wetter am eigenen Standort'),
-    ...favorites,
-    ...(shown.isGps || isFavorite(shown) ? [] : [pill('ofs-add-pill', '<span>+ Merken</span>', toggleCurrent, `${shown.name} zu Favoriten hinzufügen`)]),
-    pill('ofs-manage-pill', MANAGE_ICON, () => actions.openList(), 'Favoriten verwalten')
-  );
-}
-
 // --- Liste in den Einstellungen --------------------------------------------------------------------
 
 function favoriteRow(place) {
@@ -132,7 +97,6 @@ function renderList() {
 }
 
 export function renderFavoritesTab() {
-  renderStrip();
   renderList();
   // Beim allerersten Start fragt die Übersicht nach dem richtigen Ort
   byId('first-place-card')?.toggleAttribute('hidden', state.favorites.length > 0 || !isExamplePlace());

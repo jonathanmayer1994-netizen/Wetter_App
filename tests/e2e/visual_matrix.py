@@ -159,6 +159,7 @@ def test_windows(t, app, device, look):
     window("Fenster zum Tag", "#day-detail-modal", lambda: app.click(".inline-modal-launch-btn"))
     window("Fenster zum Wind", "#bento-detail-modal", lambda: app.click(".wind-card"))
     window("Mitteilungen", "#notif-modal-overlay", lambda: app.js("() => window.openNotificationModal()"))
+    window("Meine Orte", "#places-menu", lambda: app.click("#places-menu-btn"))
     app.tab("tab-sports")
     window("Notruf", "#emergency-modal", lambda: app.click("#tab-sports [data-open-emergency]"))
 

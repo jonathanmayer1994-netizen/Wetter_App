@@ -24,8 +24,10 @@ import { initNotifications, openNotificationModal } from './features/notificatio
 import { setupNativeSync } from './features/nativeSync.js';
 import { setupLiveActivities } from './features/liveActivities.js';
 import { setupRainChart } from './features/rainChart.js';
+import { setupOfflineUse } from './features/offlineUse.js';
 import { renderOverviewTab, setupExpertModeToggle, setupOverviewLayout } from './features/overview.js';
 import { initPlaceLoader, loadLocation } from './features/placeLoader.js';
+import { setupPlacesMenu } from './features/placesMenu.js';
 import { initPullToRefresh } from './features/pullToRefresh.js';
 import { selectExactLocation, setupQuickSearch, setupSearch } from './features/search.js';
 import { setupSettings } from './features/settings.js';
@@ -66,6 +68,7 @@ function startApp() {
 
   const steps = [
     () => AlpineStorage.removeOutdatedEntries(),
+    () => { AlpineStorage.removeExpiredPlaces(); },
     () => { state.canvasEngine = new BackgroundCanvasEngine('weather-canvas'); },
     startI2IconEngine, initPostureBridge, initNativeNavSync, initDockAnchor,
     setupSettings, setupNavigation, setupHourlyGranularityToggle, setupRainChart, setupOverviewLayout, setupExpertModeToggle, initBentoSheets,
@@ -74,8 +77,12 @@ function startApp() {
     setupSearch, setupQuickSearch,
     () => setupFavorites({
       pickPlace: selectExactLocation, showMyLocation,
-      openOverview: () => switchTab('tab-overview'), openList: () => openSettingsSection('settings-sec-favorites')
+      openOverview: () => switchTab('tab-overview')
     }),
+    () => setupPlacesMenu({
+      pickPlace: selectExactLocation, openOverview: () => switchTab('tab-overview'), openList: () => openSettingsSection('settings-sec-favorites')
+    }),
+    () => setupOfflineUse({ openDetails: () => openSettingsSection('settings-sec-offline') }),
     setupNativeSync, setupLiveActivities, setupDetailsTab, setupEmergency, setupVerificationUI, setupConnectionStatus, initNotifications, setupLocation, openRequestedSection,
     () => initPullToRefresh({ onRefresh: () => loadLocation(state.currentLocation, { forceRefresh: true }) })
   ];

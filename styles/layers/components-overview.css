@@ -100,76 +100,44 @@
   flex: 1 1 8.5rem;
 }
 
-/* --- Favoriten ---------------------------------------------------------------------------------------- */
+/* --- Ohne Empfang nutzbar (features/offlineUse.js) --------------------------------------------------- */
 
-.overview-favorites-strip {
+.offline-use-btn {
   display: flex;
-  gap: 0.5rem;
-  margin-inline: calc(var(--layout-side) * -1);
-  padding-inline: var(--layout-side);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.overview-favorites-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.ofs-pill {
-  display: inline-flex;
-  flex: none;
   align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  min-width: var(--tap);
+  gap: 0.5rem;
+  width: 100%;
   min-height: var(--tap);
-  padding: 0.25rem 0.875rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
+  padding: 0.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
   font-size: var(--text-sm);
-  font-weight: 600;
-  white-space: nowrap;
+  text-align: left;
   color: var(--text-2);
   cursor: pointer;
 }
 
-.ofs-pill.is-active {
-  border-color: var(--accent-line);
-  background: var(--accent-tile);
+.offline-use-arrow {
+  margin-left: auto;
   color: var(--accent);
 }
 
-.ofs-ele {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  opacity: 0.85;
+.offline-hint p {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-2);
 }
 
-.ofs-dot {
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 50%;
-  background: currentColor;
+.offline-hint-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
-.ofs-add-pill {
-  border-color: var(--accent-line);
-  border-style: dashed;
-  color: var(--accent);
-}
-
-.ofs-manage-pill {
-  padding-inline: 0.5rem;
-}
-
-@media (min-width: 1024px) {
-  .overview-favorites-strip {
-    flex-wrap: wrap;
-    margin-inline: 0;
-    padding-inline: 0;
-  }
+.offline-hint-header .card-title {
+  min-height: var(--tap);
 }
 
 /* --- Hauptkarte -------------------------------------------------------------------------------------------- */

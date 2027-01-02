@@ -68,9 +68,10 @@ function randomUuid() {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
+const readAllPlaces = () => transact('weather', 'readonly', (s) => s.getAll()).catch(() => []);
+
 async function readPlaces() {
-  const all = await transact('weather', 'readonly', (s) => s.getAll()).catch(() => []);
-  return all.filter((entry) => isUsable(entry));
+  return (await readAllPlaces()).filter((entry) => isUsable(entry));
 }
 
 export const AlpineStorage = {
@@ -99,20 +100,40 @@ export const AlpineStorage = {
   async savePlaceWeather(entry) {
     const isSaved = await writeEntry('weather', { ...entry, id: this.placeId(entry.loc) });
     if (!isSaved) return false;
-    const count = await transact('weather', 'readonly', (s) => s.count()).catch(() => 0);
-    if (count > MAX_PLACES) {
-      await transact('weather', 'readwrite', (store) => {
-        let left = count - MAX_PLACES;
+    await this.removeExpiredPlaces();
+    return true;
+  },
+
+  /** Löscht Wetter, dessen Zeit unter „Aufbewahren“ um ist, und die ältesten Orte über der Grenze. */
+  async removeExpiredPlaces() {
+    const expiredBefore = Date.now() - getOfflineRetentionHours() * HOUR;
+    await transact('weather', 'readwrite', (store) => {
+      const counted = store.count();
+      counted.onsuccess = () => {
+        let surplus = counted.result - MAX_PLACES;
         const oldest = store.index('timestamp').openKeyCursor();
         oldest.onsuccess = () => {
           const cursor = oldest.result;
-          if (!cursor || left-- <= 0) return;
+          if (!cursor || (Number(cursor.key) >= expiredBefore && surplus <= 0)) return;
           store.delete(cursor.primaryKey);
+          surplus -= 1;
           cursor.continue();
         };
-      }).catch(() => {});
-    }
-    return true;
+      };
+    }).catch(() => {});
+  },
+
+  /**
+   * Bis zu welchem Tag ein Ort ohne Empfang nutzbar ist; null, wenn er nicht gespeichert ist.
+   * @returns {Promise<{ timestamp: number, until: string } | null>}
+   */
+  async getOfflineState(place) {
+    const entry = await this.getPlaceWeather(place);
+    if (!entry) return null;
+    const { timestamp, weatherData } = entry;
+    const lastDay = String(weatherData.daily.time.at(-1)).slice(0, 10);
+    const keptUntil = toLocationDateKey(timestamp + getOfflineRetentionHours() * HOUR, weatherData.utc_offset_seconds || 0);
+    return { timestamp, until: keptUntil < lastDay ? keptUntil : lastDay };
   },
 
   async getPlaceWeather(place) {
@@ -162,7 +183,7 @@ export const AlpineStorage = {
 
   /** Belegter Platz in Bytes, ohne die Kartenkacheln der Web-App. */
   async measureCachedData() {
-    const [http, tiles, places] = await Promise.all([httpCache.measure(), tileCache.measure(), readPlaces()]);
+    const [http, tiles, places] = await Promise.all([httpCache.measure(), tileCache.measure(), readAllPlaces()]);
     return http.bytes + tiles.bytes + places.reduce((sum, p) => sum + JSON.stringify(p).length, 0);
   },
 

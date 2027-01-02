@@ -158,13 +158,21 @@ self.addEventListener('push', (event) => event.waitUntil(showMessage(readPayload
 const PENDING_NOTIF_CACHE = 'bw-pending-notif-v1';
 const PENDING_NOTIF_URL = '/__bw_pending_notif__';
 
-/** Merkt die angetippte Mitteilung kurzzeitig, falls iOS die App erst aufwecken muss. */
-async function storePendingOpen({ id, tab }) {
+/** Merkt die angetippte Mitteilung kurzzeitig, falls iOS oder macOS die App erst aufwecken muss. */
+async function storePendingOpen({ id, tab, type, title, body, overlay }) {
   try {
     const cache = await caches.open(PENDING_NOTIF_CACHE);
     await cache.put(
       PENDING_NOTIF_URL,
-      new Response(JSON.stringify({ id: id || null, tab: tab || 'tab-overview', ts: Date.now() }), {
+      new Response(JSON.stringify({
+        id: id || null,
+        tab: tab || 'tab-overview',
+        type: type || null,
+        title: title || null,
+        body: body || null,
+        overlay: overlay || null,
+        ts: Date.now()
+      }), {
         headers: { 'Content-Type': 'application/json' }
       })
     );
@@ -173,12 +181,13 @@ async function storePendingOpen({ id, tab }) {
   }
 }
 
-/** Holt die App nach vorn oder öffnet sie am passenden Tab — immer mit offener Mitteilungsliste. */
-async function openApp({ id, tab = 'tab-overview' }) {
+/** Holt die App nach vorn oder öffnet sie — immer direkt in der Mitteilungszentrale. */
+async function openApp({ id, tab = 'tab-overview', type, title, body, overlay }) {
   const safeTab = typeof tab === 'string' && tab.startsWith('tab-') ? tab : 'tab-overview';
   const query = new URLSearchParams({ openNotif: '1', tab: safeTab, notifId: id || '' });
+  if (type) query.set('type', String(type));
   const targetUrl = new URL(`./index.html?${query}`, self.registration.scope).href;
-  await storePendingOpen({ id, tab: safeTab });
+  await storePendingOpen({ id, tab: safeTab, type, title, body, overlay });
 
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const scopePath = new URL(self.registration.scope).pathname.replace(/\/$/, '');
@@ -193,7 +202,7 @@ async function openApp({ id, tab = 'tab-overview' }) {
   if (app) {
     try {
       await app.focus();
-      app.postMessage({ type: 'NOTIFICATION_OPENED', tab: safeTab, notifId: id || null });
+      app.postMessage({ type: 'NOTIFICATION_OPENED', tab: safeTab, notifId: id || null, notifType: type || null, overlay: overlay || null });
       return app;
     } catch (_) {
       // Auf iOS schlägt focus() bei eingefrorenen Fenstern gelegentlich fehl -> neu öffnen
@@ -203,7 +212,8 @@ async function openApp({ id, tab = 'tab-overview' }) {
 }
 
 self.addEventListener('notificationclick', (event) => {
-  const data = event.notification.data || {};
+  const raw = event.notification.data || {};
+  const data = { ...raw, title: event.notification.title, body: event.notification.body };
   event.notification.close();
   self.navigator.clearAppBadge?.().catch(() => {});
   event.waitUntil(Promise.all([markAsRead(data.id || ''), openApp(data)]));

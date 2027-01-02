@@ -165,7 +165,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
           body: `${[`${locName}: ${when}`, ...storm.details].join(', ')}. Geh rechtzeitig in ein festes Gebäude oder ins Auto, meide Gipfel, Grate und offenes Gelände.`,
           tag: `storm-${timeInfo.dateString}-${timeInfo.hour}`,
           requireInteraction: storm.level >= 3,
-          data: { url: './', tab: 'tab-map', overlay: 'precip', type: byHailRule ? 'hail' : 'severe' }
+          data: { url: './', tab: 'tab-map', overlay: byHailRule ? 'precip' : 'lightning', type: byHailRule ? 'hail' : 'severe' }
         }, () => {
           deviceState.lastStormAt = nowMs;
           deviceState.lastStormLevel = storm.level;
@@ -186,7 +186,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         title: `💨 Böen bis ${maxGust} km/h`,
         body: `${locName}: laut Vorhersage in den nächsten drei Stunden. Deine Schwelle liegt bei ${threshold} km/h.`,
         tag: `wind-${timeInfo.dateString}-${Math.floor(timeInfo.hour / 3)}`,
-        data: { url: './', tab: 'tab-map', type: 'wind' }
+        data: { url: './', tab: 'tab-map', overlay: 'wind', type: 'wind' }
       }, () => {
         deviceState.lastWindAlertAt = nowMs;
         deviceState.lastWindMax = maxGust;
@@ -218,7 +218,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
           : `Etwas gefrierender Sprühregen laut Vorhersage ${when}. Straßen und Wege können stellenweise vereisen.`,
         tag: `ice-${timeInfo.dateString}`,
         requireInteraction: isSure,
-        data: { url: './', tab: 'tab-overview', type: 'frost' }
+        data: { url: './', tab: 'tab-overview', modal: 'today', type: 'frost' }
       }, () => {
         deviceState.lastIceAlertAt = nowMs;
         deviceState.lastIceLevel = glazeWorst;
@@ -230,7 +230,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         title: `❄️ Frost ab etwa ${clock(startMs)} Uhr`,
         body: `${locName}: Die Temperatur fällt auf ${Math.round(min)} °C. Nasse Straßen und Wege können glatt werden.`,
         tag: `frost-${timeInfo.dateString}-${Math.floor(timeInfo.hour / 6)}`,
-        data: { url: './', tab: 'tab-overview', type: 'frost' }
+        data: { url: './', tab: 'tab-overview', modal: 'today', type: 'frost' }
       }, () => { deviceState.lastFrostAlertAt = nowMs; });
     }
   }
@@ -258,7 +258,7 @@ export function evaluateAlertRules(deviceConfig, weather, deviceState, timeInfo,
         type: 'pollen',
         ...describePollenOutlook(outlook, locName),
         tag: `pollen-${timeInfo.dateString}`,
-        data: { url: './', tab: 'tab-overview', type: 'pollen' }
+        data: { url: './', tab: 'tab-mountain', sectionId: 'air-quality-card', type: 'pollen' }
       }, () => {
         deviceState.lastPollenDate = timeInfo.dateString;
         deviceState.lastPollenLevel = outlook.level;

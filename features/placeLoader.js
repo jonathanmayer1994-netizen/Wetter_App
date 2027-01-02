@@ -30,6 +30,7 @@ import { renderExpertSection, renderOverviewTab } from './overview.js';
 import { renderDetailsTab } from './details.js';
 import { renderFavoritesTab } from './favorites.js';
 import { updateGeoRoutingNetworks } from './networks.js';
+import { hideOfflineUse, renderOfflineUse } from './offlineUse.js';
 import { renderVerificationDashboard } from './verificationUI.js';
 import { updateNavigationWarningBadges } from './warnings.js';
 import { ensureFreshMapRadar, updateMapLocation } from './lazyTabs.js';
@@ -119,6 +120,7 @@ function clearPlaceData(message) {
   for (const id of ['hero-temp-max', 'hero-temp-min', 'hero-temp-apparent']) setText(id, '–');
   document.getElementById('hero-hazard-alert')?.style.setProperty('display', 'none');
   setText('hero-condition-text', message);
+  hideOfflineUse();
 }
 
 function setText(id, value) {
@@ -141,6 +143,7 @@ function applyStored({ entry, nearby }) {
   // Lawinenbericht, Schneestationen und Gelände gelten nur für genau den Ort, zu dem sie geladen wurden
   const sources = { ...NO_SOURCES, isComplete: true, foehn, ...(nearby ? {} : { terrain, bulletin, stations }) };
   Object.assign(state, { weatherData, sources, airQuality, lastWeatherLoadedAt: timestamp, offlineMeta: { fetchedAt: timestamp, nearby } });
+  renderOfflineUse();
 }
 
 /**
@@ -226,7 +229,7 @@ export async function loadLocation(loc, { forceRefresh = false } = {}) {
     Object.assign(state, { weatherData, airQuality, measurement, sources: { ...NO_SOURCES, ...alpine, terrain: state.sources.terrain, isComplete: true } });
     if (!weatherData._stale) {
       rememberForecast(place, weatherData);
-      AlpineStorage.savePlaceWeather({ loc: place, timestamp: weatherData._fetchedAt, weatherData, ...state.sources, airQuality });
+      AlpineStorage.savePlaceWeather({ loc: place, timestamp: weatherData._fetchedAt, weatherData, ...state.sources, airQuality }).then(renderOfflineUse);
     }
     rememberMeasurement(place, measurement);
     renderPlace();
@@ -330,6 +333,7 @@ function setOfflineMode(offline) {
   state.isOfflineMode = offline;
   updateHeaderOfflineIndicator();
   renderConnectionStatus();
+  renderOfflineUse();
   if (wasOffline && !offline) loadLocation(state.currentLocation);
 }
 

@@ -227,9 +227,9 @@ def test_surroundings(t, app):
     app.press("Escape")
     t.check(not app.visible("#spotlight-modal-overlay"), "Escape schließt sie")
     app.click("#fav-toggle-btn")
-    t.check(app.all("#fav-toggle-btn.favorited").count() == 1 and "Kempten" in app.text("#overview-favorites-strip"), "Stern merkt den Ort")
+    t.check(app.all("#fav-toggle-btn.favorited").count() == 1 and app.js("() => window.state.favorites.length") == 1, "Stern merkt den Ort")
     app.click("#fav-toggle-btn")
-    t.check(app.all("#fav-toggle-btn.favorited").count() == 0 and "Kempten" not in app.text("#overview-favorites-strip"), "zweiter Tipp entfernt ihn")
+    t.check(app.all("#fav-toggle-btn.favorited").count() == 0 and app.js("() => window.state.favorites.length") == 0, "zweiter Tipp entfernt ihn")
     t.equal(painted_emoji(app), [], "eigene Symbole statt bunter Emoji")
     t.equal(app.js("() => document.documentElement.scrollWidth - innerWidth"), 0, "Seite ist nicht breiter als der Bildschirm")
 

@@ -11,6 +11,7 @@ import {
   cancelNativeLocalNotifications, getNativePushPermissionState, isNativeIosApp, scheduleNativeDailyBriefing, sendNativeLocalNotification, syncNativePollenAlarm
 } from '../../core/nativeBridge.js';
 import { WARNING_LEVELS, warningsForSpan } from '../../core/officialWarnings.js';
+import { resolveNotificationTarget, roundNotificationPlace } from '../../core/notificationTarget.js';
 import { POLLEN_SPECIES, buildPollenOutlook, describePollenOutlook, normalizePollenProfile } from '../../core/pollenEngine.js';
 import { evaluateAlertRules, getLocalTimeInfo } from '../../core/push/alertEngine.js';
 import { state } from '../../core/state.js';
@@ -59,10 +60,19 @@ async function planPollenAlarm() {
   // Bei geschlossener App zugestellte Meldungen gehören auch in die Liste, jede nur einmal
   const seenUntil = push.relay.pollenFeedUntil;
   const delivered = (plan?.delivered || []).filter((e) => e.fireAtMs > seenUntil);
-  for (const e of delivered) {
-    await saveNotification({ id: e.id, title: e.title, body: e.body, tag: e.id, type: 'pollen', timestamp: e.fireAtMs, data: { tab: 'tab-overview', timestamp: e.fireAtMs } });
-  }
+  const pollenPlace = roundNotificationPlace(place);
   if (delivered.length) {
+    for (const e of delivered) {
+      await saveNotification({
+        id: e.id,
+        title: e.title,
+        body: e.body,
+        tag: e.id,
+        type: 'pollen',
+        timestamp: e.fireAtMs,
+        data: { ...resolveNotificationTarget('pollen'), place: pollenPlace, timestamp: e.fireAtMs }
+      });
+    }
     push.relay.pollenFeedUntil = Math.max(...delivered.map((e) => e.fireAtMs));
     savePushState();
   }
@@ -90,7 +100,12 @@ export async function sendPollenTest() {
   // Ortszeit der Vorhersage, nicht die Zeitzone des Geräts
   const hour = Number(String(air.timestamp).slice(11, 13));
   const outlook = buildPollenOutlook(air.hourly, { dateKey: String(air.timestamp).slice(0, 10), fromHour: hour >= 22 ? 0 : hour, profile: state.pollenProfile });
-  await sendNativeLocalNotification({ id: `bw-pollen-test-${Date.now()}`, ...describePollenOutlook(outlook, place.name), tab: 'tab-overview' });
+  await sendNativeLocalNotification({
+    id: `bw-pollen-test-${Date.now()}`,
+    ...describePollenOutlook(outlook, place.name),
+    type: 'pollen',
+    tab: 'tab-mountain'
+  });
 }
 
 /**
@@ -124,7 +139,7 @@ export function buildOfficialWarningAlerts(result, locName, alertState, isQuietH
       title: `⚠️ Amtliche Warnung: ${w.event}`,
       body: `${locName}: Stufe ${WARNING_LEVELS[w.level].name}, herausgegeben von ${w.agency}. Tippe für Details.`,
       tag: `official-${key}`,
-      data: { tab: 'tab-overview' }
+      data: { ...resolveNotificationTarget('official') }
     });
   }
   alertState.official = sent;
@@ -147,11 +162,12 @@ export async function sendLocalAlerts(weatherData, loadedLoc) {
   }
   AlpineStorage.safeSetItem(ALERT_STATE_KEY, alertState);
 
+  const targetPlace = roundNotificationPlace(target);
   for (const { type, title, body, tag, data } of alerts) {
     const id = `bw-native-${type}-${Date.now()}`;
-    const tab = data?.tab || 'tab-overview';
-    await saveNotification({ id, title, body, tag, type, data: { tab, timestamp: Date.now() } });
-    await sendNativeLocalNotification({ id, title, body, tab }).catch((err) => console.warn('Mitteilung nicht gezeigt:', err?.message || err));
+    const resolved = resolveNotificationTarget(type, data);
+    await saveNotification({ id, title, body, tag, type, data: { ...data, ...resolved, place: targetPlace, timestamp: Date.now() } });
+    await sendNativeLocalNotification({ id, title, body, type, tab: resolved.tab }).catch((err) => console.warn('Mitteilung nicht gezeigt:', err?.message || err));
   }
 }
 

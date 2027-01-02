@@ -11,6 +11,7 @@
 @import "./layers/components-base.css" layer(components);
 @import "./layers/components-shell.css" layer(components);
 @import "./layers/components-modal.css" layer(components);
+@import "./layers/components-popover.css" layer(components);
 @import "./layers/components-overview.css" layer(components);
 @import "./layers/components-weather.css" layer(components);
 @import "./layers/components-search.css" layer(components);

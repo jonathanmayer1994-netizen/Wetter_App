@@ -95,7 +95,7 @@ def test_notification_and_delete(t):
     t.section("Mitteilung antippen und alles löschen")
     app = t.open(storage=PLACE, **OPEN)
     emit(app, "bw:openNotificationFeed", {"tab": "tab-mountain", "id": None})
-    t.check(app.visible("#notif-modal-overlay") and app.js("() => document.getElementById('tab-mountain').classList.contains('active')"), "Bereich und Liste öffnen sich")
+    t.check(app.visible("#notif-modal-overlay") and app.js("() => document.getElementById('tab-overview').classList.contains('active')"), "die Liste öffnet sich, der Bereich dahinter bleibt")
     app.press("Escape")
     app.js("() => window.openSettingsSection('settings-sec-offline', { instant: true })")
     app.settle()

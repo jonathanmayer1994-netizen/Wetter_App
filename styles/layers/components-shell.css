@@ -276,6 +276,13 @@
   color: var(--text-1);
 }
 
+/* Neben Glocke, Stern und Pfeil bleibt auf schmalen Geräten nur das Zeichen der App */
+@container brand (max-width: 10.5rem) {
+  .brand-title {
+    display: none;
+  }
+}
+
 .header-offline-pill {
   align-items: center;
   gap: 0.3125rem;
@@ -467,6 +474,10 @@
   .global-navbar {
     grid-template-areas: "brand actions" "search search";
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .nav-brand {
+    container: brand / inline-size;
   }
 
   .search-input-wrapper {

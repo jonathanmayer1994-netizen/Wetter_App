@@ -367,7 +367,7 @@ export async function handleRequest(request, env, deps = {}) {
         ),
         tag: `pollen-test-${nowSec}`,
         isTest: true,
-        data: { url: './', tab: 'tab-overview', type: 'pollen' }
+        data: { url: './', tab: 'tab-mountain', sectionId: 'air-quality-card', type: 'pollen' }
       };
     } else {
       payload = {

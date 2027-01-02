@@ -1,6 +1,7 @@
 """Einstellungen: Darstellung, Pollen, Daten für unterwegs, Quellen, Rechtliches, alles löschen, Umzug alter Daten"""
 
 import json
+import re
 from urllib.parse import urlsplit
 
 from app import DESKTOP, KEMPTEN, PHONE, Services, main
@@ -116,9 +117,20 @@ def test_offline(t):
     services = Services()
     flight_mode = "Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => !sessionStorage.getItem('flugmodus') });"
     app = t.open(PHONE, services=services, storage={"best_weather_favorites_v4": FAVORITES}, init=flight_mode)
-    app.tab("tab-settings")
     t.section("Daten für unterwegs")
-    app.click("#offline-pack-download-btn")
+    app.wait("() => !document.getElementById('offline-use-btn').hidden")
+    t.check(re.fullmatch(r"Ohne Empfang nutzbar bis \w\w, \d+\.\d+\.", app.text("#offline-use-text")), "die Übersicht nennt den Tag", app.text("#offline-use-text"))
+    app.click("#places-menu-btn")
+    app.wait("() => document.querySelectorAll('.my-place-status:not(:empty)').length === document.querySelectorAll('.my-place').length")
+    row = app.all(".my-place").filter(has_text="Zugspitze")
+    t.check("Nur mit Empfang" in row.inner_text(), "ein nie geöffneter Favorit ist nicht gespeichert", row.inner_text())
+    row.locator(".my-place-load").focus()
+    app.press("Enter")
+    app.wait("() => [...document.querySelectorAll('.my-place')].some((r) => r.textContent.includes('Zugspitze') && r.textContent.includes('Offline bis'))")
+    t.check(app.js("() => document.activeElement.matches('.my-place-load')"), "der Fokus bleibt nach dem Laden auf dem Knopf")
+    t.equal(len(database(app, "weather")), 2, "geladen wird nur der angetippte Ort")
+    app.press("Escape")
+    app.tab("tab-settings")
     app.wait("() => document.getElementById('offline-pack-status').textContent.startsWith('2 Orte gespeichert')")
     details = app.text("#offline-pack-details")
     t.check("Kempten (Allgäu)" in details and "Zugspitze" in details and "10 Tage Vorhersage" in details, "aktueller Ort und Favorit gespeichert", details)
@@ -136,9 +148,15 @@ def test_offline(t):
     t.check(app.visible("#header-offline-pill") and app.js("() => document.getElementById('header-offline-text').textContent") == "Offline · 13:20", "Hinweis mit Stand in der Kopfzeile", app.js("() => document.getElementById('header-offline-text').textContent"))
     app.tab("tab-settings")
     t.equal(app.text("#connection-status"), "Keine Verbindung · Stand 13:20 Uhr", "Zeile „Verbindung“ nennt den Stand")
-    app.click("#offline-pack-download-btn")
+    app.click("#places-menu-btn")
+    row = app.all(".my-place").filter(has_text="Zugspitze")
+    row.locator(".my-place-load").click()
     app.pause(200)
-    t.check("Speichern geht nur mit Empfang" in app.text("#offline-pack-status"), "Laden ohne Empfang wird erklärt", app.text("#offline-pack-status"))
+    t.check("Laden geht nur mit Empfang" in row.inner_text(), "Laden ohne Empfang wird erklärt", row.inner_text())
+    app.press("Escape")
+    app.tab("tab-overview")
+    t.check(app.text("#offline-use-text").startswith("Gespeichertes Wetter, gilt bis"), "ohne Empfang sagt die Zeile, wie lange das Gespeicherte gilt", app.text("#offline-use-text"))
+    app.tab("tab-settings")
     services.offline = False
     app.js("() => { sessionStorage.removeItem('flugmodus'); window.dispatchEvent(new Event('online')); }")
     app.wait("() => document.getElementById('connection-status').textContent.startsWith('Verbunden')")
@@ -151,6 +169,33 @@ def test_offline(t):
     app.click(".confirm-box .action-btn-danger")
     app.wait("() => document.getElementById('offline-pack-status').textContent.startsWith('Noch kein Ort')")
     t.check(not database(app, "weather") and saved(app, "best_weather_favorites_v4") == FAVORITES, "Löschen leert nur das Wetter, Favoriten bleiben")
+    t.check(not app.js("() => document.getElementById('offline-use-btn').checkVisibility()"), "danach verspricht die Übersicht nichts mehr")
+    t.close(app)
+
+
+def test_offline_hint(t):
+    t.section("Hinweis auf das Speichern, Löschen nach Ablauf")
+    shown = "() => document.getElementById('offline-hint').checkVisibility()"
+    app = t.open(PHONE, storage={"best_weather_favorites_v4": FAVORITES})
+    app.wait(shown)
+    app.reload()
+    app.wait(shown)
+    t.check(True, "ohne Antippen bleibt er auch nach dem Neustart")
+    app.click("#offline-hint-more")
+    t.check(app.visible("#settings-sec-offline"), "„Mehr dazu“ führt zu den Einstellungen")
+    app.reload()
+    app.wait("() => !document.getElementById('offline-use-btn').hidden")
+    t.check(not app.js(shown), "danach kommt er nicht wieder")
+    # Auf einer Seite ohne App, denn sie räumt auch nach jedem Speichern auf
+    app.page.goto(f"{app.url}/privacy.html")
+    app.js("""() => new Promise((done) => { const open = indexedDB.open('BestWeatherAlpineDB'); open.onsuccess = () => {
+      const store = open.result.transaction('weather', 'readwrite').objectStore('weather');
+      const all = store.getAll(); all.onsuccess = () => { const old = all.result[0];
+        store.put({ ...old, id: 'alt', timestamp: old.timestamp - 8 * 86400000 }).onsuccess = () => { open.result.close(); done(); }; }; }; })""")
+    t.equal(len(database(app, "weather")), 2, "ein alter Ort liegt im Speicher")
+    app.start()
+    app.pause(500)
+    t.equal(len(database(app, "weather")), 1, "beim nächsten Start ist er gelöscht")
     t.close(app)
 
 
@@ -241,7 +286,7 @@ def test_upgrade(t):
     app.pause(500)
     app.start()
     app.pause(800)
-    t.check("Zugspitze" in app.text("#favorites-strip, #overview-favorites, #tab-overview"), "Favoriten einer früheren Version bleiben", app.js("() => window.state.favorites"))
+    t.check("Zugspitze" in app.js("() => window.state.favorites.map((p) => p.name)"), "Favoriten einer früheren Version bleiben", app.js("() => window.state.favorites"))
     t.equal([k for k in app.js(STORE) if k.startswith("bw_l2_")], [], "Reste früherer Versionen sind entfernt")
     app.tab("tab-sports")
     app.wait("() => document.getElementById('sports-active-tour-title').textContent.includes('Alte Tour')")
@@ -266,6 +311,7 @@ def run(t):
     test_display(t)
     test_pollen(t)
     test_offline(t)
+    test_offline_hint(t)
     test_sources(t)
     test_delete_all(t)
     test_upgrade(t)

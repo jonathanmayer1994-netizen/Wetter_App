@@ -199,7 +199,10 @@ def test_push(t, build):
     worker.evaluate("""async () => {
       for (const client of await self.clients.matchAll()) client.postMessage({ type: 'NOTIFICATION_OPENED', tab: 'tab-map', notifId: 'storm-1' });
     }""")
-    t.check(app.until("() => document.getElementById('tab-map').classList.contains('active')"), "Antippen öffnet den passenden Bereich")
+    t.check(app.until("() => document.getElementById('notif-modal-overlay').checkVisibility() && document.querySelector('.notif-feed-card[data-notif-id=\"storm-1\"]')?.classList.contains('is-highlighted')"), "Antippen öffnet zuerst die Mitteilungszentrale")
+    t.check(app.js("() => document.getElementById('tab-overview').classList.contains('active')"), "Hintergrund-Tab bleibt unverändert")
+    app.click('.notif-feed-card[data-notif-id="storm-1"]')
+    t.check(app.until("() => document.getElementById('tab-map').classList.contains('active')"), "Tipp auf die Karte öffnet den passenden Bereich")
     t.close(app)
 
 

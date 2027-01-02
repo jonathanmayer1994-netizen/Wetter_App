@@ -5,12 +5,11 @@
 import { confirmInPage } from '../../core/confirmBox.js';
 import { formatNumber } from '../../core/metrics.js';
 import { deleteNativeAppData } from '../../core/nativeBridge.js';
-import { downloadForOffline, placesForOffline } from '../../core/offlinePlaces.js';
-import { state } from '../../core/state.js';
 import { clearHttpCache } from '../../httpClient.js';
 import { AlpineStorage } from '../../storage.js';
 import { updateHeaderOfflineIndicator } from '../hero.js';
 import { removePushRegistration } from '../notifications.js';
+import { renderOfflineUse } from '../offlineUse.js';
 
 const SHOWN_PLACES = 6;
 const MB = 1024 * 1024;
@@ -53,31 +52,13 @@ export async function refreshOfflineSummary() {
   byId('offline-pack-clear-btn').hidden = !bytes;
 }
 
-async function download(button) {
-  if (state.isOfflineMode) {
-    setStatus('Keine Verbindung. Speichern geht nur mit Empfang.');
-    return;
-  }
-  const places = placesForOffline(state.currentLocation, state.favorites);
-  button.disabled = true;
-  try {
-    const failed = await downloadForOffline(places, {
-      pollenProfile: state.pollenProfile,
-      onProgress: (i, place) => setStatus(`Lädt Ort ${i + 1} von ${places.length}: ${place.name}`)
-    });
-    await refreshOfflineSummary();
-    if (failed.length) setStatus(`${places.length - failed.length} von ${places.length} Orten gespeichert. Nicht geladen: ${failed.join(', ')}`);
-  } finally {
-    button.disabled = false;
-  }
-}
-
 async function clear(button) {
   const isSure = await confirmInPage(button, {
     question: 'Gespeichertes Wetter und angesehene Kartenteile löschen? Tour, Favoriten und Einstellungen bleiben.', confirmText: 'Löschen'
   });
   if (!isSure) return;
   const [isCleared] = await Promise.all([AlpineStorage.clearCachedData(), clearHttpCache()]);
+  renderOfflineUse();
   await refreshOfflineSummary();
   if (!isCleared) setStatus('Das Löschen hat nicht geklappt. Bitte versuche es noch einmal.');
 }
@@ -116,13 +97,13 @@ export function setupOfflineData() {
     const button = /** @type {HTMLButtonElement} */ (byId(id));
     button.addEventListener('click', () => action(button));
   };
-  onTap('offline-pack-download-btn', download);
   onTap('offline-pack-clear-btn', clear);
   onTap('delete-all-data-btn', deleteAllAppData);
   document.querySelectorAll('.offline-ttl-pill').forEach((/** @type {HTMLElement} */ pill) => pill.addEventListener('click', () => {
     AlpineStorage.setOfflineRetentionHours(Number(pill.dataset.ttlHours));
     showRetention();
     updateHeaderOfflineIndicator();
+    renderOfflineUse();
     refreshOfflineSummary();
   }));
   showRetention();

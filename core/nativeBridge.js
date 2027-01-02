@@ -40,7 +40,7 @@ export async function getNativeCurrentPosition({ timeout = 10000, maximumAge = 0
 export const getNativePushPermissionState = () => ask('getPushPermission');
 export const requestNativePushPermission = () => ask('requestPushPermission');
 
-/** @param {{ id: string, title: string, body: string, tab?: string }} message */
+/** @param {{ id: string, title: string, body: string, type?: string, tab?: string }} message */
 export const sendNativeLocalNotification = (message) => ask('sendLocalNotification', message);
 /** @param {{ enabled: boolean, hour: number, minute: number, title: string, body: string }} plan */
 export const scheduleNativeDailyBriefing = (plan) => ask('scheduleDailyBriefing', plan);
