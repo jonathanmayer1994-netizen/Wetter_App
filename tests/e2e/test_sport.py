@@ -28,6 +28,16 @@ def finer(points, steps=20):
     return line + [points[-1]]
 
 
+STORED_TOUR = """() => new Promise((done) => {
+  const open = indexedDB.open('BestWeatherAlpineDB');
+  open.onerror = () => done(null);
+  open.onsuccess = () => {
+    const read = open.result.transaction('tours').objectStore('tours').get('current_tour');
+    read.onsuccess = () => { open.result.close(); done(read.result?.tourName ?? null); };
+  };
+})"""
+
+
 def open_file(app, content, title=None):
     app.page.set_input_files("#sports-file-input", files=[{"name": "tour.gpx", "mimeType": "application/gpx+xml", "buffer": content.encode()}])
     if title:
@@ -294,6 +304,7 @@ def test_files(t):
     t.check(any(word in app.text("#sports-waypoints-list") for word in ("Rückenwind", "Gegenwind", "Seitenwind")), "Wind von vorn, hinten oder der Seite")
     open_file(app, gpx("Hausrunde", finer(RISING)), "Hausrunde")
     t.equal(app.js("() => window.state.sports.sportType"), "trailrun", "eigene Datei wieder als Trailrunning")
+    t.check(app.reach(lambda: app.js(STORED_TOUR) == "Hausrunde"), "und gespeichert")
     app.reload()
     open_sport(app)
     t.equal([app.text("#sports-active-tour-title"), app.js("() => window.state.sports.sportType")], ["Hausrunde", "trailrun"], "Tour und Sportart nach dem Neustart")

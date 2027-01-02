@@ -71,6 +71,16 @@ def start_server(root=None):
     return server
 
 
+# Die Textgröße des Geräts liest core/pageStart.js aus einem Hilfselement. Nur so bleibt sie in beiden Engines stehen: Eine direkt an <html>
+# gesetzte Größe überschreibt die App in der Technik von Safari wieder mit der des Rechners.
+DEVICE_TEXT_SIZE = """
+  window.__textScale = %s;
+  const supports = CSS.supports.bind(CSS);
+  CSS.supports = (...args) => args[1] === '-apple-system-body' || supports(...args);
+  const readStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (el, ...rest) => (el.style?.top === '-9999px' ? { fontSize: `${17 * window.__textScale}px` } : readStyle(el, ...rest));
+"""
+
 # Mit 404 antworten diese Dienste für Orte außerhalb ihres Landes oder ohne Station in der Nähe
 NORMAL_LOGS = [r"status of 404 .*(api\.brightsky\.dev/(alerts|current_weather)|warnungen\.zamg\.at/)"]
 
@@ -157,6 +167,16 @@ class App:
                 return True
             self.pause(50)
         return bool(condition())
+
+    def set_text_scale(self, scale):
+        """Ändert die Textgröße des Geräts bei offener App. Vorher mit `text_scale` geöffnet."""
+        self.js("(scale) => { window.__textScale = scale; window.dispatchEvent(new Event('resize')); }", scale)
+        self.check_text_scale(scale)
+
+    def check_text_scale(self, scale):
+        size = self.js("() => parseFloat(getComputedStyle(document.documentElement).fontSize)")
+        if abs(size - 16 * scale) > 0.2:
+            self.suite.check(False, f"Textgröße {scale * 100:.0f} % gilt in der App", f"{size} px")
 
     def all(self, selector):
         return self.page.locator(selector)
@@ -265,8 +285,11 @@ class Suite:
     def equal(self, actual, expected, label):
         return self.check(actual == expected, label, f"{actual!r} statt {expected!r}")
 
-    def open(self, viewport=PHONE, services=None, storage=None, init="", start=True, query="", place=None, root=None, **options):
-        """Öffnet die App in einem frischen Profil. `storage` sind Einträge, die schon vor dem Start gespeichert sind."""
+    def open(self, viewport=PHONE, services=None, storage=None, init="", start=True, query="", place=None, root=None, text_scale=None, **options):
+        """
+        Öffnet die App in einem frischen Profil. `storage` sind Einträge, die schon vor dem Start gespeichert sind,
+        `text_scale` ist die Textgröße aus den Einstellungen des Geräts (1 = normal).
+        """
         server = start_server(root)
         self.servers.append(server)
         services = services or Services()
@@ -284,11 +307,18 @@ class Suite:
             context.add_init_script(f"if (!sessionStorage.getItem('bw-test')) {{ sessionStorage.setItem('bw-test', '1'); {items} }}")
         if init:
             context.add_init_script(init)
+        if text_scale:
+            context.add_init_script(DEVICE_TEXT_SIZE % text_scale)
         if os.environ.get("BW_FONT"):
             context.add_init_script(OTHER_FONT % os.environ["BW_FONT"])
         app = App(self, context, context.new_page(), services, f"http://127.0.0.1:{server.server_port}")
         self.apps.append(app)
-        return app.start(query, place) if start else app
+        if not start:
+            return app
+        app.start(query, place)
+        if text_scale:
+            app.check_text_scale(text_scale)
+        return app
 
     def close(self, app):
         """Schließt die App und prüft, was für jede gilt."""

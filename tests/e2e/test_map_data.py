@@ -60,6 +60,8 @@ def test_fine_forecast(t):
     card = "#map-point-weather-card"
     for clock, rain in (("2026-11-24T15:30", "1,2 mm/h"), ("2026-11-24T17:45", "0,0 mm/h"), ("2026-11-25T14:30", "3,8 mm/h"), ("2026-11-25T15:30", "0,0 mm/h")):
         go_to(app, clock)
+        # Auf langsamen Rechnern steht kurz ein Zwischenwert da, solange noch geladen wird
+        app.until(f"() => document.getElementById('mpw-rain-val').textContent.replace('\\u00a0', ' ') === {rain!r}")
         t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
         t.check("2-km-Raster" in app.text(card), "  aus dem Raster von ICON-D2", app.text(card))
     app.pause(800)
@@ -134,6 +136,8 @@ def test_without_rain_map(t):
     for clock, rain in (("2026-11-24T15:30", "1,2 mm/h"), ("2026-11-24T18:30", "0,0 mm/h"), ("2026-11-25T14:00", "2,0 mm/h"), ("2026-11-25T14:30", "4,0 mm/h"),
                         ("2026-11-25T15:30", "0,0 mm/h")):
         go_to(app, clock)
+        # Auf langsamen Rechnern steht kurz ein Zwischenwert da, solange noch geladen wird
+        app.until(f"() => document.getElementById('mpw-rain-val').textContent.replace('\\u00a0', ' ') === {rain!r}")
         t.equal(app.text("#mpw-rain-val"), rain, f"{clock[8:].replace('T', '., ')} Uhr am angetippten Punkt")
         t.check("1-km-Raster" in app.text("#map-point-weather-card"), "  aus dem feinen Raster", app.text("#map-point-weather-card"))
     app.pause(800)
@@ -193,7 +197,7 @@ def test_no_selection(t):
         app.pause(300)
         t.equal(drag((300, 150), (1200, 850)), "", f"quer über {tab}")
         free = app.js("""() => [...document.querySelectorAll('body *')].filter((e) => !e.matches('input, textarea, select, option') && !e.closest('svg')
-          && (getComputedStyle(e).userSelect ?? getComputedStyle(e).webkitUserSelect) !== 'none').map((e) => e.id || e.className || e.tagName).slice(0, 5)""")
+          && ![getComputedStyle(e).userSelect, getComputedStyle(e).webkitUserSelect].includes('none')).map((e) => e.id || e.className || e.tagName).slice(0, 5)""")
         t.equal(free, [], "  kein Text ist markierbar")
     app.page.fill("#location-search-input", "Kempten")
     app.page.locator("#location-search-input").press("ControlOrMeta+a")

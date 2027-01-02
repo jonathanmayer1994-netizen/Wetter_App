@@ -95,14 +95,14 @@ def dock_at_end(app):
       if (!dock?.checkVisibility()) return [null, null];
       const start = performance.now();
       const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
-      // Nach dem Zurücksetzen gilt der neue Abstand erst im nächsten fertigen Bild; gemessen wird direkt nach der letzten Kontrolle
+      // Auch das Zurücksetzen läuft als Übergang: „Bewegung reduzieren“ macht ihn nur sehr kurz
       for (let calm = 0; calm < 3 && performance.now() - start < 5000;) {
         await nextFrame();
-        calm = dock.style.getPropertyValue('--dock-nudge') ? 0 : calm + 1;
+        calm = dock.style.getPropertyValue('--dock-nudge') || dock.getAnimations().length ? 0 : calm + 1;
       }
       const { top, bottom } = dock.getBoundingClientRect();
       const last = [...document.querySelectorAll('.tab-pane.active :is(.glass-card, button, p), .app-footer')].filter((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > top + 1);
-      return [last.length ? last[0].id || last[0].className || last[0].tagName : null, Math.round(innerHeight - bottom)];
+      return [last.length ? last[0].id || last[0].className || last[0].tagName : null, Math.round((innerHeight - bottom) * 10) / 10];
     }""")
     app.js("() => window.scrollTo({ top: 0, behavior: 'instant' })")
     return hidden
@@ -123,7 +123,9 @@ def test_tabs(t, app, device, look, min_tap):
         report(t, app, title, ".tab-pane.active", f"{device} {look} {title}", min_tap)
         covered, gaps[title] = dock_at_end(app)
         t.check(covered is None, f"{title}: unten verdeckt nichts die letzte Zeile", covered)
-    t.check(len(set(gaps.values())) == 1, "Leiste unten steht überall gleich", gaps)
+    # Auf Zehntel genau: Der Versatz, um den es geht, ist mindestens ein ganzer Bildpunkt
+    known = [gap for gap in gaps.values() if gap is not None]
+    t.check(len(known) in (0, len(gaps)) and max(known, default=0) - min(known, default=0) < 0.6, "Leiste unten steht überall gleich", gaps)
 
 
 def test_header(t, app):
@@ -215,12 +217,11 @@ def check_device(t, device):
     largest = min(1.6, width / 300)
     for look, theme, scale in (("dunkel", "dark", 1), ("hell mit größter Schrift", "light", largest)):
         t.section(f"{device} ({width}×{height}), {look}")
-        size = f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.fontSize = '{scale * 100:.0f}%'; }});" if scale > 1 else ""
         services = Services()
         # Heute Gelb, morgen Orange: Zeile und Ablauf in der Zehn-Tage-Liste, ohne den Hinweis ganz oben
         services.alerts = [alert("minor", "WINDBÖEN", 7, 2), alert("moderate", "SCHWERE STURMBÖEN", 45, 26)]
         # Hier zählt das fertige Bild; die Bewegungen prüfen die Suiten
-        app = t.open((width, height), services=services, query=query, storage={"best_weather_theme": theme}, init=size, reduced_motion="reduce")
+        app = t.open((width, height), services=services, query=query, storage={"best_weather_theme": theme}, text_scale=scale, reduced_motion="reduce")
         app.settle(50)
         t.equal(app.js("() => document.documentElement.dataset.deviceProfile"), profile, "Gerät erkannt")
         if profile in ("duo-tabletop", "duo-tent"):

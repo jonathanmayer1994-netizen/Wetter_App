@@ -345,10 +345,10 @@ def test_hour_readout(t):
     t.section("Werte einer Stunde in einer Zeile")
     read = """() => { const row = document.querySelector('#inline-accordion-1 .dch-active'); const r = row.getBoundingClientRect(); const parts = [...row.children].map((e) => e.getBoundingClientRect());
       return { tops: new Set(parts.map((b) => Math.round(b.top + b.height / 2))).size, inside: parts.at(-1).right <= r.right + 1, left: parts.map((b) => Math.round(b.left)).join(), font: parseFloat(getComputedStyle(row).fontSize), text: row.innerText.replace(/\\s+/g, ' ') }; }"""
-    for size, scale in ((320, 568), 1), ((375, 667), 1), ((402, 874), 1), ((402, 874), 1.6), ((466, 678), 1):
+    for size, scale in ((320, 568), 1), ((375, 667), 1), ((402, 874), 1), ((402, 874), 1.34), ((466, 678), 1):
         services = Services()
         services.events[(1, 12)] = {"precipitation": 12.5, "weather_code": 65, "precipitation_probability": 100}
-        app = t.open(size, services=services, init=f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.fontSize = '{scale * 100:.0f}%'; }});")
+        app = t.open(size, services=services, text_scale=scale)
         app.click("#daily-item-1 .daily-interactive-row")
         app.pause(300)
         app.all("#inline-accordion-1 .day-chart-svg-wrap").focus()

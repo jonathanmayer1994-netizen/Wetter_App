@@ -1257,6 +1257,13 @@ body.mobile-map-fullscreen-active .map-frame {
   }
 }
 
+/* Sehr große Schrift im Querformat: Beim Abspielen geht der Regler vor, nach Pause steht der Zeitraum wieder da */
+@container map (max-height: 22rem) and (max-width: 36rem) {
+  .map-tempo:not([hidden]) + .map-ranges {
+    display: none;
+  }
+}
+
 /* Kleines Handy quer mit sehr großer Schrift: Den Zeitraum wählt man dort im Hochformat */
 @container map (max-height: 22rem) and (max-width: 30rem) {
   .map-ranges {

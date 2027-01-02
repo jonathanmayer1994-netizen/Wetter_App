@@ -69,7 +69,7 @@ function renderTiles(daily, day, dayIndex) {
   const timing = describeRainTiming(day);
   return `<dl class="fact-grid is-large">
     ${fact('🌡️ Temperatur', range([daily.temperature_2m_min?.[dayIndex], daily.temperature_2m_max?.[dayIndex], ...day.temps], degrees), `Gefühlt ${range(day.apparent, degrees)}`)}
-    ${fact('🌧️ Niederschlag', finite(rain) ? `${amount(rain)} <small>mm</small>` : '–', [snow >= 0.5 ? `${formatNumber(snow)} cm Neuschnee` : '', timing, finite(pop) ? `Wahrscheinlichkeit ${Math.round(pop)} %` : ''].filter(Boolean).join(' · '))}
+    ${fact('🌧️ Niederschlag', finite(rain) ? `${amount(rain)} <small>mm</small>` : '–', [snow >= 0.5 ? `${formatNumber(snow)} cm Neuschnee` : '', timing, finite(pop) ? `Wahrschein\u00adlichkeit ${Math.round(pop)} %` : ''].filter(Boolean).join(' · '))}
     ${fact('💨 Wind', `${formatNumber(wind)} <small>km/h</small>`, `Böen bis ${formatNumber(gusts)} km/h${force ? ` · ${force.label}` : ''}`)}
     ${fact('🌅 Sonne', sunshine.hours === null ? '–' : `${sunshine.hours < 0.05 ? 0 : formatNumber(sunshine.hours, 1)} <small>h</small>`, sunshine.ratio === null ? '' : (sunshine.hours < 0.05 ? 'kein Sonnenschein' : `${Math.round(sunshine.ratio * 100)} % der möglichen Zeit`))}
     ${fact('☀️ UV-Index', uv ? String(uv.uv) : '–', uv ? `${uv.label}. ${uv.advice.short}` : 'Keine Angabe')}

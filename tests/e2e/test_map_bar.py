@@ -69,15 +69,15 @@ def test_radar_area(t):
 def test_bar_layout(t):
     """Eine geöffnete Karte durch alle Größen ziehen: schneller als neu laden, und es prüft zugleich das Drehen des Geräts."""
     t.section("Aufbau der Leiste in Ruhe und beim Abspielen")
-    app = t.open(PHONE)
+    app = t.open(PHONE, text_scale=1)
     open_map(app, hours=3)
     for width, height in [(320, 568), (402, 874), (667, 375), (874, 402), (890, 626), (1180, 800), (1440, 900)]:
         # Größte Schrift wie in visual_matrix.py
-        for font in (100, round(100 * min(1.6, width / 300))):
+        for scale in (1, min(1.6, width / 300)):
             app.page.set_viewport_size({"width": width, "height": height})
-            app.js("(font) => { document.documentElement.style.fontSize = `${font}%`; }", font)
+            app.set_text_scale(scale)
             app.settle(150)
-            name = f"{width} × {height}, Schrift {font} %"
+            name = f"{width} × {height}, Schrift {scale * 100:.0f} %"
             t.check(not app.visible(TEMPO), f"{name}: in Ruhe kein Tempo-Knopf")
             for state in ("in Ruhe", "beim Abspielen"):
                 dock, track = box(app, "#radar-floating-controls"), box(app, "#map-dock-body .map-track")

@@ -19,7 +19,8 @@ html[data-device-profile="phone-landscape"] .main-tab-bar {
 @media (min-width: 721px) {
   html[data-device-profile="phone-landscape"] .tab-columns {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Mit sehr großer Schrift wird es für zwei Spalten zu eng, dann steht alles untereinander */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(18rem, 50% - var(--layout-gap))), 1fr));
     align-items: start;
   }
 

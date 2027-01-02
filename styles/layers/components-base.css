@@ -301,6 +301,11 @@
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
+.metric-tabs > .met-btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .met-btn::after,
 .tour-chip::after,
 .place-chip::after,
@@ -336,9 +341,10 @@
 /* Vier Werte stehen in zwei oder vier Spalten, sechs in zwei oder drei, eine ungerade Zahl füllt die letzte Zeile: nie bleibt einer allein */
 .fact-grid {
   --all-in-row: 31rem;
+  --tile-min: 7.25rem;
 
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 0.375rem, (var(--all-in-row) - 100%) * 999, max(50% - 0.25rem, min(100%, 7.25rem))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 0.375rem, (var(--all-in-row) - 100%) * 999, max(50% - 0.25rem, min(100%, var(--tile-min)))), 1fr));
   gap: 0.5rem;
 }
 
@@ -347,8 +353,13 @@
   --all-in-row: 46rem;
 }
 
+/* Große Zahlen mit Einheit: Mit sehr großer Schrift stehen die Karten untereinander */
+.fact-grid.is-large {
+  --tile-min: 7.75rem;
+}
+
 .fact-grid:has(> :last-child:nth-child(6n)) {
-  grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 1rem) / 3, (27rem - 100%) * 999, max(50% - 0.25rem, min(100%, 7.25rem))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 1rem) / 3, (27rem - 100%) * 999, max(50% - 0.25rem, min(100%, var(--tile-min)))), 1fr));
 }
 
 .fact-grid:has(> :last-child:nth-child(odd)) {
