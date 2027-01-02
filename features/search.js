@@ -305,7 +305,7 @@ export function setupQuickSearch() {
 
   // Verhindert, dass ein einziger ⌘K-Druck auf dem Mac erst über das Menü öffnet und sofort per keydown wieder schließt
   const SHORTCUT_DEDUPE_MS = 250;
-  let lastShortcutAt = 0;
+  let lastShortcutAt = -Infinity;
   const toggleFromShortcut = () => {
     const now = performance.now();
     if (now - lastShortcutAt < SHORTCUT_DEDUPE_MS) return;
