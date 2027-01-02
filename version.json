@@ -1,5 +1,5 @@
 {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "build": "20261229-1957",
   "notes": "Die Regenkarte vergleicht ihre Vorhersage jetzt täglich mit rund 1300 Regenmessern des Deutschen Wetterdienstes. Zeigt das Modell über Wochen nachweislich zu starken oder zu schwachen Regen, passt sie die Stärke von selbst an. Bis dahin bleibt die Vorhersage unverändert."
 }

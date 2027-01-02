@@ -1169,8 +1169,9 @@ body.mobile-map-fullscreen-active .map-frame {
     display: none;
   }
 
+  /* Feste Breite: Safari misst bei „auto“ nur die Schrift der Knöpfe und nicht ihre Mindestgröße */
   .map-ranges {
-    flex: 0 0 auto;
+    flex: 0 0 calc(3 * var(--tap) + 2px);
   }
 
   .map-track {

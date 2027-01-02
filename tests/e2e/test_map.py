@@ -275,6 +275,21 @@ def test_radar_area(t):
     t.close(app)
 
 
+def test_range_layout(t):
+    t.section("Zeitraum-Auswahl hat Platz")
+    for size in [(320, 568), (402, 874), (874, 402), (890, 626), (1180, 800), (1440, 900)]:
+        app = t.open(size)
+        open_map(app, hours=3)
+        for state in ("in Ruhe", "beim Abspielen"):
+            frame, track = box(app, "#map-ranges"), box(app, "#map-dock-body .map-track")
+            buttons = app.js("() => [...document.querySelectorAll('#map-ranges button')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; })")
+            t.check(all(left >= frame["left"] and right <= frame["right"] and right - left >= 44 for left, right in buttons), f"{size[0]} × {size[1]} {state}: alle drei Knöpfe liegen im Rahmen", [frame, buttons])
+            t.check(not overlap(frame, track), "  und der Regler daneben", [frame, track])
+            app.click("#radar-play-btn")
+            app.pause(200)
+        t.close(app)
+
+
 def test_tempo(t):
     t.section("Tempo beim Abspielen")
     tempo = "#map-tempo-btn"
@@ -607,6 +622,7 @@ def run(t):
     test_timeline(t)
     test_ranges(t)
     test_radar_area(t)
+    test_range_layout(t)
     test_tempo(t)
     test_collapse(t)
     test_point(t)
