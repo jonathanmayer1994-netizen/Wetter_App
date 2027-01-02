@@ -11,7 +11,9 @@ Bau in jedem Fall, test_ios.py den der iOS-App (dist-ios).
 """
 
 import argparse
+import contextlib
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -23,7 +25,7 @@ from visual_matrix import DEVICES
 HERE = Path(__file__).resolve().parent
 ENGINES = {"webkit": "Safari", "chromium": "Chrome"}
 # Ungefähre Sekunden; das Längste zuerst, damit am Ende nicht ein Lauf allein übrig bleibt
-SECONDS = {"map_data": 60, "map": 45, "map_bar": 45, "notifications": 50, "sport": 45}
+SECONDS = {"map_data": 60, "map": 45, "map_bar": 45, "notifications": 50, "sport": 45, "runner": 5}
 USUAL = 20
 # Danach gilt ein Lauf als hängen geblieben
 LIMIT = 300
@@ -52,12 +54,22 @@ def share(jobs, part, parts):
 def run(job):
     name, command, engine, _ = job
     start = time.monotonic()
-    env = {**os.environ, **({"BW_ENGINE": engine} if engine else {})}
+    # Mit PYTHONFAULTHANDLER schreibt das Skript beim Abbruch, in welcher Zeile es hing
+    env = {**os.environ, "PYTHONFAULTHANDLER": "1", **({"BW_ENGINE": engine} if engine else {})}
+    # Eigene Gruppe: Sonst überlebt der Browser den Abbruch und bremst die folgenden Läufe
+    process = subprocess.Popen([sys.executable, *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, start_new_session=True)
     try:
-        done = subprocess.run([sys.executable, *command], capture_output=True, text=True, env=env, timeout=LIMIT)
-        is_red, log = bool(done.returncode), done.stdout + done.stderr
-    except subprocess.TimeoutExpired as err:
-        is_red, log = True, f"{(err.stdout or b'').decode()}\nNach {LIMIT} s abgebrochen"
+        log = process.communicate(timeout=LIMIT)[0]
+        is_red = bool(process.returncode)
+    except subprocess.TimeoutExpired:
+        process.send_signal(signal.SIGABRT)
+        time.sleep(1)
+        with contextlib.suppress(ProcessLookupError, PermissionError):  # schon alles beendet
+            os.killpg(process.pid, signal.SIGKILL)
+        log = process.communicate()[0]
+        is_red = True
+        place = "%0A".join(log.splitlines()[-25:])
+        log += f"\n::error title={name} nach {LIMIT} s abgebrochen::{place}"
     print(f"{'✗' if is_red else '✓'} {name}: {time.monotonic() - start:.0f} s" + (f"\n{log}" if is_red else ""), flush=True)
     return name if is_red else None
 
