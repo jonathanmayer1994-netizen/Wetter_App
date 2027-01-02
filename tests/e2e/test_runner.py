@@ -29,11 +29,15 @@ with tempfile.TemporaryDirectory() as folder:
     with contextlib.redirect_stdout(log):
         name = run_smoke.run(("Hänger", [str(script)], None, 1))
     took = time.monotonic() - start
-    try:
-        os.kill(int(Path(f"{script}.pid").read_text()), 0)
-        is_browser_gone = False
-    except ProcessLookupError:
-        is_browser_gone = True
+    # Linux räumt ein beendetes Programm erst kurz danach ab. Von selbst liefe es noch eine Minute
+    is_browser_gone = False
+    for _ in range(50):
+        try:
+            os.kill(int(Path(f"{script}.pid").read_text()), 0)
+            time.sleep(0.1)
+        except ProcessLookupError:
+            is_browser_gone = True
+            break
 
 ok = is_browser_gone and name == "Hänger" and took < 15 and "waits_forever" in log.getvalue() and "::error" in log.getvalue()
 print("✓ Hängender Lauf endet und nennt die Stelle" if ok else f"✗ Hängender Lauf: {name}, {took:.0f} s\n{log.getvalue()}")

@@ -29,6 +29,14 @@ SECONDS = {"map_data": 60, "map": 45, "map_bar": 45, "notifications": 50, "sport
 USUAL = 20
 # Danach gilt ein Lauf als hängen geblieben
 LIMIT = 300
+# Schreibt bei SIGUSR1 alle Aufrufe, ohne macOS mit SIGABRT einen Absturzbericht melden zu lassen
+TRACE_RUNNER = (
+    "import faulthandler, os, runpy, signal, sys; "
+    "faulthandler.register(signal.SIGUSR1, all_threads=True); "
+    "sys.argv = sys.argv[1:]; "
+    "sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[0]))); "
+    "runpy.run_path(sys.argv[0], run_name='__main__')"
+)
 
 
 def all_jobs(names):
@@ -57,13 +65,20 @@ def run(job):
     # Mit PYTHONFAULTHANDLER schreibt das Skript beim Abbruch, in welcher Zeile es hing
     env = {**os.environ, "PYTHONFAULTHANDLER": "1", **({"BW_ENGINE": engine} if engine else {})}
     # Eigene Gruppe: Sonst überlebt der Browser den Abbruch und bremst die folgenden Läufe
-    process = subprocess.Popen([sys.executable, *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, start_new_session=True)
+    process = subprocess.Popen(
+        [sys.executable, "-c", TRACE_RUNNER, *command],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, start_new_session=True
+    )
     try:
         log = process.communicate(timeout=LIMIT)[0]
         is_red = bool(process.returncode)
+        if is_red and os.environ.get("GITHUB_ACTIONS"):
+            # Steht als Anmerkung am Lauf, auch ohne das ganze Protokoll
+            log += f"\n::error title={name}::" + "%0A".join(line.strip()[:300] for line in log.splitlines() if "✗" in line)
     except subprocess.TimeoutExpired:
-        process.send_signal(signal.SIGABRT)
-        time.sleep(1)
+        # SIGUSR1 statt SIGABRT: voller Traceback ohne „Python wurde unerwartet beendet“-Dialog auf macOS
+        process.send_signal(signal.SIGUSR1)
+        time.sleep(0.5)
         with contextlib.suppress(ProcessLookupError, PermissionError):  # schon alles beendet
             os.killpg(process.pid, signal.SIGKILL)
         log = process.communicate()[0]
