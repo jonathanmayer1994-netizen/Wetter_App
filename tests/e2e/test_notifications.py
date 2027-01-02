@@ -311,7 +311,9 @@ def test_feed(t):
     app.shot("mitteilungen-liste")
     app.click("[data-notif-id='wind-2']")
     app.pause(200)
-    t.check(not app.visible("#notif-modal-overlay") and app.js("() => document.getElementById('tab-map').classList.contains('active')") and app.js("() => window.state.map.activeOverlay") == "wind", "Antippen öffnet die Windkarte", app.js("() => window.state.map.activeOverlay"))
+    # Die Karte lädt erst beim ersten Öffnen; die Ebene steht fest, sobald sie da ist
+    is_open = app.until("() => document.getElementById('tab-map').classList.contains('active') && !!window.state.map.instance && window.state.map.activeOverlay === 'wind'")
+    t.check(is_open and not app.visible("#notif-modal-overlay"), "Antippen öffnet die Windkarte", app.js("() => window.state.map.activeOverlay"))
     app.js("() => window.switchTab('tab-overview')")
     app.settle()
     app.click("#notif-settings-btn")
