@@ -159,6 +159,9 @@ test('geladen wird erst um die Zeit der Leiste, dann der Rest, und nichts doppel
 
   await loadAll(raster, bounds, now + 20 * HOUR);
   assert.equal(tasks.length, 2, 'alles schon da');
+  const fromNow = [];
+  await loadAll(rasterWith(() => 0, fromNow), bounds, now);
+  assert.deepEqual([fromNow.length, fromNow[0].startMs], [2, now - 2 * HOUR], 'ab jetzt kommt der Rückblick mit und braucht keinen eigenen Abruf');
   await loadAll(raster, { ...bounds, east: 11.6 }, now);
   assert.ok(RAIN_RASTER.lon0 + tasks[2].area.col0 * RAIN_RASTER.lonStep > 10.4, 'beim Verschieben kommt nur der neue Teil dazu');
 });

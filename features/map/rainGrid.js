@@ -113,7 +113,9 @@ export class RainRaster {
     const isWide = (view.row1 - view.row0 + 1) * (view.col1 - view.col0 + 1) > maxFullCells;
     const start = Math.max(first, Math.min(last, startOf(this.wanted.ms)));
     const all = tilesIn(0, (last - first) / stepMs).map((i) => first + i * stepMs);
-    const near = all.filter((ms) => ms >= start - HOUR && ms < start + (HOURS_NEAR - 1) * HOUR);
+    // Steht die Leiste auf jetzt, kommt der Rückblick gleich mit, statt für eine einzige Stunde noch einmal zu fragen
+    const isNow = !this.source.edition && start <= startOf(Date.now());
+    const near = all.filter((ms) => ms >= (isNow ? first : start - HOUR) && ms < start + (HOURS_NEAR - 1) * HOUR);
     // Einen aufbereiteten Lauf lädt die Karte erst weiter, wenn jemand vorausblickt; das spart mobile Daten
     const isEnough = Boolean(this.source.edition) && isGlance(this.wanted.ms, Date.now());
     for (const hours of isWide || isEnough ? [near] : [near, all]) {
