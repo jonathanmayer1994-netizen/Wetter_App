@@ -6,6 +6,7 @@
  */
 
 import { AlpineStorage } from '../../storage.js';
+import { isNativeMacApp } from '../nativeBridge.js';
 import { IS_IOS_TARGET } from '../platformFeatures.js';
 import { state } from '../state.js';
 
@@ -42,7 +43,8 @@ export function pushNativeNavState() {
 
 export function initNativeNavSync() {
   if (!nativeHandler()) return;
-  document.documentElement.classList.add('is-ios-native-nav');
+  // Auf dem Mac zeigt die App die integrierte Kopfzeile statt der unteren Kapsel (NativeTabShell.swift)
+  if (!isNativeMacApp()) document.documentElement.classList.add('is-ios-native-nav');
   const observer = new MutationObserver(pushNativeNavState);
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-profile', 'data-tabletop-dismissed'] });

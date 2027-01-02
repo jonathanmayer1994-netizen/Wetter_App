@@ -28,6 +28,7 @@
  * @property {number | null} [hingeAngle]
  * @property {boolean} [hasDivision]
  * @property {DivisionRect | null} [divisionRect]
+ * @property {boolean} [isMac]
  * @property {string | null} [overrideProfile]
  */
 
@@ -95,21 +96,24 @@ export function classifyDeviceProfile(input) {
   if (hasDivision && w >= 580) {
     return 'duo-inner';
   }
-  // iPhone quer (SE 667×375 bis Pro Max 956×440), nie ein iPhone Duo
-  if (isLandscape && h > 0 && h <= 520 && w <= 1024) {
-    return 'phone-landscape';
-  }
-  // iPhone Duo innen quer (890×626), höher als jedes andere iPhone quer
-  if (w >= 760 && w <= 960 && h >= 540 && h <= 700) {
-    return 'duo-inner';
-  }
-  // iPhone Duo innen hochkant (626×890)
-  if (w >= 580 && w <= 700 && h >= 760 && h <= 980) {
-    return 'duo-inner';
-  }
-  // iPhone Duo außen (466×678), kürzer als andere iPhones
-  if (w >= 420 && w <= 520 && h > 0 && h <= 730) {
-    return 'duo-outer';
+  // Auf Apple-Silicon-Macs ist ein kleines Fenster nie ein iPhone Duo oder ein Telefon im Querformat.
+  if (!input.isMac) {
+    // iPhone quer (SE 667×375 bis Pro Max 956×440), nie ein iPhone Duo
+    if (isLandscape && h > 0 && h <= 520 && w <= 1024) {
+      return 'phone-landscape';
+    }
+    // iPhone Duo innen quer (890×626), höher als jedes andere iPhone quer
+    if (w >= 760 && w <= 960 && h >= 540 && h <= 700) {
+      return 'duo-inner';
+    }
+    // iPhone Duo innen hochkant (626×890)
+    if (w >= 580 && w <= 700 && h >= 760 && h <= 980) {
+      return 'duo-inner';
+    }
+    // iPhone Duo außen (466×678), kürzer als andere iPhones
+    if (w >= 420 && w <= 520 && h > 0 && h <= 730) {
+      return 'duo-outer';
+    }
   }
   if (w >= 1280) {
     return 'mac-desktop';

@@ -62,6 +62,23 @@ test('iPhones, iPhone Duo, iPad und Mac werden an der Fenstergröße erkannt', (
   assert.equal(classifyDeviceProfile({ width: 1440, height: 900, overrideProfile: 'duo-tabletop' }), 'duo-tabletop');
 });
 
+test('auf dem Mac werden kleine Fenster nie als iPhone Duo oder Telefon quer eingestuft', () => {
+  // Typische kleine oder geteilte Mac-Fenster, deren Maße sonst Duo oder Phone-Landscape treffen
+  assert.equal(classifyDeviceProfile({ width: 900, height: 620, isMac: true }), 'ipad-regular');
+  assert.equal(classifyDeviceProfile({ width: 890, height: 626, isMac: true }), 'ipad-regular');
+  assert.equal(classifyDeviceProfile({ width: 626, height: 890, isMac: true }), 'phone-compact');
+  assert.equal(classifyDeviceProfile({ width: 844, height: 390, isMac: true }), 'ipad-regular');
+  assert.equal(classifyDeviceProfile({ width: 466, height: 678, isMac: true }), 'phone-compact');
+  // Laptop- und große Retina-Fenster auf dem Mac
+  assert.equal(classifyDeviceProfile({ width: 1180, height: 800, isMac: true }), 'ipad-regular');
+  assert.equal(classifyDeviceProfile({ width: 1440, height: 900, isMac: true }), 'mac-desktop');
+  assert.equal(classifyDeviceProfile({ width: 1512, height: 982, isMac: true }), 'mac-desktop');
+  assert.equal(classifyDeviceProfile({ width: 1728, height: 1117, isMac: true }), 'mac-desktop');
+  assert.equal(classifyDeviceProfile({ width: 2560, height: 1440, isMac: true }), 'mac-desktop');
+  // Bewusste Vorschau bleibt trotzdem möglich
+  assert.equal(classifyDeviceProfile({ width: 1440, height: 900, isMac: true, overrideProfile: 'duo-inner' }), 'duo-inner');
+});
+
 test('links und rechts bleiben frei von der Faltkante', () => {
   const custom = computeHingeLayout({ width: 890, divisionRect: { x: 432, y: 0, width: 26, height: 626 } });
   assert.equal(custom.hingeX, 432);

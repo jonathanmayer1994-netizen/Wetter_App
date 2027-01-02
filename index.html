@@ -13,17 +13,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Best Weather">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.76.0">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=0.76.1">
   <link rel="apple-touch-startup-image" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.76.0">
-  <link rel="manifest" href="manifest.json?v=0.76.0">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=0.76.1">
+  <link rel="manifest" href="manifest.json?v=0.76.1">
   <meta name="theme-color" content="#081220">
 
   <!-- Die App darf nur mit diesen Servern sprechen. privacy.html nennt jeden davon, tests/project.test.js vergleicht beide Listen. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.met.no https://mesonet.agron.iastate.edu https://api.brightsky.dev https://dataset.api.hub.geosphere.at https://maps.dwd.de https://jonathanmayer1994-netizen.github.io https://warnungen.zamg.at https://data.geo.admin.ch https://api.weather.gov https://api.weather.gc.ca https://api.bigdatacloud.net https://api-bdc.io https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://avalanche.report https://static.avalanche.report https://*.lawinen-warnung.eu https://aws.slf.ch https://regions.avalanches.org https://api01.nve.no https://bestweather-push-relay-staging.bestweather-app.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- Legt vor dem ersten Bild das helle oder dunkle Design und die Schriftgröße fest -->
-  <script src="./core/pageStart.js?v=0.76.0"></script>
+  <script src="./core/pageStart.js?v=0.76.1"></script>
 
   <!-- Hintergrund, bis die Stile geladen sind -->
   <style>
@@ -276,7 +276,15 @@
                 </div>
               </div>
               <div class="hourly-nowcast-banner" id="hourly-nowcast-banner" style="display:none;"></div>
-              <div class="hourly-scroll-container" id="hourly-forecast-list" role="region" tabindex="0" aria-label="Vorhersage der nächsten Stunden, seitlich scrollbar"></div>
+              <div class="hourly-scroll-wrap">
+                <button type="button" class="hourly-scroll-btn is-prev" id="hourly-scroll-prev" aria-label="Frühere Stunden anzeigen" title="Frühere Stunden" hidden>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <div class="hourly-scroll-container" id="hourly-forecast-list" role="region" tabindex="0" aria-label="Vorhersage der nächsten Stunden, seitlich scrollbar"></div>
+                <button type="button" class="hourly-scroll-btn is-next" id="hourly-scroll-next" aria-label="Spätere Stunden anzeigen" title="Spätere Stunden" hidden>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+              </div>
               <div class="hourly-best-window" id="hourly-best-window" style="display:none;"></div>
             </section>
           </div><!-- /overview-col-left -->
@@ -713,13 +721,14 @@
                 </div>
                 <div id="map-legend-body"></div>
               </div>
-              <button class="map-btn" id="map-legend-toggle-btn" type="button" aria-controls="map-legend-card" aria-label="Legende" title="Legende" aria-pressed="false">
+              <button class="map-btn" id="map-legend-toggle-btn" type="button" aria-controls="map-legend-card" aria-label="Legende" title="Legende (L)" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.5"></circle>
                   <line x1="12" y1="11" x2="12" y2="16.5"></line>
                   <circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"></circle>
                 </svg>
               </button>
+              <button class="map-btn map-shortcuts-btn" id="map-shortcuts-btn" type="button" aria-controls="map-shortcuts-card" aria-label="Tastenkürzel" title="Tastenkürzel (?)" aria-expanded="false">?</button>
               <button class="map-btn map-close" id="map-mobile-close-btn" type="button" aria-label="Karte schließen">✕</button>
             </div>
 
@@ -786,6 +795,25 @@
                   </svg>
                 </button>
               </div>
+              <aside class="map-card map-shortcuts-card" id="map-shortcuts-card" role="region" aria-labelledby="map-shortcuts-title" hidden>
+                <div class="map-shortcuts-head">
+                  <h3 id="map-shortcuts-title">Tastenkürzel</h3>
+                  <button type="button" class="map-card-close" id="map-shortcuts-close" aria-label="Tastenkürzel schließen">✕</button>
+                </div>
+                <dl class="map-shortcuts-list">
+                  <div><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Kartenebene wechseln</dd></div>
+                  <div><dt><kbd>Leertaste</kbd></dt><dd>Verlauf abspielen / pausieren</dd></div>
+                  <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Einen Schritt zurück / vor</dd></div>
+                  <div><dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Hinein- / herauszoomen</dd></div>
+                  <div><dt><kbd>L</kbd></dt><dd>Legende ein / aus</dd></div>
+                  <div><dt><kbd>?</kbd></dt><dd>Diese Hilfe ein / aus</dd></div>
+                  <div><dt><kbd>Esc</kbd></dt><dd>Schließen</dd></div>
+                  <div class="map-shortcuts-sep"><dt><kbd>⌘1</kbd>–<kbd>⌘5</kbd></dt><dd>Bereich wechseln</dd></div>
+                  <div><dt><kbd>⌘K</kbd></dt><dd>Ort suchen</dd></div>
+                  <div><dt><kbd>⌘,</kbd></dt><dd>Einstellungen</dd></div>
+                  <div><dt><kbd>⌘R</kbd></dt><dd>Wetter aktualisieren</dd></div>
+                </dl>
+              </aside>
             </div>
 
             <div class="map-bottom">
@@ -1670,7 +1698,7 @@
   <script type="module" src="app.js"></script>
 
   <!-- Nur in der Web-App: Suche nach neuen Versionen (core/appUpdater.js) -->
-  <script type="module" src="./core/updaterBoot.js?v=0.76.0"></script>
+  <script type="module" src="./core/updaterBoot.js?v=0.76.1"></script>
 </body>
 
 </html>

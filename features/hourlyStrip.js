@@ -99,10 +99,44 @@ function hourTiles(weather, from, to, nowIdx) {
   return tiles;
 }
 
+let _hourlyScrollBound = false;
+
+function updateHourlyScrollButtons() {
+  const list = document.getElementById('hourly-forecast-list');
+  const prev = /** @type {HTMLButtonElement | null} */ (document.getElementById('hourly-scroll-prev'));
+  const next = /** @type {HTMLButtonElement | null} */ (document.getElementById('hourly-scroll-next'));
+  if (!list || !prev || !next) return;
+  const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+  const hasOverflow = maxScroll > 4;
+  prev.hidden = !hasOverflow || list.scrollLeft <= 2;
+  next.hidden = !hasOverflow || list.scrollLeft >= maxScroll - 2;
+  list.classList.toggle('is-scrolled-start', hasOverflow && list.scrollLeft > 2);
+  list.classList.toggle('is-scrolled-end', hasOverflow && list.scrollLeft < maxScroll - 2);
+}
+
+function setupHourlyScrollButtons() {
+  if (_hourlyScrollBound) return;
+  const list = document.getElementById('hourly-forecast-list');
+  const prev = document.getElementById('hourly-scroll-prev');
+  const next = document.getElementById('hourly-scroll-next');
+  if (!list || !prev || !next) return;
+  _hourlyScrollBound = true;
+  const step = (dir) => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const distance = Math.max(220, Math.round(list.clientWidth * 0.72));
+    list.scrollBy({ left: dir * distance, behavior: reduced ? 'auto' : 'smooth' });
+  };
+  prev.addEventListener('click', () => step(-1));
+  next.addEventListener('click', () => step(1));
+  list.addEventListener('scroll', updateHourlyScrollButtons, { passive: true });
+  window.addEventListener('resize', updateHourlyScrollButtons, { passive: true });
+}
+
 export function renderHourlySlider() {
   const container = document.getElementById('hourly-forecast-list');
   const weather = state.weatherData;
   if (!container || !weather?.hourly?.time?.length) return;
+  setupHourlyScrollButtons();
   const nowMs = Date.now();
   const nowIdx = getRunningHourIndex(weather.hourly, nowMs);
   const isFine = state.overviewHourlyMode !== 'hourly';
@@ -117,13 +151,19 @@ export function renderHourlySlider() {
   renderRainCourse(weather, nowMs, nowIdx);
   renderBestWindow(weather, nowIdx);
 
-  // Beim ersten Anzeigen steht „Jetzt“ in der Mitte, danach bleibt die Stelle, an die gewischt wurde
+  // Beim ersten Anzeigen steht „Jetzt“ in der Mitte (Desktop: leicht links davon, damit mehr Zukunft sichtbar ist)
   if (wasScrolled) {
     container.scrollLeft = scrollLeft;
+    updateHourlyScrollButtons();
     return;
   }
   const nowTile = /** @type {HTMLElement | null} */ (container.querySelector('.current-now'));
-  if (nowTile) container.scrollLeft = Math.max(0, nowTile.offsetLeft - container.clientWidth / 2 + nowTile.offsetWidth / 2);
+  if (nowTile) {
+    const isFinePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+    const anchor = isFinePointer ? Math.min(nowTile.offsetWidth * 1.4, container.clientWidth * 0.2) : container.clientWidth / 2 - nowTile.offsetWidth / 2;
+    container.scrollLeft = Math.max(0, nowTile.offsetLeft - anchor);
+  }
+  requestAnimationFrame(updateHourlyScrollButtons);
 }
 
 export function setupHourlyGranularityToggle() {

@@ -303,14 +303,24 @@ export function setupQuickSearch() {
     ModalManager.open(overlay, { onClose: close, initialFocus: input });
   };
 
+  // Verhindert, dass ein einziger ⌘K-Druck auf dem Mac erst über das Menü öffnet und sofort per keydown wieder schließt
+  const SHORTCUT_DEDUPE_MS = 250;
+  let lastShortcutAt = 0;
+  const toggleFromShortcut = () => {
+    const now = performance.now();
+    if (now - lastShortcutAt < SHORTCUT_DEDUPE_MS) return;
+    lastShortcutAt = now;
+    if (overlay.style.display === 'flex') close();
+    else open();
+  };
+
   document.getElementById('spotlight-modal-close')?.addEventListener('click', close);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   window.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
     e.preventDefault();
-    if (overlay.style.display === 'flex') close();
-    else open();
+    toggleFromShortcut();
   });
   // Tastenkürzel der iOS-App auf iPad und Mac
-  window.addEventListener('bw:nativeShortcut', (/** @type {CustomEvent} */ e) => { if (e.detail?.action === 'search') open(); });
+  window.addEventListener('bw:nativeShortcut', (/** @type {CustomEvent} */ e) => { if (e.detail?.action === 'search') toggleFromShortcut(); });
 }

@@ -8,6 +8,7 @@
 import { describeNow } from '../conditions.js';
 import { formatTemp } from '../domUtils.js';
 import { getTodayDailyIndex } from '../forecastIndex.js';
+import { isNativeMacApp } from '../nativeBridge.js';
 import { radarRateAt } from '../rainRadar.js';
 import { state } from '../state.js';
 import { onWeatherUpdated } from '../weatherUpdates.js';
@@ -16,6 +17,7 @@ import { classifyDeviceProfile, computeHingeLayout } from './deviceProfile.js';
 let _currentPosture = 'flat';
 let _currentHingeAngle = null;
 let _currentDivisionRect = null;
+let _isMac = false;
 let _currentOverride = null;
 let _tabletopDismissed = false;
 let _clockTimer = null;
@@ -146,6 +148,7 @@ function applyDeviceLayoutProfile() {
     hingeAngle: _currentHingeAngle,
     hasDivision: Boolean(_currentDivisionRect && _currentDivisionRect.width > 0),
     divisionRect: _currentDivisionRect,
+    isMac: _isMac,
     overrideProfile: _currentOverride
   });
 
@@ -198,6 +201,7 @@ export function initPostureBridge() {
   if (_initialized || typeof window === 'undefined') return;
   _initialized = true;
 
+  _isMac = isNativeMacApp();
   _currentOverride = readQueryOverride();
   applyDeviceLayoutProfile();
 
@@ -228,6 +232,7 @@ export function initPostureBridge() {
         delete document.documentElement.dataset.tabletopDismissed;
       }
     }
+    if (typeof d.isMac === 'boolean') _isMac = d.isMac;
     _currentDivisionRect = d.divisionRect && typeof d.divisionRect === 'object' ? d.divisionRect : null;
     scheduleSync();
   });
@@ -237,13 +242,14 @@ export function initPostureBridge() {
     if (ev?.detail?.action) handleShortcutAction(ev.detail.action);
   });
 
-  // Tastenkürzel ⌘1 bis ⌘5; ⌘K öffnet die Schnellsuche (features/search.js)
+  // Tastenkürzel ⌘1 bis ⌘5 und ⌘, (Einstellungen); ⌘K öffnet die Schnellsuche (features/search.js)
   window.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || /** @type {HTMLElement | null} */ (document.activeElement)?.isContentEditable) return;
 
     if (e.key >= '1' && e.key <= '5' && handleShortcutAction(`tab-${e.key}`)) e.preventDefault();
+    else if (e.key === ',' && handleShortcutAction('tab-5')) e.preventDefault();
   });
 
   onWeatherUpdated(updateTabletopData);

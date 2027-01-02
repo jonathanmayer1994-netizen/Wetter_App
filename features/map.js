@@ -421,12 +421,28 @@ function setupLegend() {
   });
 }
 
+function setShortcutsVisible(isVisible) {
+  const card = byId('map-shortcuts-card');
+  const btn = byId('map-shortcuts-btn');
+  if (!card || !btn) return;
+  card.hidden = !isVisible;
+  btn.setAttribute('aria-expanded', String(isVisible));
+}
+
 function setupButtons() {
   onTap('ms-fab-zoom-in', () => state.map.instance?.zoomIn());
   onTap('ms-fab-zoom-out', () => state.map.instance?.zoomOut());
   onTap('ms-fab-recenter', () => {
     clearInspectedMapPoint();
     state.map.instance?.panTo([state.currentLocation.lat, state.currentLocation.lon], { animate: true });
+  });
+  onTap('map-shortcuts-btn', () => setShortcutsVisible(Boolean(byId('map-shortcuts-card')?.hidden)));
+  onTap('map-shortcuts-close', () => setShortcutsVisible(false));
+  document.addEventListener('click', (e) => {
+    const card = byId('map-shortcuts-card');
+    if (!card || card.hidden) return;
+    const target = /** @type {Element} */ (e.target);
+    if (!target.closest('#map-shortcuts-card, #map-shortcuts-btn')) setShortcutsVisible(false);
   });
   onTap('tab-close-btn', () => {
     state.map._thunderAlertDismissed = true;
@@ -438,7 +454,7 @@ function setupButtons() {
   onTap('mpw-mobile-toggle-btn', () => setPointCardCollapsed(!byId('map-point-weather-card')?.classList.contains('collapsed')));
 }
 
-/** Tastatur: Leertaste spielt ab, Pfeile gehen einen Schritt, 1–7 wählen die Ebene, L zeigt die Legende, Esc schließt. */
+/** Tastatur: Leertaste spielt ab, Pfeile gehen einen Schritt, 1–7 wählen die Ebene, L zeigt die Legende, ? die Hilfe, Esc schließt. */
 function setupShortcuts() {
   const overlays = ['precip', 'wind', 'lightning', 'clouds', 'temp', 'pressure', 'pollen'];
   const actions = {
@@ -449,8 +465,10 @@ function setupShortcuts() {
     '=': () => state.map.instance?.zoomIn(),
     '-': () => state.map.instance?.zoomOut(),
     l: () => setLegendVisible(!state.map.legendVisible),
+    '?': () => setShortcutsVisible(Boolean(byId('map-shortcuts-card')?.hidden)),
     Escape: () => {
-      if (state.map.legendVisible && !hasRoom()) setLegendVisible(false);
+      if (byId('map-shortcuts-card') && !byId('map-shortcuts-card').hidden) setShortcutsVisible(false);
+      else if (state.map.legendVisible && !hasRoom()) setLegendVisible(false);
       else if (state.map.inspectedPoint) clearInspectedMapPoint();
       else if (isFullscreen()) closeMap();
     }

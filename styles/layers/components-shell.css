@@ -164,6 +164,16 @@
   }
 }
 
+/* Große Retina-Monitore (16" MacBook Pro voll skaliert, Studio Display 5K, Pro Display XDR 6K) */
+@media (min-width: 1800px) {
+  .app-layout {
+    --layout-gap: 1.375rem;
+    --layout-side: 2.25rem;
+
+    max-width: 105rem;
+  }
+}
+
 /* Platz für die untere Leiste */
 @media (max-width: 768px) and (orientation: portrait) {
   .app-layout {

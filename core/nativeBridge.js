@@ -10,6 +10,9 @@ const native = () => (typeof window === 'undefined' ? null : window.BestWeatherN
 
 export const isNativeIosApp = () => Boolean(native()?.isNativeIosApp);
 
+/** True, wenn die iOS-App auf einem Apple-Silicon-Mac läuft („Designed for iPad“). */
+export const isNativeMacApp = () => Boolean(native()?.isMac);
+
 let isDeleted = false;
 
 /** Antwort der App; null im Browser oder wenn sie nicht antwortet. */
