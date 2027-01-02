@@ -76,7 +76,7 @@ export async function deleteNativeAppData() {
   if (!answer?.ok) throw new Error('Die iOS-App hat ihre Daten nicht gelöscht');
 }
 
-// --- Live Activities & Dynamic Island (iOS 16.1+, Push-to-Start ab iOS 17.2) ---
+// --- Live Activities & Dynamic Island (iOS 16.1+) ---
 
 /** Fragt Status und Unterstützung der Live Activities ab. */
 export const getNativeLiveActivityStatus = () => ask('getLiveActivityStatus');

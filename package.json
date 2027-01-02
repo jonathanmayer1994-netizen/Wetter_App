@@ -1,6 +1,6 @@
 {
   "name": "best-weather-alpine-platform",
-  "version": "0.76.1",
+  "version": "0.77.0",
   "description": "Wetter, Berge und Touren: Web-App und Inhalt der iOS-App",
   "private": true,
   "type": "module",

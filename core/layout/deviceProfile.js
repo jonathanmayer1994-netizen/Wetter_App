@@ -5,9 +5,9 @@
  * phone-landscape  iPhone quer (höchstens 520 px hoch)
  * duo-outer        iPhone Duo, äußerer Bildschirm (466×678)
  * duo-inner        iPhone Duo aufgeklappt (890×626 oder 626×890)
- * duo-book         iPhone Duo leicht gebeugt (135° bis 170°)
- * duo-tabletop     iPhone Duo halb geklappt auf dem Tisch (70° bis 135°, quer)
- * duo-tent         iPhone Duo als Zelt aufgestellt (45° bis 70°)
+ * duo-book         iPhone Duo halb geklappt wie ein Buch (Falz senkrecht)
+ * duo-tabletop     iPhone Duo halb geklappt wie ein Laptop (Falz waagerecht)
+ * duo-tent         wie duo-tabletop, aber steil aufgestellt (unter 70°)
  * ipad-regular     iPad und geteilte Fenster (768 bis 1279 px)
  * mac-desktop      Mac und breite Fenster (ab 1280 px)
  */
@@ -25,9 +25,6 @@
  * @property {number} width
  * @property {number} height
  * @property {string | null} [posture]
- * @property {number | null} [hingeAngle]
- * @property {boolean} [hasDivision]
- * @property {DivisionRect | null} [divisionRect]
  * @property {boolean} [isMac]
  * @property {string | null} [overrideProfile]
  */
@@ -44,21 +41,19 @@ const VALID_PROFILES = new Set([
   'mac-desktop'
 ]);
 
+/** Steiler aufgestellt ist die untere Hälfte kaum noch zu bedienen */
+const TENT_BELOW_DEGREES = 70;
+
 /**
- * Haltung aus dem Winkel des Gelenks (0° geschlossen, 180° flach).
- * @param {{ hingeAngle?: number | null, isLandscape?: boolean }} params
- * @returns {'closed'|'tent'|'tabletop'|'book'|'flat'}
+ * Haltung aus dem Falz. iOS nennt ihn nur, solange das iPhone Duo halb geklappt ist; ob er senkrecht oder waagerecht
+ * liegt, zeigen seine Maße.
+ * @param {{ divisionRect?: DivisionRect | null, hingeAngle?: number | null }} params  Winkel in Grad, 180 = ganz offen
+ * @returns {'tent'|'tabletop'|'book'|'flat'}
  */
-export function classifyHingePosture({ hingeAngle = null, isLandscape = true } = {}) {
-  if (hingeAngle === null || hingeAngle === undefined || !Number.isFinite(Number(hingeAngle))) {
-    return 'flat';
-  }
-  const angle = Math.max(0, Math.min(180, Number(hingeAngle)));
-  if (angle < 45) return 'closed';
-  if (angle < 70) return 'tent';
-  if (angle < 135) return isLandscape ? 'tabletop' : 'book';
-  if (angle < 170) return 'book';
-  return 'flat';
+export function classifyPosture({ divisionRect = null, hingeAngle = null } = {}) {
+  if (!divisionRect || !Number.isFinite(divisionRect.width) || !Number.isFinite(divisionRect.height)) return 'flat';
+  if (divisionRect.height > divisionRect.width) return 'book';
+  return typeof hingeAngle === 'number' && hingeAngle < TENT_BELOW_DEGREES ? 'tent' : 'tabletop';
 }
 
 /**
@@ -74,16 +69,8 @@ export function classifyDeviceProfile(input) {
   const w = Math.max(0, Number(input.width) || 0);
   const h = Math.max(0, Number(input.height) || 0);
   const isLandscape = w >= h;
-  const rawPosture = String(input.posture || '').trim().toLowerCase();
-  const hasAngle = input.hingeAngle !== null && input.hingeAngle !== undefined && Number.isFinite(Number(input.hingeAngle));
-  const posture = rawPosture && rawPosture !== 'flat'
-    ? rawPosture
-    : (hasAngle ? classifyHingePosture({ hingeAngle: input.hingeAngle, isLandscape }) : 'flat');
-  const hasDivision = Boolean(input.hasDivision || (input.divisionRect && input.divisionRect.width > 0));
+  const { posture } = input;
 
-  if (posture === 'closed') {
-    return 'duo-outer';
-  }
   if (posture === 'tent') {
     return 'duo-tent';
   }
@@ -92,9 +79,6 @@ export function classifyDeviceProfile(input) {
   }
   if (posture === 'book') {
     return 'duo-book';
-  }
-  if (hasDivision && w >= 580) {
-    return 'duo-inner';
   }
   // Auf Apple-Silicon-Macs ist ein kleines Fenster nie ein iPhone Duo oder ein Telefon im Querformat.
   if (!input.isMac) {
@@ -142,4 +126,16 @@ export function computeHingeLayout({ width, divisionRect = null, defaultGap = 24
   const leftPaneW = Math.max(0, Math.floor((w - hingeW) / 2));
   const rightPaneW = Math.max(0, w - leftPaneW - hingeW);
   return { hingeX: leftPaneW, hingeW, leftPaneW, rightPaneW };
+}
+
+/**
+ * Höhe der oberen Hälfte und der Lücke, wenn der Falz waagerecht liegt.
+ * @param {{ height: number, divisionRect?: DivisionRect | null }} params
+ * @returns {{ hingeY: number, hingeH: number }}
+ */
+export function computeTabletopLayout({ height, divisionRect = null }) {
+  const isHorizontal = divisionRect && divisionRect.width >= divisionRect.height;
+  const hingeH = Math.max(20, Math.round(isHorizontal ? divisionRect.height : 0));
+  const middle = isHorizontal ? divisionRect.y + divisionRect.height / 2 : height / 2;
+  return { hingeY: Math.round(middle - hingeH / 2), hingeH };
 }

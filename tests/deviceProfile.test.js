@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyDeviceProfile, classifyHingePosture, computeHingeLayout } from '../core/layout/deviceProfile.js';
+import { classifyDeviceProfile, classifyPosture, computeHingeLayout, computeTabletopLayout } from '../core/layout/deviceProfile.js';
 
-test('der Winkel des Scharniers bestimmt die Haltung', () => {
-  assert.equal(classifyHingePosture({ hingeAngle: 20, isLandscape: true }), 'closed');
-  assert.equal(classifyHingePosture({ hingeAngle: 55, isLandscape: true }), 'tent');
-  assert.equal(classifyHingePosture({ hingeAngle: 105, isLandscape: true }), 'tabletop');
-  assert.equal(classifyHingePosture({ hingeAngle: 105, isLandscape: false }), 'book');
-  assert.equal(classifyHingePosture({ hingeAngle: 150, isLandscape: true }), 'book');
-  assert.equal(classifyHingePosture({ hingeAngle: 178, isLandscape: true }), 'flat');
-  assert.equal(classifyHingePosture({ hingeAngle: null, isLandscape: true }), 'flat');
+const VERTICAL = { x: 432, y: 0, width: 26, height: 626 };
+const HORIZONTAL = { x: 0, y: 432, width: 626, height: 26 };
+
+test('die Haltung folgt dem Falz, den iOS nur halb geklappt meldet', () => {
+  assert.equal(classifyPosture(), 'flat');
+  assert.equal(classifyPosture({ hingeAngle: 105 }), 'flat', 'ohne Falz in der Ansicht, etwa neben einer zweiten App');
+  assert.equal(classifyPosture({ divisionRect: VERTICAL, hingeAngle: 105 }), 'book');
+  assert.equal(classifyPosture({ divisionRect: VERTICAL, hingeAngle: 50 }), 'book');
+  assert.equal(classifyPosture({ divisionRect: HORIZONTAL, hingeAngle: 105 }), 'tabletop');
+  assert.equal(classifyPosture({ divisionRect: HORIZONTAL }), 'tabletop');
+  assert.equal(classifyPosture({ divisionRect: HORIZONTAL, hingeAngle: 55 }), 'tent');
+});
+
+test('die Uhr endet am Falz', () => {
+  assert.deepEqual(computeTabletopLayout({ height: 890, divisionRect: HORIZONTAL }), { hingeY: 432, hingeH: 26 });
+  assert.deepEqual(computeTabletopLayout({ height: 890 }), { hingeY: 435, hingeH: 20 });
 });
 
 test('iPhones, iPhone Duo, iPad und Mac werden an der Fenstergröße erkannt', () => {
@@ -45,16 +53,9 @@ test('iPhones, iPhone Duo, iPad und Mac werden an der Fenstergröße erkannt', (
   assert.equal(classifyDeviceProfile({ width: 466, height: 678 }), 'duo-outer');
   assert.equal(classifyDeviceProfile({ width: 890, height: 626 }), 'duo-inner');
   assert.equal(classifyDeviceProfile({ width: 626, height: 890 }), 'duo-inner');
-  assert.equal(
-    classifyDeviceProfile({ width: 626, height: 890, hasDivision: true, divisionRect: { x: 300, y: 0, width: 26, height: 890 } }),
-    'duo-inner'
-  );
-  assert.equal(classifyDeviceProfile({ width: 890, height: 626, hingeAngle: 150 }), 'duo-book');
   assert.equal(classifyDeviceProfile({ width: 890, height: 626, posture: 'book' }), 'duo-book');
-  assert.equal(classifyDeviceProfile({ width: 890, height: 626, hingeAngle: 105 }), 'duo-tabletop');
-  assert.equal(classifyDeviceProfile({ width: 890, height: 626, posture: 'tabletop' }), 'duo-tabletop');
-  assert.equal(classifyDeviceProfile({ width: 890, height: 626, hingeAngle: 55 }), 'duo-tent');
-  assert.equal(classifyDeviceProfile({ width: 890, height: 626, posture: 'tent' }), 'duo-tent');
+  assert.equal(classifyDeviceProfile({ width: 626, height: 890, posture: 'tabletop' }), 'duo-tabletop');
+  assert.equal(classifyDeviceProfile({ width: 626, height: 890, posture: 'tent' }), 'duo-tent');
 
   // iPad und Mac
   assert.equal(classifyDeviceProfile({ width: 1032, height: 1376 }), 'ipad-regular');

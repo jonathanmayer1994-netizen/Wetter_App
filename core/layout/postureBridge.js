@@ -12,10 +12,9 @@ import { isNativeMacApp } from '../nativeBridge.js';
 import { radarRateAt } from '../rainRadar.js';
 import { state } from '../state.js';
 import { onWeatherUpdated } from '../weatherUpdates.js';
-import { classifyDeviceProfile, computeHingeLayout } from './deviceProfile.js';
+import { classifyDeviceProfile, classifyPosture, computeHingeLayout, computeTabletopLayout } from './deviceProfile.js';
 
 let _currentPosture = 'flat';
-let _currentHingeAngle = null;
 let _currentDivisionRect = null;
 let _isMac = false;
 let _currentOverride = null;
@@ -145,9 +144,6 @@ function applyDeviceLayoutProfile() {
     width: w,
     height: h,
     posture: _currentPosture,
-    hingeAngle: _currentHingeAngle,
-    hasDivision: Boolean(_currentDivisionRect && _currentDivisionRect.width > 0),
-    divisionRect: _currentDivisionRect,
     isMac: _isMac,
     overrideProfile: _currentOverride
   });
@@ -172,6 +168,11 @@ function applyDeviceLayoutProfile() {
     root.style.setProperty('--bw-hinge-w', '0px');
     root.style.setProperty('--bw-pane-left', `${w}px`);
     root.style.setProperty('--bw-pane-right', `${w}px`);
+  }
+  if (profile === 'duo-tabletop') {
+    const { hingeY, hingeH } = computeTabletopLayout({ height: h, divisionRect: _currentDivisionRect });
+    root.style.setProperty('--bw-hinge-y', `${hingeY}px`);
+    root.style.setProperty('--bw-hinge-h', `${hingeH}px`);
   }
 
   updateTabletopVisibility();
@@ -223,17 +224,16 @@ export function initPostureBridge() {
   // iOS-App: Winkel und Lage des Gelenks
   window.addEventListener('bw:devicePosture', (/** @type {CustomEvent} */ ev) => {
     const d = ev?.detail || {};
-    _currentHingeAngle = typeof d.hingeAngle === 'number' && Number.isFinite(d.hingeAngle) ? d.hingeAngle : null;
-    if (typeof d.posture === 'string') {
-      const prev = _currentPosture;
-      _currentPosture = d.posture.toLowerCase();
-      if ((_currentPosture === 'tabletop' || _currentPosture === 'tent') && prev !== _currentPosture) {
-        _tabletopDismissed = false;
-        delete document.documentElement.dataset.tabletopDismissed;
-      }
+    _currentDivisionRect = d.divisionRect && typeof d.divisionRect === 'object' ? d.divisionRect : null;
+    const prev = _currentPosture;
+    _currentPosture = classifyPosture({ divisionRect: _currentDivisionRect, hingeAngle: d.hingeAngle });
+    // Wer die Uhr schließt, sieht sie erst wieder, wenn das Gerät zwischendurch anders stand
+    const isClock = (posture) => posture === 'tabletop' || posture === 'tent';
+    if (isClock(_currentPosture) && !isClock(prev)) {
+      _tabletopDismissed = false;
+      delete document.documentElement.dataset.tabletopDismissed;
     }
     if (typeof d.isMac === 'boolean') _isMac = d.isMac;
-    _currentDivisionRect = d.divisionRect && typeof d.divisionRect === 'object' ? d.divisionRect : null;
     scheduleSync();
   });
 

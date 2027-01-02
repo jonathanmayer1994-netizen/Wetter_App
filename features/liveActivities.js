@@ -45,7 +45,7 @@ const DEFAULT_PREFS = Object.freeze({
 let prefs = { ...DEFAULT_PREFS };
 /** @type {Record<string, any>} */
 const lastStates = {};
-let statusInfo = { supported: false, pushToStartSupported: false, enabled: false };
+let statusInfo = { supported: false, enabled: false };
 let lastWindowSpec = null;
 
 function loadPrefs() {
@@ -102,7 +102,7 @@ async function applyActivity(activity, { manual = false } = {}) {
     lastStates[mode] = activity.contentState;
     return true;
   }
-  if (manual) showNotice(res?.error || 'Live Activities sind auf diesem Gerät derzeit ausgeschaltet.', { isError: true });
+  if (manual) showNotice(res?.error || 'Live-Aktivitäten sind in den iOS-Einstellungen ausgeschaltet.', { isError: true });
   return false;
 }
 
@@ -237,8 +237,6 @@ function revealControls() {
   if (card) card.hidden = false;
   const tourBtn = document.getElementById('sports-live-btn');
   if (tourBtn) tourBtn.hidden = !prefs.tourEnabled;
-  const autoOpt = /** @type {HTMLOptionElement | null} */ (document.querySelector('#la-rain-mode option[value="auto"]'));
-  if (autoOpt) autoOpt.disabled = !statusInfo.pushToStartSupported;
 }
 
 function renderSettingsCard() {
@@ -251,13 +249,11 @@ function renderSettingsCard() {
   if (tourChk) tourChk.checked = prefs.tourEnabled;
   if (note) {
     if (!statusInfo.supported) {
-      note.textContent = 'Live Activities benötigen iOS 16.1 oder neuer.';
+      note.textContent = 'Dafür braucht dein iPhone iOS 16.1 oder neuer.';
     } else if (!statusInfo.enabled) {
-      note.textContent = 'In den iOS-Einstellungen unter Best Weather › Live Activities deaktiviert.';
+      note.textContent = 'In den iOS-Einstellungen unter „Best Weather“ › „Live-Aktivitäten“ ausgeschaltet.';
     } else {
-      note.textContent = statusInfo.pushToStartSupported
-        ? 'Bereit. Kein Dauer-GPS — für automatische Starts wird dein Ort auf ca. 1 km gerundet.'
-        : 'Bereit für manuelle Starts (ab iOS 17.2 zusätzlich automatischer Start im Hintergrund).';
+      note.textContent = 'Regen, Warnungen und deine Tour starten nur, solange die App geöffnet ist. Neue Werte kommen beim nächsten Öffnen.';
     }
   }
   const tourBtn = document.getElementById('sports-live-btn');
@@ -266,8 +262,7 @@ function renderSettingsCard() {
 
 function bindSettingsCard() {
   document.getElementById('la-rain-mode')?.addEventListener('change', (e) => {
-    const val = /** @type {HTMLSelectElement} */ (e.target).value;
-    prefs.rainMode = val === 'auto' && !statusInfo.pushToStartSupported ? 'manual' : val;
+    prefs.rainMode = /** @type {HTMLSelectElement} */ (e.target).value;
     if (prefs.rainMode === 'off') stopMode(LIVE_ACTIVITY_MODES.rain);
     savePrefs();
     renderSettingsCard();
@@ -287,7 +282,7 @@ function bindSettingsCard() {
   document.getElementById('la-end-all-btn')?.addEventListener('click', async () => {
     Object.keys(lastStates).forEach((k) => { delete lastStates[k]; });
     await endNativeLiveActivity(null);
-    showNotice('Alle aktiven Live Activities wurden beendet.');
+    showNotice('Alle Anzeigen auf dem Sperrbildschirm wurden beendet.');
   });
 }
 

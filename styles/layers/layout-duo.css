@@ -38,6 +38,11 @@ html[data-device-profile="duo-outer"] .app-layout {
     text-align: left;
   }
 
+  /* Name links, Suche und Knöpfe rechts vom Falz */
+  html[data-device-profile="duo-book"] .global-navbar {
+    grid-template-columns: calc(50% + var(--hinge-gap) / 2 - 0.75rem) minmax(0, 1fr) auto;
+  }
+
   /* Zwei Anzeigen links, eine rechts vom Falz */
   html[data-device-profile="duo-book"] .gc-gauges-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr);
@@ -66,7 +71,7 @@ html:is([data-device-profile="duo-inner"], [data-device-profile="duo-book"])[dat
   margin-right: 0;
 }
 
-/* Leicht gebeugt (135° bis 170°): zarter Schatten im Falz */
+/* Wie ein Buch: zarter Schatten im Falz */
 html[data-device-profile="duo-book"]::after {
   content: "";
   position: fixed;
@@ -82,13 +87,15 @@ html[data-device-profile="duo-book"]::after {
 /* --- Halb geklappt: Tischuhr mit Wetter, unten vier Tabs ---------------------------------------------------- */
 
 .bw-tabletop-clock {
+  --bwt-pad-top: max(1rem, env(safe-area-inset-top, 0px));
+
   display: none;
   position: fixed;
   inset: 0;
   z-index: 9800;
   flex-direction: column;
   padding:
-    max(1rem, env(safe-area-inset-top, 0px))
+    var(--bwt-pad-top)
     max(1.125rem, env(safe-area-inset-right, 0px))
     max(1rem, env(safe-area-inset-bottom, 0px))
     max(1.125rem, env(safe-area-inset-left, 0px));
@@ -100,9 +107,10 @@ html[data-device-profile="duo-book"]::after {
   display: flex;
 }
 
+/* Endet genau am Falz, dessen Lage iOS nennt (core/layout/postureBridge.js) */
 .bwt-top-pane {
   display: flex;
-  flex: 1 1 50%;
+  flex: 0 0 calc(var(--bw-hinge-y, 50dvh) - var(--bwt-pad-top));
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -148,12 +156,12 @@ html[data-device-profile="duo-book"]::after {
 }
 
 .bwt-hinge-gap {
-  flex: 0 0 max(1.25rem, var(--bw-hinge-w, 20px));
+  flex: 0 0 var(--bw-hinge-h, 20px);
 }
 
 .bwt-bottom-deck {
   display: flex;
-  flex: 1 1 46%;
+  flex: 1;
   flex-direction: column;
   justify-content: center;
   gap: 0.75rem;
@@ -193,7 +201,7 @@ html[data-device-profile="duo-book"]::after {
 }
 
 .is-tent .bwt-top-pane {
-  flex-basis: 100%;
+  flex: 1;
   gap: 0.75rem;
 }
 

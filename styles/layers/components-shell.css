@@ -768,8 +768,9 @@
   }
 }
 
-/* Über Fenstern und der Karte im Vollbild liegt keine Leiste */
+/* Über Fenstern, der Tischuhr und der Karte im Vollbild liegt keine Leiste */
 body.modal-open .mobile-bottom-nav,
+body:has(> .bw-tabletop-clock.is-active) .mobile-bottom-nav,
 body:is(.mobile-map-fullscreen-active, .sports-map-fullscreen-active) :is(.mobile-bottom-nav, .desktop-header-dock, .global-navbar, .main-tab-bar, .ios-status-bar-guard, .app-footer) {
   display: none;
 }

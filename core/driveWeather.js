@@ -1,6 +1,7 @@
 /**
  * BEST WEATHER — Wetter während der Fahrt für CarPlay
  *
+ * In der iOS-App noch abgeschaltet, bis Apple die Berechtigung erteilt (README von BestWeather-iOS, „CarPlay einschalten“).
  * `npm run build:ios` bündelt dieses Modul als `native/carplay.js`. Swift gibt die letzten Standorte hinein, lädt, was `needs`
  * nennt, und zeichnet das Ergebnis nur. Ein Ziel kennt die App nicht: „Voraus“ folgt der Richtung der letzten Kilometer.
  *

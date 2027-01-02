@@ -111,6 +111,47 @@ def test_notification_and_delete(t):
     t.close(app)
 
 
+def test_hinge(t):
+    """Was DevicePostureBridge.swift beim iPhone Duo schickt: den Falz, solange es halb geklappt ist."""
+    t.section("iPhone Duo klappen")
+    profile = "() => document.documentElement.dataset.deviceProfile"
+    flat = {"sizeClass": "regular", "isMac": False}
+    laptop = {**flat, "divisionRect": {"x": 0, "y": 420, "width": 626, "height": 50}, "hingeAngle": 105}
+    app = t.open((626, 890), storage=PLACE, **OPEN)
+    emit(app, "bw:devicePosture", flat)
+    app.settle()
+    t.equal(app.js(profile), "duo-inner", "aufgeklappt")
+    emit(app, "bw:devicePosture", laptop)
+    app.settle()
+    t.equal([app.js(profile), app.visible("#bw-tabletop-clock")], ["duo-tabletop", True], "wie ein Laptop: Uhr mit Wetter")
+    edges = app.js("""() => [...document.querySelectorAll('.bwt-top-pane > *, .bwt-bottom-deck button')].map((el) => el.getBoundingClientRect())
+      .filter((r) => r.bottom > 420 && r.top < 470).length""")
+    t.equal(edges, 0, "nichts liegt im Falz")
+    hidden = "() => window.__sent.filter(([, content]) => content?.action === 'syncNavState').at(-1)[1].chromeHidden"
+    t.equal(app.js(hidden), True, "die Leiste der App macht der Uhr Platz")
+    app.shot("duo-laptop")
+    app.click("#bwt-exit-btn")
+    t.check(app.until(f"() => !({hidden})()"), "nach dem Schließen ist sie wieder da")
+    emit(app, "bw:devicePosture", {**laptop, "hingeAngle": 60})
+    app.settle()
+    t.check(not app.visible("#bw-tabletop-clock"), "geschlossen bleibt die Uhr zu, auch wenn sich der Winkel ändert")
+    emit(app, "bw:devicePosture", flat)
+    app.settle()
+    emit(app, "bw:devicePosture", {**laptop, "hingeAngle": 60})
+    app.settle()
+    t.equal([app.js(profile), app.visible("#bw-tabletop-clock"), app.visible(".bwt-bottom-deck")], ["duo-tent", True, False], "steil aufgestellt: nur die Uhr")
+    t.close(app)
+
+    app = t.open((890, 626), storage=PLACE, **OPEN)
+    emit(app, "bw:devicePosture", {**flat, "divisionRect": {"x": 420, "y": 0, "width": 50, "height": 626}, "hingeAngle": 105})
+    app.settle()
+    t.equal(app.js(profile), "duo-book", "wie ein Buch")
+    crossing = app.js("() => [...document.querySelectorAll('#tab-overview .glass-card, .search-input-box, .header-action-group')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.left < 469 && r.right > 421).length")
+    t.equal(crossing, 0, "weder Karten noch Suche liegen im Falz")
+    app.shot("duo-buch")
+    t.close(app)
+
+
 def run(t):
     if not (ROOT / "dist-ios" / "index.html").exists():
         raise SystemExit("Zuerst bauen: npm run build:ios")
@@ -118,6 +159,7 @@ def run(t):
     test_widget_state(t)
     test_first_start(t)
     test_notification_and_delete(t)
+    test_hinge(t)
 
 
 if __name__ == "__main__":

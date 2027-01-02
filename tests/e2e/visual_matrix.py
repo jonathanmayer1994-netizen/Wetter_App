@@ -35,8 +35,8 @@ APPLE = {
     "iPhone Duo innen": (890, 626, "duo-inner", ""),
     "iPhone Duo innen hoch": (626, 890, "duo-inner", ""),
     "iPhone Duo Buch": (890, 626, "duo-book", "?posture=duo-book"),
-    "iPhone Duo Tisch": (890, 626, "duo-tabletop", "?posture=duo-tabletop"),
-    "iPhone Duo Zelt": (890, 626, "duo-tent", "?posture=duo-tent"),
+    "iPhone Duo Tisch": (626, 890, "duo-tabletop", "?posture=duo-tabletop"),
+    "iPhone Duo Zelt": (626, 890, "duo-tent", "?posture=duo-tent"),
     "iPad mini": (744, 1133, "phone-compact", ""),
     "iPad": (1032, 1376, "ipad-regular", ""),
     "iPad quer": (1376, 1032, "mac-desktop", ""),
@@ -209,6 +209,7 @@ def test_map(t, app, device, look, is_phone, min_tap):
 
 def test_clock(t, app, device, look):
     t.check(app.text("#bwt-temp-val") not in ("", "–"), "Tischuhr zeigt die Temperatur", app.text("#bwt-temp-val"))
+    t.check(not app.visible(".mobile-bottom-nav"), "über der Tischuhr liegt keine Leiste")
     report(t, app, "Tischuhr", "#bw-tabletop-clock", f"{device} {look} Tischuhr")
 
 
